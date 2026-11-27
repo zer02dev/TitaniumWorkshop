@@ -50,6 +50,7 @@ function obj(
     status,
     project: "e36",
     region,
+    slug,
     path,
     fields,
     body,
@@ -84,7 +85,24 @@ let objects: ObjectData[] = [
   obj("task", "silnik", "wymiana-uszczelki", "Wymiana uszczelki pod głowicą", "wstrzymane", {
     due: "2026-11-20",
   }),
-  obj("note", "silnik", "pomiar-kompresji", "Pomiar kompresji 12.11", null),
+  obj(
+    "note",
+    "silnik",
+    "pomiar-kompresji",
+    "Pomiar kompresji 12.11",
+    null,
+    {},
+    "\n| Cylinder | bar |\n|---|---|\n| 1 | 12,1 |\n| 2 | 12,0 |\n| 3 | 11,9 |\n| 4 | 12,2 |\n| 5 | 12,0 |\n| 6 | 11,8 |\n\nWyniki równe, silnik nadaje się pod doładowanie. Dalej: [[montaz-turbo|Montaż turbo]].\n",
+  ),
+  obj(
+    "note",
+    "silnik",
+    "dobor-turbo",
+    "Dobór turbosprężarki",
+    null,
+    {},
+    "\nPorównanie opcji do celu **300 KM**.\n\n- GT2860RS: szybka reakcja, wystarczy do ~320 KM\n- GT3076R: więcej mocy, większy lag\n\nWybór: [[turbo-gt2860|Turbosprężarka Garrett GT2860RS]].\n",
+  ),
   obj("part", "silnik", "turbo-gt2860", "Turbosprężarka Garrett GT2860RS", "zamowiona"),
   obj("spec", "silnik", "olej", "Olej silnikowy", null),
   obj(
@@ -103,8 +121,16 @@ const toRef = (o: ObjectData): ObjectRef => ({
   title: o.title,
   status: o.status,
   kind: typeof o.fields.kind === "string" ? o.fields.kind : null,
+  region: o.region,
+  slug: o.slug,
   path: o.path,
 });
+
+/** Cele linków [[...]] w treści i polach (małymi literami). */
+function linksOf(o: ObjectData): string[] {
+  const text = [o.body, ...Object.values(o.fields).map((v) => JSON.stringify(v))].join("\n");
+  return [...text.matchAll(/\[\[([^\]|\n#]+)[^\]\n]*\]\]/g)].map((m) => m[1].trim().toLowerCase());
+}
 
 function summary(): VaultSummary {
   const projects: ProjectSummary[] = Object.entries(PROJECTS).map(([slug, p]) => ({
@@ -172,7 +198,8 @@ export const demoBackend: Backend = {
     for (let n = 2; objects.some((o) => o.path.endsWith(`/${slug}.md`) && o.region === region); n++) {
       slug = `${base}-${n}`;
     }
-    const o = obj(objectType, region, slug, t, status ?? null);
+    const now = new Date().toISOString().slice(0, 19) + "Z";
+    const o = obj(objectType, region, slug, t, status ?? null, { created: now, updated: now });
     o.project = project;
     objects.push(o);
     changed();
@@ -191,12 +218,22 @@ export const demoBackend: Backend = {
       if (v === null) delete o.fields[k];
       else o.fields[k] = v;
     }
+    o.fields.updated = new Date().toISOString().slice(0, 19) + "Z";
     changed();
     return clone(o);
   },
   async remove(path) {
     objects = objects.filter((o) => o.path !== path);
     changed();
+  },
+  async projectObjects(project) {
+    return objects.filter((o) => o.project === project).map(toRef);
+  },
+  async backlinks(project, slug) {
+    const target = slug.toLowerCase();
+    return objects
+      .filter((o) => o.project === project && o.slug.toLowerCase() !== target && linksOf(o).includes(target))
+      .map(toRef);
   },
   async onChange(cb) {
     listeners.add(cb);

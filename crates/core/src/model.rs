@@ -82,6 +82,10 @@ pub struct ObjectRef {
     pub status: Option<String>,
     /// Podtyp z pola `kind` (np. rodzaj założenia: cel, decyzja…).
     pub kind: Option<String>,
+    /// Region wynikający z położenia pliku (None dla rzeczy projektu).
+    pub region: Option<String>,
+    /// Nazwa pliku bez `.md`: to na nią wskazują linki `[[...]]`.
+    pub slug: String,
     pub path: String,
 }
 
@@ -94,6 +98,7 @@ pub struct ObjectData {
     pub status: Option<String>,
     pub project: Option<String>,
     pub region: Option<String>,
+    pub slug: String,
     pub path: String,
     /// Pozostałe pola frontmattera (np. `due`, `kind`, `price`).
     pub fields: BTreeMap<String, serde_yaml::Value>,
@@ -116,6 +121,29 @@ pub struct ObjectPatch {
 }
 
 impl Object {
+    /// Nazwa pliku bez rozszerzenia.
+    pub fn slug(&self) -> String {
+        self.path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    /// Region z położenia pliku: `projects/<p>/regions/<region>/...`.
+    pub fn region_from_path(&self) -> Option<String> {
+        let parts: Vec<String> = self
+            .path
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        match parts.as_slice() {
+            [first, _, third, region, ..] if first == "projects" && third == "regions" => {
+                Some(region.clone())
+            }
+            _ => None,
+        }
+    }
+
     pub fn to_data(&self) -> ObjectData {
         ObjectData {
             id: self.meta.id.clone(),
@@ -124,6 +152,7 @@ impl Object {
             status: self.meta.status.clone(),
             project: self.meta.project.clone(),
             region: self.meta.region.clone(),
+            slug: self.slug(),
             path: self.path.to_string_lossy().replace('\\', "/"),
             fields: self.meta.extra.clone(),
             body: self.body.clone(),
@@ -142,6 +171,8 @@ impl Object {
                 .get("kind")
                 .and_then(|v| v.as_str())
                 .map(str::to_string),
+            region: self.region_from_path(),
+            slug: self.slug(),
             path: self.path.to_string_lossy().replace('\\', "/"),
         }
     }

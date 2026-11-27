@@ -10,7 +10,11 @@
   import Icon from "./lib/Icon.svelte";
   import type { IconName } from "./lib/icons";
   import TasksView from "./lib/TasksView.svelte";
+  import NotesView from "./lib/NotesView.svelte";
   import { plural } from "./lib/text";
+  import { setLinkContext } from "./lib/links";
+  import { fold, type LinkItem } from "./lib/wikilink";
+  import type { ObjectRef } from "./lib/api";
 
   type ModuleKey = "panel" | ObjectType;
 
@@ -92,6 +96,76 @@
     selectedRegion = slug;
     if (slug === null) activeModule = "panel";
   }
+
+  // --- Linki [[...]] i nawigacja między obiektami ---
+
+  /** Prośba do modułu o otwarcie konkretnego obiektu. */
+  let focus = $state<{ path: string; n: number } | null>(null);
+  let notice = $state<string | null>(null);
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  let objectsCache: { project: string; version: number; refs: ObjectRef[] } | null = null;
+
+  async function projectRefs(): Promise<ObjectRef[]> {
+    const p = selectedProject;
+    if (!p) return [];
+    if (!objectsCache || objectsCache.project !== p || objectsCache.version !== version) {
+      objectsCache = { project: p, version, refs: await backend.projectObjects(p) };
+    }
+    return objectsCache.refs;
+  }
+
+  function regionTitle(slug: string | null): string | null {
+    if (!slug) return null;
+    return project?.regions.find((r) => r.slug === slug)?.title ?? slug;
+  }
+
+  function showNotice(text: string) {
+    notice = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (notice = null), 4000);
+  }
+
+  function openRef(ref: ObjectRef) {
+    if (ref.region) {
+      selectedRegion = ref.region;
+      activeModule = ref.object_type === "task" || ref.object_type === "note" ? ref.object_type : "panel";
+    } else {
+      selectRegion(null);
+    }
+    focus = { path: ref.path, n: (focus?.n ?? 0) + 1 };
+  }
+
+  setLinkContext({
+    async items(query) {
+      const q = fold(query.trim());
+      const refs = (await projectRefs()).filter(
+        (r) => r.object_type !== "project" && r.object_type !== "region",
+      );
+      const matches = q
+        ? refs.filter((r) => fold(r.title).includes(q) || r.slug.includes(q))
+        : refs;
+      return matches
+        .sort((a, b) => Number(fold(b.title).startsWith(q)) - Number(fold(a.title).startsWith(q)))
+        .slice(0, 8)
+        .map(
+          (r): LinkItem => ({
+            slug: r.slug,
+            title: r.title,
+            type: r.object_type,
+            regionTitle: regionTitle(r.region),
+          }),
+        );
+    },
+    async open(target) {
+      const t = target.toLowerCase();
+      const ref = (await projectRefs()).find((r) => r.slug.toLowerCase() === t);
+      if (ref) openRef(ref);
+      else showNotice(`Nie znaleziono obiektu „${target}”`);
+    },
+    openRef,
+    project: () => selectedProject,
+    version: () => version,
+  });
 
   onMount(() => {
     let unlisten: (() => void) | undefined;
@@ -203,7 +277,9 @@
           {/if}
         </div>
       {/if}
-      {#if demo}
+      {#if notice}
+        <span class="notice small">{notice}</span>
+      {:else if demo}
         <span class="tag">Podgląd w przeglądarce · dane demo</span>
       {/if}
     </header>
@@ -244,7 +320,9 @@
         {/if}
 
         {#if region && activeModule === "task"}
-          <TasksView project={project.slug} region={region.slug} {version} />
+          <TasksView project={project.slug} region={region.slug} {version} {focus} />
+        {:else if region && activeModule === "note"}
+          <NotesView project={project.slug} region={region.slug} {version} {focus} />
         {:else if region && activeModule !== "panel"}
           {@const m = MODULES.find((x) => x.key === activeModule)}
           <div class="card placeholder">
@@ -681,6 +759,14 @@
   .module:disabled {
     cursor: default;
     color: inherit;
+  }
+
+  .notice {
+    padding: 4px 10px;
+    border: 1px solid #e7d3b0;
+    border-radius: 6px;
+    background: #fbf3e4;
+    color: #8a5a14;
   }
 
   .placeholder {

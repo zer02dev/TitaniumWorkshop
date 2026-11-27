@@ -18,12 +18,32 @@
     project,
     region,
     version,
+    focus = null,
   }: {
     project: string;
     region: string;
     /** Rośnie przy każdej zmianie plików w vaulcie: wtedy przeładowujemy listę. */
     version: number;
+    /** Prośba o otwarcie konkretnego zadania (np. po kliknięciu linku). */
+    focus?: { path: string; n: number } | null;
   } = $props();
+
+  let pendingFocus: string | null = null;
+
+  function applyFocus() {
+    if (pendingFocus && tasks.some((t) => t.path === pendingFocus)) {
+      focusNew = false;
+      selectedPath = pendingFocus;
+      pendingFocus = null;
+    }
+  }
+
+  $effect(() => {
+    if (focus) {
+      pendingFocus = focus.path;
+      applyFocus();
+    }
+  });
 
   type ViewMode = "kanban" | "list";
 
@@ -76,6 +96,7 @@
       if (p === project && r === region) {
         tasks = list;
         loaded = true;
+        applyFocus();
       }
     } catch (e) {
       error = String(e);

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { ObjectData, ObjectPatch } from "./api";
+  import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
   import {
@@ -203,6 +204,8 @@
     {/key}
   </div>
   </div>
+
+  <Backlinks slug={task.slug} />
 
   <div class="footer">
     <code class="path faint" title={task.path}>{task.path}</code>

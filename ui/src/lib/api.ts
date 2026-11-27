@@ -26,6 +26,10 @@ export interface ObjectRef {
   title: string;
   status: string | null;
   kind: string | null;
+  /** Region z położenia pliku (null dla rzeczy całego projektu). */
+  region: string | null;
+  /** Nazwa pliku bez .md: na nią wskazują linki [[...]]. */
+  slug: string;
   path: string;
 }
 
@@ -36,6 +40,7 @@ export interface ObjectData {
   status: string | null;
   project: string | null;
   region: string | null;
+  slug: string;
   path: string;
   fields: Record<string, unknown>;
   body: string;
@@ -92,6 +97,10 @@ export interface Backend {
   ): Promise<ObjectData>;
   update(path: string, patch: ObjectPatch): Promise<ObjectData>;
   remove(path: string): Promise<void>;
+  /** Wszystkie obiekty projektu (do linków i nawigacji). */
+  projectObjects(project: string): Promise<ObjectRef[]>;
+  /** Obiekty linkujące do `slug`. */
+  backlinks(project: string, slug: string): Promise<ObjectRef[]>;
   /** Wywołuje `cb` po każdej zmianie plików w vaulcie. Zwraca funkcję wyłączającą. */
   onChange(cb: () => void): Promise<() => void>;
 }
@@ -106,6 +115,8 @@ const tauriBackend: Backend = {
     invoke("create_object", { project, region, objectType, title, status: status ?? null }),
   update: (path, patch) => invoke("update_object", { path, patch }),
   remove: (path) => invoke("delete_object", { path }),
+  projectObjects: (project) => invoke("project_objects", { project }),
+  backlinks: (project, slug) => invoke("backlinks", { project, slug }),
   onChange: (cb) => listen("vault-changed", () => cb()),
 };
 

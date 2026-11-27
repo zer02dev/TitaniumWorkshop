@@ -6,8 +6,13 @@
   import StarterKit from "@tiptap/starter-kit";
   import { Markdown } from "@tiptap/markdown";
   import { Placeholder } from "@tiptap/extensions";
+  import { TableKit } from "@tiptap/extension-table";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
+  import { getLinkContext } from "./links";
+  import { WikiLink } from "./wikilink";
+
+  const links = getLinkContext();
 
   let {
     value,
@@ -25,7 +30,24 @@
   /** Rośnie przy każdej zmianie w edytorze: odświeża stan przycisków. */
   let revision = $state(0);
   let lastValue = "";
-  let dirty = false;
+  /**
+   * Markdown tuż po wczytaniu, w postaci, jaką zapisałby edytor.
+   * Zapisujemy tylko, gdy treść różni się od niej, więc samo otwarcie
+   * (i drobne "uporządkowanie" formatowania przez edytor) nie zmienia pliku.
+   */
+  let baseline = "";
+
+  /** Markdown z edytora, z poprawkami zgodności z Obsidianem. */
+  function serialize(e: Editor): string {
+    return (
+      e
+        .getMarkdown()
+        // Callouty Obsidiana: edytor ucieka nawiasy w "> [!note]".
+        .replace(/^((?:>\s*)+)\\\[!([\w-]+)\\\]/gm, "$1[!$2]")
+        // Bez nadmiarowych pustych linii (np. po tabeli).
+        .replace(/\n{3,}/g, "\n\n")
+    );
+  }
 
   onMount(() => {
     lastValue = value;
@@ -38,20 +60,24 @@
         }),
         Markdown,
         Placeholder.configure({ placeholder }),
+        TableKit.configure({ table: { resizable: false } }),
+        WikiLink.configure({
+          items: (q) => links?.items(q) ?? [],
+          onOpen: (target) => links?.open(target),
+        }),
       ],
       content: value,
       contentType: "markdown",
       onTransaction: () => {
         revision++;
       },
-      onUpdate: () => {
-        dirty = true;
+      onCreate: ({ editor }) => {
+        baseline = serialize(editor);
       },
       onBlur: ({ editor }) => {
-        if (!dirty) return;
-        dirty = false;
-        const md = editor.getMarkdown();
-        if (md !== lastValue) {
+        const md = serialize(editor);
+        if (md !== baseline) {
+          baseline = md;
           lastValue = md;
           onchange(md);
         }
@@ -67,8 +93,8 @@
     const v = value;
     if (editor && v !== lastValue && !editor.isFocused) {
       lastValue = v;
-      dirty = false;
       editor.commands.setContent(v, { contentType: "markdown", emitUpdate: false });
+      baseline = serialize(editor);
     }
   });
 
@@ -123,6 +149,12 @@
       icon: "quote",
       active: (e) => e.isActive("blockquote"),
       run: (e) => e.chain().focus().toggleBlockquote().run(),
+    },
+    {
+      title: "Tabela",
+      icon: "table",
+      active: (e) => e.isActive("table"),
+      run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
     },
     {
       title: "Kod",
@@ -305,6 +337,35 @@
 
   .content :global(a) {
     color: var(--accent);
+  }
+
+  .content :global(table) {
+    border-collapse: collapse;
+    margin: 0.4em 0;
+    font-size: 13px;
+  }
+
+  .content :global(th),
+  .content :global(td) {
+    min-width: 60px;
+    padding: 4px 10px;
+    border: 1px solid var(--line-strong);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .content :global(th) {
+    background: var(--metal);
+    font-weight: 600;
+  }
+
+  .content :global(td p),
+  .content :global(th p) {
+    margin: 0;
+  }
+
+  .content :global(.selectedCell) {
+    background: var(--accent-soft);
   }
 
   .content :global(p.is-editor-empty:first-child::before) {

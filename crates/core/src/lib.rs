@@ -5,6 +5,7 @@
 
 pub mod error;
 pub mod frontmatter;
+pub mod links;
 pub mod model;
 pub mod store;
 pub mod vault;

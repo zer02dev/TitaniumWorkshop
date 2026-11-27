@@ -1,0 +1,493 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import Backlinks from "./Backlinks.svelte";
+  import Icon from "./Icon.svelte";
+  import RichText from "./RichText.svelte";
+  import { plural } from "./text";
+  import { fold } from "./wikilink";
+
+  let {
+    project,
+    region,
+    version,
+    focus = null,
+  }: {
+    project: string;
+    region: string;
+    version: number;
+    /** Prośba o otwarcie konkretnej notatki (np. po kliknięciu linku). */
+    focus?: { path: string; n: number } | null;
+  } = $props();
+
+  let notes = $state<ObjectData[]>([]);
+  let loaded = $state(false);
+  let error = $state<string | null>(null);
+  let query = $state("");
+  let selectedPath = $state<string | null>(null);
+  let title = $state("");
+  let confirmDelete = $state(false);
+  let titleInput: HTMLInputElement | undefined = $state();
+  let pendingFocus: string | null = null;
+
+  const selected = $derived(notes.find((n) => n.path === selectedPath) ?? null);
+  const updated = (n: ObjectData) => (typeof n.fields.updated === "string" ? n.fields.updated : "");
+  const visible = $derived(
+    [...notes]
+      .filter((n) => !query.trim() || fold(`${n.title} ${n.body}`).includes(fold(query.trim())))
+      .sort((a, b) => updated(b).localeCompare(updated(a)) || a.title.localeCompare(b.title, "pl")),
+  );
+
+  // Zmiana regionu: czyścimy wybór.
+  let lastRegion = "";
+  $effect(() => {
+    const key = `${project}/${region}`;
+    if (key !== lastRegion) {
+      lastRegion = key;
+      selectedPath = null;
+      loaded = false;
+      query = "";
+    }
+  });
+
+  $effect(() => {
+    void version;
+    load(project, region);
+  });
+
+  $effect(() => {
+    if (focus) {
+      pendingFocus = focus.path;
+      applyFocus();
+    }
+  });
+
+  // Tytuł w polu = tytuł wybranej notatki (po zmianie notatki lub zapisie).
+  let syncedTitle = "";
+  $effect(() => {
+    const key = selected ? `${selected.id}:${selected.title}` : "";
+    if (key !== syncedTitle) {
+      syncedTitle = key;
+      title = selected?.title ?? "";
+      confirmDelete = false;
+    }
+  });
+
+  function applyFocus() {
+    if (pendingFocus && notes.some((n) => n.path === pendingFocus)) {
+      selectedPath = pendingFocus;
+      pendingFocus = null;
+    }
+  }
+
+  async function load(p: string, r: string) {
+    try {
+      const list = await backend.list(p, r, "note");
+      if (p !== project || r !== region) return;
+      notes = list;
+      loaded = true;
+      applyFocus();
+      if (!selectedPath && list.length > 0 && !pendingFocus) {
+        selectedPath = [...list].sort((a, b) => updated(b).localeCompare(updated(a)))[0].path;
+      }
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    error = null;
+    try {
+      return await fn();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function create() {
+    const n = await run(() => backend.create(project, region, "note", "Nowa notatka"));
+    if (!n) return;
+    notes = [...notes, n];
+    query = "";
+    selectedPath = n.path;
+    await tick();
+    titleInput?.focus();
+    titleInput?.select();
+  }
+
+  async function save(path: string, patch: ObjectPatch) {
+    const n = await run(() => backend.update(path, patch));
+    if (n) notes = notes.map((x) => (x.path === path ? n : x));
+  }
+
+  async function remove(path: string) {
+    await run(() => backend.remove(path));
+    notes = notes.filter((x) => x.path !== path);
+    selectedPath = null;
+  }
+
+  function saveTitle() {
+    if (!selected) return;
+    const t = title.trim();
+    if (!t) {
+      title = selected.title;
+      return;
+    }
+    if (t !== selected.title) save(selected.path, { title: t });
+  }
+
+  /** Krótki podgląd treści bez znaczników Markdown. */
+  function snippet(body: string): string {
+    return body
+      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+      .replace(/\[\[([^\]]+)\]\]/g, "$1")
+      .replace(/^\s*\|?[-:| ]+\|?\s*$/gm, "")
+      .replace(/[#>*_`|]/g, " ")
+      .replace(/^\s*[-+]\s+(\[[ xX]\]\s*)?/gm, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 110);
+  }
+
+  function shortDate(iso: string): string {
+    if (!iso) return "";
+    const [y, m, d] = iso.slice(0, 10).split("-");
+    return `${d}.${m}.${y}`;
+  }
+</script>
+
+<div class="notes">
+  <aside class="card list">
+    <div class="list-head">
+      <div class="search">
+        <Icon name="search" size={13} />
+        <input bind:value={query} placeholder="Szukaj w notatkach" />
+      </div>
+      <button class="btn primary add" title="Nowa notatka" onclick={create}>
+        <Icon name="plus" size={14} />
+      </button>
+    </div>
+    <div class="list-count small muted">
+      <span class="num">{visible.length}</span>
+      {plural(visible.length, "notatka", "notatki", "notatek")}
+    </div>
+    <div class="items">
+      {#each visible as n (n.path)}
+        <button class="item" class:active={n.path === selectedPath} onclick={() => (selectedPath = n.path)}>
+          <span class="item-top">
+            <span class="item-title">{n.title}</span>
+            <span class="item-date num">{shortDate(updated(n))}</span>
+          </span>
+          {#if snippet(n.body)}
+            <span class="item-snippet">{snippet(n.body)}</span>
+          {/if}
+        </button>
+      {:else}
+        {#if loaded}
+          <p class="empty small muted">
+            {query ? "Nic nie pasuje do wyszukiwania." : "Brak notatek w tym regionie."}
+          </p>
+        {/if}
+      {/each}
+    </div>
+  </aside>
+
+  <section class="card page">
+    {#if error}
+      <div class="alert small"><Icon name="warning" size={14} /> {error}</div>
+    {/if}
+    {#if selected}
+      <div class="page-head">
+        <span class="tag">Notatka</span>
+        <span class="page-meta small faint">
+          {#if updated(selected)}Zmieniona {shortDate(updated(selected))} ·{/if}
+          <code title={selected.path}>{selected.path}</code>
+        </span>
+        {#if confirmDelete}
+          <span class="confirm">
+            <button class="btn danger" onclick={() => remove(selected.path)}>Usuń</button>
+            <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+          </span>
+        {:else}
+          <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+            <Icon name="trash" size={15} />
+          </button>
+        {/if}
+      </div>
+
+      <input
+        class="title"
+        bind:this={titleInput}
+        bind:value={title}
+        onblur={saveTitle}
+        onkeydown={(e) => {
+          if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            title = selected.title;
+            (e.currentTarget as HTMLInputElement).blur();
+          }
+        }}
+      />
+
+      <div class="editor">
+        {#key selected.id}
+          <RichText
+            value={selected.body.trim()}
+            placeholder="Pisz… wpisz [[ żeby podlinkować zadanie, część albo inną notatkę"
+            onchange={(md) => save(selected.path, { body: `\n${md.trim()}\n` })}
+          />
+        {/key}
+      </div>
+
+      <div class="page-foot">
+        <Backlinks slug={selected.slug} />
+      </div>
+    {:else}
+      <div class="placeholder muted">
+        <span class="metal-badge"><Icon name="note" size={16} /></span>
+        {#if loaded && notes.length === 0}
+          <div>
+            <div class="ph-title">Brak notatek</div>
+            <div class="small">Zapisuj tu pomiary, ustalenia i wiedzę o tym regionie.</div>
+          </div>
+          <button class="btn primary" onclick={create}><Icon name="plus" size={14} /> Nowa notatka</button>
+        {:else}
+          <div class="small">Wybierz notatkę z listy.</div>
+        {/if}
+      </div>
+    {/if}
+  </section>
+</div>
+
+<style>
+  .notes {
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    gap: 14px;
+    height: calc(100vh - 52px - 40px - 60px);
+    min-height: 460px;
+  }
+
+  /* Lista */
+
+  .list {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .list-head {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    border-bottom: 1px solid var(--line);
+    background: var(--metal);
+    box-shadow: var(--metal-highlight);
+  }
+
+  .search {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--faint);
+  }
+
+  .search:focus-within {
+    border-color: var(--accent);
+  }
+
+  .search input {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 0;
+    border: none;
+    background: none;
+    color: var(--text);
+  }
+
+  .search input:focus {
+    outline: none;
+  }
+
+  .add {
+    padding: 5px 8px;
+  }
+
+  .list-count {
+    padding: 6px 12px 4px;
+  }
+
+  .items {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 6px 6px;
+  }
+
+  .item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    padding: 8px 9px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: none;
+    text-align: left;
+  }
+
+  .item:hover {
+    background: var(--surface-sunken);
+  }
+
+  .item.active {
+    background: var(--accent-soft);
+    border-color: #cdd8e6;
+  }
+
+  .item-top {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .item-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  .item-date {
+    font-size: 11px;
+    color: var(--faint);
+  }
+
+  .item-snippet {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .empty {
+    margin: 0;
+    padding: 10px 8px;
+  }
+
+  /* Strona notatki */
+
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 16px 24px 14px;
+  }
+
+  .page-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .page-meta {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .page-meta code {
+    font-size: 11px;
+  }
+
+  .confirm {
+    display: flex;
+    gap: 6px;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .icon-btn:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-sunken);
+    color: var(--text);
+  }
+
+  .title {
+    width: 100%;
+    padding: 2px 6px;
+    margin: 0 -6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    font-size: 22px;
+    font-weight: 650;
+  }
+
+  .title:hover {
+    border-color: var(--line);
+  }
+
+  .title:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .editor {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+
+  .page-foot {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .placeholder {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: auto;
+  }
+
+  .ph-title {
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .alert {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid #e7c6c6;
+    border-radius: var(--radius);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+</style>

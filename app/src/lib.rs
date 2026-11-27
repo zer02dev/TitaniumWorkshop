@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
-use titanium_core::{ObjectData, ObjectPatch, ObjectType, Vault, VaultSummary};
+use titanium_core::{ObjectData, ObjectPatch, ObjectRef, ObjectType, Vault, VaultSummary};
 
 /// Otwarty vault + obserwator zmian w jego folderze.
 #[derive(Default)]
@@ -88,6 +88,20 @@ fn update_object(state: State<'_, AppState>, path: String, patch: ObjectPatch) -
     with_vault(&state, |v| Ok(v.update_object(&path, patch)?.to_data()))
 }
 
+/// Wszystkie obiekty projektu: do podpowiedzi linków `[[...]]` i nawigacji.
+#[tauri::command]
+fn project_objects(state: State<'_, AppState>, project: String) -> CmdResult<Vec<ObjectRef>> {
+    with_vault(&state, |v| {
+        Ok(v.project_objects(&project)?.iter().map(|o| o.to_ref()).collect())
+    })
+}
+
+/// Obiekty, które linkują do `slug` ("wspomniane w").
+#[tauri::command]
+fn backlinks(state: State<'_, AppState>, project: String, slug: String) -> CmdResult<Vec<ObjectRef>> {
+    with_vault(&state, |v| v.backlinks(&project, &slug))
+}
+
 #[tauri::command]
 fn delete_object(state: State<'_, AppState>, path: String) -> CmdResult<()> {
     with_vault(&state, |v| v.delete_object(&path))
@@ -126,6 +140,8 @@ pub fn run() {
             create_object,
             update_object,
             delete_object,
+            project_objects,
+            backlinks,
             example_vault_path
         ])
         .run(tauri::generate_context!())
