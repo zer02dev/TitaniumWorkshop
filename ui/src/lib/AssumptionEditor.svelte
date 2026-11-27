@@ -6,8 +6,8 @@
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
   import { getLinkContext } from "./links";
-  import { KINDS, STATUSES, kindOf } from "./assumptions";
-  import { linkSlug, toNumber } from "./plans";
+  import { KINDS, STATUSES, amountInText, kindOf } from "./assumptions";
+  import { formatMoney, linkSlug, toNumber } from "./plans";
 
   let {
     assumption,
@@ -41,6 +41,8 @@
   let revTitle = $state("");
   let revBudget = $state("");
   let revSaving = $state(false);
+  /** Limit w formularzu wpisany ręcznie: wtedy nie nadpisujemy go kwotą z tytułu. */
+  let revBudgetTouched = $state(false);
   let titleInput: HTMLInputElement | undefined = $state();
 
   let syncedKey = "";
@@ -77,8 +79,17 @@
   function startRevision() {
     revTitle = assumption.title;
     revBudget = toNumber(assumption.fields.budget)?.toString() ?? "";
+    revBudgetTouched = false;
     revising = true;
   }
+
+  // W formularzu nowej wersji limit podąża za kwotą w brzmieniu ("… 30 000 zł").
+  $effect(() => {
+    const t = revTitle;
+    if (!revising || revBudgetTouched || kindOf(assumption) !== "ograniczenie") return;
+    const a = amountInText(t);
+    if (a !== null) revBudget = String(a);
+  });
 
   const revBudgetValue = $derived.by(() => {
     const n = toNumber(revBudget);
@@ -106,8 +117,24 @@
       title = assumption.title;
       return;
     }
-    if (t !== assumption.title) onsave({ title: t });
+    if (t === assumption.title) return;
+    // Ograniczenie z kwotą w nazwie: limit w Budżecie ustawia się na tę kwotę.
+    const a = kindOf(assumption) === "ograniczenie" ? amountInText(t) : null;
+    if (a !== null && a !== toNumber(assumption.fields.budget)) {
+      budget = String(a);
+      onsave({ title: t, fields: { budget: a } });
+    } else {
+      onsave({ title: t });
+    }
   }
+
+  /** Kwota w nazwie różna od limitu: pokazujemy i pozwalamy wyrównać. */
+  const mismatch = $derived.by(() => {
+    if (kindOf(assumption) !== "ograniczenie") return null;
+    const inTitle = amountInText(assumption.title);
+    const limit = toNumber(assumption.fields.budget);
+    return inTitle !== null && limit !== null && inTitle !== limit ? { inTitle, limit } : null;
+  });
 
   function saveBudget() {
     const n = toNumber(budget);
@@ -168,9 +195,15 @@
         </label>
         {#if kind === "ograniczenie"}
           <label class="field">
-            <span class="small muted">Nowy limit budżetu (opcjonalnie)</span>
+            <span class="small muted">Limit liczony w module Budżet</span>
             <span class="money">
-              <input class="input num" inputmode="decimal" bind:value={revBudget} placeholder="np. 18000" />
+              <input
+                class="input num"
+                inputmode="decimal"
+                bind:value={revBudget}
+                oninput={() => (revBudgetTouched = true)}
+                placeholder="np. 18000"
+              />
               <span class="unit">zł</span>
             </span>
           </label>
@@ -209,13 +242,26 @@
 
     {#if kind === "ograniczenie"}
       <label class="field">
-        <span class="label">Limit budżetu (opcjonalnie)</span>
+        <span class="label">Limit liczony w module Budżet</span>
         <span class="money">
           <input class="input num" inputmode="decimal" bind:value={budget} onblur={saveBudget} placeholder="np. 15000" />
           <span class="unit">zł</span>
         </span>
-        <span class="small faint">Gdy wpiszesz kwotę, moduł Budżet pokaże wydatki względem tego limitu.</span>
+        <span class="small faint">
+          Ta liczba (nie nazwa) jest porównywana z wydatkami. Kwota wpisana w nazwę ustawia ją automatycznie.
+        </span>
       </label>
+      {#if mismatch}
+        <div class="mismatch small">
+          <Icon name="warning" size={13} />
+          <span>
+            W nazwie jest {formatMoney(mismatch.inTitle)}, a limit wynosi {formatMoney(mismatch.limit)}.
+          </span>
+          <button class="btn" onclick={() => ((budget = String(mismatch.inTitle)), onsave({ fields: { budget: mismatch.inTitle } }))}>
+            Ustaw limit {formatMoney(mismatch.inTitle)}
+          </button>
+        </div>
+      {/if}
     {/if}
 
     {#if kind === "decyzja"}
@@ -447,6 +493,23 @@
   .confirm {
     display: flex;
     gap: 6px;
+  }
+
+  .mismatch {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px 10px;
+    border: 1px solid #e7d3b0;
+    border-radius: 6px;
+    background: #fbf3e4;
+    color: #8a5a14;
+  }
+
+  .mismatch .btn {
+    padding: 3px 9px;
+    font-size: 12px;
   }
 
   .revision {

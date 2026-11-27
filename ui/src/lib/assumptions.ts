@@ -41,3 +41,12 @@ export function sortAssumptions(list: ObjectData[]): ObjectData[] {
   };
   return [...list].sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title, "pl"));
 }
+
+/** Kwota w zł z tekstu: "Budżet 30 000 zł" → 30000, "do 15k zł" → 15000. */
+export function amountInText(text: string): number | null {
+  const m = /(\d{1,3}(?:[  .]\d{3})+|\d+)(?:,\d+)?\s*(k|tys\.?)?\s*(zł|pln)(?!\p{L})/iu.exec(text);
+  if (!m) return null;
+  let n = Number(m[1].replace(/[  .]/g, ""));
+  if (m[2]) n *= 1000;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
