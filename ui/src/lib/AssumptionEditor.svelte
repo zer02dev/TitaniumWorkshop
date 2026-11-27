@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { currencySymbol } from "./settings.svelte";
   // Panel edycji założenia (wysuwany z prawej strony).
   import { tick } from "svelte";
   import type { ObjectData, ObjectPatch } from "./api";
@@ -226,7 +227,7 @@
                 oninput={() => (revBudgetTouched = true)}
                 placeholder="np. 18000"
               />
-              <span class="unit">zł</span>
+              <span class="unit">{currencySymbol()}</span>
             </span>
           </label>
         {/if}
@@ -267,7 +268,7 @@
         <span class="label">Limit liczony w module Budżet</span>
         <span class="money">
           <input class="input num" inputmode="decimal" bind:value={budget} onblur={saveBudget} placeholder="np. 15000" />
-          <span class="unit">zł</span>
+          <span class="unit">{currencySymbol()}</span>
         </span>
         <span class="small faint">
           Ta liczba (nie nazwa) jest porównywana z wydatkami. Kwota wpisana w nazwę ustawia ją automatycznie.

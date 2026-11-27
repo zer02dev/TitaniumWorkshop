@@ -73,7 +73,7 @@
 <section class="card budget">
   <div class="card-header">
     <Icon name="expense" size={14} /> Budżet projektu
-    <span class="count num">{formatMoney(all.spent) || "0 zł"} wydane</span>
+    <span class="count num">{formatMoney(all.spent) || formatMoney(0)} wydane</span>
   </div>
   <div class="body">
     <LimitBar spent={all.spent} toBuy={all.toBuy} limit={limit?.value ?? null} label="Limit projektu" onsetlimit={setLimit} />
@@ -87,7 +87,7 @@
               <span class="spent" style:width="{(r.totals.spent / maxSpent) * 100}%"></span>
               <span class="planned" style:width="{(r.totals.toBuy / maxSpent) * 100}%"></span>
             </span>
-            <span class="r-val num">{formatMoney(r.totals.spent) || "0 zł"}</span>
+            <span class="r-val num">{formatMoney(r.totals.spent) || formatMoney(0)}</span>
           </button>
         {/each}
       </div>

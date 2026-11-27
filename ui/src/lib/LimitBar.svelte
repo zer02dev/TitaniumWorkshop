@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { currencySymbol } from "./settings.svelte";
   // Pasek wydatków względem limitu budżetu (+ prognoza z części do kupienia).
   import Icon from "./Icon.svelte";
   import { limitState } from "./budget";
@@ -53,7 +54,7 @@
         <span class="money">
           <!-- svelte-ignore a11y_autofocus -->
           <input class="input num" inputmode="decimal" bind:value={draft} autofocus onblur={commit} placeholder="np. 15000" />
-          <span class="unit">zł</span>
+          <span class="unit">{currencySymbol()}</span>
         </span>
       </form>
     {:else if limit}

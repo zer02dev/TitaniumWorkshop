@@ -5,6 +5,7 @@
 // (`npm run dev`) działa backend demo w pamięci: do podglądu UI.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { demoBackend } from "./demoBackend";
 
@@ -112,6 +113,27 @@ export interface VaultList {
   last: string | null;
 }
 
+export interface VaultSettings {
+  /** Kod waluty, np. "PLN". */
+  currency: string;
+  /** Regiony zakładane w nowym projekcie. */
+  new_project_regions: string[];
+  /** Ukryte moduły (task, note, plan, part, log, spec, expense, canvas). */
+  hidden_modules: string[];
+}
+
+export type SettingsPatch = Partial<VaultSettings>;
+
+export interface TrashInfo {
+  items: number;
+  bytes: number;
+}
+
+export interface AppInfo {
+  version: string;
+  config_dir: string;
+}
+
 /** Folder w iCloud Drive; `name` to jego nazwa w iCloud Drive (pusta dla samego iCloud Drive). */
 export interface ICloudDir {
   path: string;
@@ -132,6 +154,19 @@ export interface Backend {
   defaultVaultLocation(): Promise<string | null>;
   /** Foldery synchronizowane przez iCloud Drive. */
   icloudDirs(): Promise<ICloudDir[]>;
+  vaultSettings(): Promise<VaultSettings>;
+  updateVaultSettings(patch: SettingsPatch): Promise<VaultSettings>;
+  trashInfo(): Promise<TrashInfo>;
+  /** Trwale usuwa zawartość kosza vaulta. */
+  emptyTrash(): Promise<void>;
+  /** Czy AGENTS.md w vaulcie odpowiada instrukcji z tej wersji aplikacji. */
+  agentsMdCurrent(): Promise<boolean>;
+  refreshAgentsMd(): Promise<void>;
+  /** Pokazuje folder vaulta albo jego kosz w Finderze / Eksploratorze. */
+  reveal(target: "vault" | "trash"): Promise<void>;
+  appInfo(): Promise<AppInfo>;
+  /** Ustawia powiększenie widoku (rozmiar tekstu). */
+  setZoom(zoom: number): Promise<void>;
   /** Systemowe okno wyboru folderu; null, gdy anulowano. */
   pickFolder(title: string): Promise<string | null>;
   summary(): Promise<VaultSummary>;
@@ -181,6 +216,15 @@ const tauriBackend: Backend = {
   forgetVault: (path) => invoke("forget_vault", { path }),
   defaultVaultLocation: () => invoke("default_vault_location"),
   icloudDirs: () => invoke("icloud_dirs"),
+  vaultSettings: () => invoke("vault_settings"),
+  updateVaultSettings: (patch) => invoke("update_vault_settings", { patch }),
+  trashInfo: () => invoke("trash_info"),
+  emptyTrash: () => invoke("empty_trash"),
+  agentsMdCurrent: () => invoke("agents_md_current"),
+  refreshAgentsMd: () => invoke("refresh_agents_md"),
+  reveal: (target) => invoke("reveal", { target }),
+  appInfo: () => invoke("app_info"),
+  setZoom: (zoom) => getCurrentWebview().setZoom(zoom),
   pickFolder: async (title) => {
     const picked = await openDialog({ directory: true, multiple: false, title });
     return typeof picked === "string" ? picked : null;

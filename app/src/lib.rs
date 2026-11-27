@@ -4,7 +4,10 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
-use titanium_core::{CanvasInfo, ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, Vault, VaultSummary};
+use titanium_core::{
+    CanvasInfo, ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, SettingsPatch, TrashInfo, Vault,
+    VaultSettings, VaultSummary,
+};
 
 mod vaults;
 
@@ -26,6 +29,107 @@ fn with_vault<T>(
     let guard = state.vault.lock().map_err(|_| "Błąd stanu aplikacji".to_string())?;
     let vault = guard.as_ref().ok_or("Nie otwarto vaulta")?;
     f(vault).map_err(|e| e.to_string())
+}
+
+fn with_vault_mut<T>(
+    state: &State<'_, AppState>,
+    f: impl FnOnce(&mut Vault) -> titanium_core::Result<T>,
+) -> CmdResult<T> {
+    let mut guard = state.vault.lock().map_err(|_| "Błąd stanu aplikacji".to_string())?;
+    let vault = guard.as_mut().ok_or("Nie otwarto vaulta")?;
+    f(vault).map_err(|e| e.to_string())
+}
+
+// --- Ustawienia ---
+
+#[tauri::command]
+fn vault_settings(state: State<'_, AppState>) -> CmdResult<VaultSettings> {
+    with_vault_mut(&state, |v| {
+        v.reload_config()?;
+        Ok(v.settings())
+    })
+}
+
+#[tauri::command]
+fn update_vault_settings(state: State<'_, AppState>, patch: SettingsPatch) -> CmdResult<VaultSettings> {
+    with_vault_mut(&state, |v| v.update_settings(patch))
+}
+
+#[tauri::command]
+fn trash_info(state: State<'_, AppState>) -> CmdResult<TrashInfo> {
+    with_vault(&state, |v| v.trash_info())
+}
+
+#[tauri::command]
+fn empty_trash(state: State<'_, AppState>) -> CmdResult<()> {
+    with_vault(&state, |v| v.empty_trash())
+}
+
+#[tauri::command]
+fn agents_md_current(state: State<'_, AppState>) -> CmdResult<bool> {
+    with_vault(&state, |v| Ok(v.agents_md_current()))
+}
+
+#[tauri::command]
+fn refresh_agents_md(state: State<'_, AppState>) -> CmdResult<()> {
+    with_vault(&state, |v| v.refresh_agents_md())
+}
+
+/// Pokazuje w Finderze / Eksploratorze folder vaulta (`"vault"`) albo jego kosz (`"trash"`).
+#[tauri::command]
+fn reveal(state: State<'_, AppState>, target: String) -> CmdResult<()> {
+    let path = with_vault(&state, |v| {
+        Ok(match target.as_str() {
+            "trash" => {
+                let t = v.trash_dir();
+                std::fs::create_dir_all(&t)?;
+                t
+            }
+            _ => v.root().to_path_buf(),
+        })
+    })?;
+    reveal_in_file_manager(&path).map_err(|e| format!("Nie udało się otworzyć folderu: {e}"))
+}
+
+fn reveal_in_file_manager(path: &std::path::Path) -> std::io::Result<()> {
+    use std::process::Command;
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = Command::new("open");
+        c.arg(path);
+        c
+    };
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = Command::new("explorer");
+        c.arg(path);
+        c
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut cmd = {
+        let mut c = Command::new("xdg-open");
+        c.arg(path);
+        c
+    };
+    cmd.spawn().map(|_| ())
+}
+
+#[derive(serde::Serialize)]
+struct AppInfo {
+    version: &'static str,
+    config_dir: String,
+}
+
+#[tauri::command]
+fn app_info(app: AppHandle) -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        config_dir: app
+            .path()
+            .app_config_dir()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    }
 }
 
 /// Otwiera vault, zaczyna obserwować jego folder i zwraca podsumowanie.
@@ -335,6 +439,14 @@ pub fn run() {
             forget_vault,
             default_vault_location,
             icloud_dirs,
+            vault_settings,
+            update_vault_settings,
+            trash_info,
+            empty_trash,
+            agents_md_current,
+            refresh_agents_md,
+            reveal,
+            app_info,
             vault_summary,
             list_objects,
             create_object,

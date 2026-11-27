@@ -40,16 +40,49 @@ const SCHEMA_VERSION: u32 = 1;
 /// Instrukcja dla AI zapisywana w każdym nowym vaulcie (ta sama co w przykładowym).
 pub const AGENTS_MD: &str = include_str!("../../../examples/vault/AGENTS.md");
 
+/// Regiony zakładane w nowym projekcie, dopóki użytkownik nie zmieni ich w ustawieniach.
+pub const NEW_PROJECT_REGIONS: &[&str] = &[
+    "Silnik",
+    "Napęd",
+    "Zawieszenie",
+    "Hamulce",
+    "Elektryka",
+    "Nadwozie",
+    "Wnętrze",
+    "Ogólne",
+];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VaultConfig {
     pub id: String,
     pub schema: u32,
+    /// Kolejność regionów (slugi) na liście.
     #[serde(default = "default_regions")]
     pub default_regions: Vec<String>,
+    /// Kod waluty kwot w vaulcie.
+    #[serde(default = "default_currency")]
+    pub currency: String,
+    /// Regiony zakładane w nowym projekcie (tytuły).
+    #[serde(default = "default_new_project_regions")]
+    pub new_project_regions: Vec<String>,
+    /// Moduły ukryte w aplikacji.
+    #[serde(default)]
+    pub hidden_modules: Vec<String>,
+    /// Pola, których ta wersja aplikacji nie zna: zostają przy zapisie.
+    #[serde(flatten)]
+    pub extra: toml::Table,
 }
 
 fn default_regions() -> Vec<String> {
     DEFAULT_REGIONS.iter().map(|s| s.to_string()).collect()
+}
+
+fn default_currency() -> String {
+    "PLN".into()
+}
+
+fn default_new_project_regions() -> Vec<String> {
+    NEW_PROJECT_REGIONS.iter().map(|s| s.to_string()).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -129,6 +162,10 @@ impl Vault {
             id: new_id(),
             schema: SCHEMA_VERSION,
             default_regions: default_regions(),
+            currency: default_currency(),
+            new_project_regions: default_new_project_regions(),
+            hidden_modules: Vec::new(),
+            extra: toml::Table::new(),
         };
         fs::write(&cfg_path, toml::to_string(&config)?)?;
         let agents = root.join("AGENTS.md");
@@ -144,6 +181,23 @@ impl Vault {
 
     pub fn config(&self) -> &VaultConfig {
         &self.config
+    }
+
+    /// Wczytuje konfigurację ponownie z dysku (np. po zmianie na innym urządzeniu).
+    pub fn reload_config(&mut self) -> Result<()> {
+        let src = fs::read_to_string(Self::config_path(&self.root))?;
+        self.config = toml::from_str(&src)?;
+        Ok(())
+    }
+
+    /// Zapisuje konfigurację (atomowo) i podmienia ją w pamięci.
+    pub(crate) fn save_config(&mut self, config: VaultConfig) -> Result<()> {
+        let path = Self::config_path(&self.root);
+        let tmp = path.with_extension("toml.tmp");
+        fs::write(&tmp, toml::to_string(&config)?)?;
+        fs::rename(&tmp, &path)?;
+        self.config = config;
+        Ok(())
     }
 
     /// Wczytuje wszystkie obiekty z `projects/`. Błędne pliki nie przerywają

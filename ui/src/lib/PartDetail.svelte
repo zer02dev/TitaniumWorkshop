@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { currencySymbol } from "./settings.svelte";
   import { tick } from "svelte";
   import type { ObjectData, ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
@@ -148,7 +149,7 @@
                 onblur={() => saveField("price", toNumber(price))}
                 placeholder="0"
               />
-              <span class="unit">zł</span>
+              <span class="unit">{currencySymbol()}</span>
             </span>
           </label>
           <label class="mini">

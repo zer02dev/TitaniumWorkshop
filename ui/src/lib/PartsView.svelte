@@ -194,15 +194,15 @@
     <div class="card sums">
       <div class="sum">
         <span class="sum-label">Razem</span>
-        <span class="sum-value num">{formatMoney(sums.all) || "0 zł"}</span>
+        <span class="sum-value num">{formatMoney(sums.all) || formatMoney(0)}</span>
       </div>
       <div class="sum">
         <span class="sum-label"><span class="status-dot zamowiona"></span> Wydane</span>
-        <span class="sum-value num">{formatMoney(sums.spent) || "0 zł"}</span>
+        <span class="sum-value num">{formatMoney(sums.spent) || formatMoney(0)}</span>
       </div>
       <div class="sum">
         <span class="sum-label"><span class="status-dot planowana"></span> Do kupienia</span>
-        <span class="sum-value num">{formatMoney(sums.toBuy) || "0 zł"}</span>
+        <span class="sum-value num">{formatMoney(sums.toBuy) || formatMoney(0)}</span>
       </div>
       {#if sums.missingPrice > 0}
         <div class="sum warn small">

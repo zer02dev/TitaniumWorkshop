@@ -12,6 +12,7 @@
 //   decision: "[[turbo-zamiast-kompresora]]"
 // Treść pliku to notatka z researchu.
 import type { ObjectData } from "./api";
+import { formatAmount } from "./settings.svelte";
 
 export const PLAN_STATUSES = [
   { key: "pomysl", label: "Pomysł" },
@@ -118,10 +119,9 @@ export function costEstimate(p: ObjectData): number | null {
   return toNumber(p.fields.cost_estimate);
 }
 
-const money = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 0 });
-
+/** Kwota w walucie vaulta (z ustawień); pusty tekst dla braku kwoty. */
 export function formatMoney(n: number | null): string {
-  return n === null ? "" : `${money.format(n)} zł`;
+  return n === null ? "" : formatAmount(n);
 }
 
 /** Treść założenia typu "decyzja" na podstawie planu. */

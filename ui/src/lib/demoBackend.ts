@@ -7,6 +7,7 @@ import type {
   ObjectRef,
   ObjectType,
   ProjectSummary,
+  VaultSettings,
   VaultSummary,
 } from "./api";
 
@@ -395,6 +396,14 @@ function remember(path: string) {
   lastVault = path;
 }
 
+let demoSettings: VaultSettings = {
+  currency: "PLN",
+  new_project_regions: ["Silnik", "Napęd", "Zawieszenie", "Hamulce", "Elektryka", "Nadwozie", "Wnętrze", "Ogólne"],
+  hidden_modules: [],
+};
+let demoTrash = { items: 3, bytes: 48_213 };
+let demoAgentsCurrent = false;
+
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((cb) => cb());
 
@@ -439,6 +448,38 @@ export const demoBackend: Backend = {
       { path: "/Users/demo/Library/Mobile Documents/com~apple~CloudDocs", name: "" },
       { path: "/Users/demo/Documents", name: "Documents" },
     ];
+  },
+  async vaultSettings() {
+    return clone(demoSettings);
+  },
+  async updateVaultSettings(patch) {
+    const next = { ...demoSettings, ...patch };
+    if (next.hidden_modules.length >= 8) throw "niepoprawne dane: zostaw włączony co najmniej jeden moduł";
+    if (!next.currency.trim()) throw "niepoprawne dane: waluta: od 1 do 8 znaków";
+    demoSettings = clone(next);
+    changed();
+    return clone(demoSettings);
+  },
+  async trashInfo() {
+    return { ...demoTrash };
+  },
+  async emptyTrash() {
+    demoTrash = { items: 0, bytes: 0 };
+  },
+  async agentsMdCurrent() {
+    return demoAgentsCurrent;
+  },
+  async refreshAgentsMd() {
+    demoAgentsCurrent = true;
+  },
+  async reveal() {
+    // W przeglądarce nie ma Findera.
+  },
+  async appInfo() {
+    return { version: "0.1.0", config_dir: "/Users/demo/Library/Application Support/app.titaniumworkshop.desktop" };
+  },
+  async setZoom(zoom) {
+    document.documentElement.style.setProperty("zoom", String(zoom));
   },
   async pickFolder(title) {
     return window.prompt(title, "/Users/demo/Dokumenty");

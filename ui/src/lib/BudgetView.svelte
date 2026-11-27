@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { currencySymbol } from "./settings.svelte";
   import { backend, type ObjectData, type ObjectPatch, type ObjectRef } from "./api";
   import ExpenseDetail from "./ExpenseDetail.svelte";
   import Icon from "./Icon.svelte";
@@ -171,18 +172,18 @@
       <div class="numbers">
         <div class="num-block">
           <span class="lbl">Wydane</span>
-          <span class="val num">{formatMoney(totals.spent) || "0 zł"}</span>
+          <span class="val num">{formatMoney(totals.spent) || formatMoney(0)}</span>
           <span class="sub small muted">
-            części {formatMoney(totals.partsSpent) || "0 zł"} · inne {formatMoney(totals.expenses) || "0 zł"}
+            części {formatMoney(totals.partsSpent) || formatMoney(0)} · inne {formatMoney(totals.expenses) || formatMoney(0)}
           </span>
         </div>
         <div class="num-block">
           <span class="lbl">Części do kupienia</span>
-          <span class="val num muted">{formatMoney(totals.toBuy) || "0 zł"}</span>
+          <span class="val num muted">{formatMoney(totals.toBuy) || formatMoney(0)}</span>
         </div>
         <div class="num-block">
           <span class="lbl">Razem z planowanymi</span>
-          <span class="val num">{formatMoney(totals.forecast) || "0 zł"}</span>
+          <span class="val num">{formatMoney(totals.forecast) || formatMoney(0)}</span>
         </div>
       </div>
       <div class="limit-box">
@@ -208,7 +209,7 @@
       <input class="input q-title" bind:value={newTitle} placeholder="Nowy wydatek, np. Hamownia, klucz dynamometryczny" />
       <span class="money">
         <input class="input num" inputmode="decimal" bind:value={newAmount} placeholder="0" />
-        <span class="unit">zł</span>
+        <span class="unit">{currencySymbol()}</span>
       </span>
       <select class="input q-cat" bind:value={newCategory}>
         {#each EXPENSE_CATEGORIES as c (c.key)}<option value={c.key}>{c.label}</option>{/each}

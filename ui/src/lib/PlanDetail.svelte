@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { currencySymbol } from "./settings.svelte";
   import { tick } from "svelte";
   import type { ObjectData, ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
@@ -225,7 +226,7 @@
                 onblur={saveEstimates}
                 placeholder="0"
               />
-              <span class="unit">zł</span>
+              <span class="unit">{currencySymbol()}</span>
             </span>
           </label>
           <label class="est">
@@ -330,7 +331,7 @@
                   v.cost = toNumber((e.currentTarget as HTMLInputElement).value);
                   saveVariants();
                 }}
-                placeholder="zł"
+                placeholder={currencySymbol()}
               />
               <input class="cell" bind:value={v.pros} onblur={saveVariants} placeholder="+" />
               <input class="cell" bind:value={v.cons} onblur={saveVariants} placeholder="–" />

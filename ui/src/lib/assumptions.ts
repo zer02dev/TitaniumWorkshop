@@ -8,6 +8,7 @@
 //   supersedes: '[[stare]]'   # które założenie to zastępuje
 // Treść: uzasadnienie / szczegóły.
 import type { ObjectData } from "./api";
+import { currency } from "./settings.svelte";
 
 export const KINDS = [
   { key: "cel", label: "Cel" },
@@ -42,9 +43,16 @@ export function sortAssumptions(list: ObjectData[]): ObjectData[] {
   return [...list].sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title, "pl"));
 }
 
-/** Kwota w zł z tekstu: "Budżet 30 000 zł" → 30000, "do 15k zł" → 15000. */
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Kwota w walucie vaulta z tekstu: "Budżet 30 000 zł" → 30000, "do 15k zł" → 15000, "$ 2000" → 2000. */
 export function amountInText(text: string): number | null {
-  const m = /(\d{1,3}(?:[  .]\d{3})+|\d+)(?:,\d+)?\s*(k|tys\.?)?\s*(zł|pln)(?!\p{L})/iu.exec(text);
+  const c = currency();
+  const unit = [...new Set([c.symbol, c.code])].map(escapeRe).join("|");
+  const num = String.raw`(\d{1,3}(?:[  .]\d{3})+|\d+)(?:,\d+)?\s*(k|tys\.?)?`;
+  const m =
+    new RegExp(String.raw`${num}\s*(?:${unit})(?!\p{L})`, "iu").exec(text) ??
+    new RegExp(String.raw`(?<!\p{L})(?:${unit})\s*${num}`, "iu").exec(text);
   if (!m) return null;
   let n = Number(m[1].replace(/[  .]/g, ""));
   if (m[2]) n *= 1000;

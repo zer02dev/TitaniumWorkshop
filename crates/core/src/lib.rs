@@ -11,6 +11,7 @@ pub mod links;
 pub mod model;
 pub mod projects;
 pub mod search;
+pub mod settings;
 pub mod store;
 pub mod vault;
 
@@ -18,6 +19,7 @@ pub use canvas::CanvasInfo;
 pub use error::{Error, Result};
 pub use model::{new_id, Meta, Object, ObjectData, ObjectPatch, ObjectRef, ObjectType};
 pub use search::SearchHit;
+pub use settings::{SettingsPatch, TrashInfo, VaultSettings, MODULE_KEYS};
 pub use store::slugify;
 pub use vault::{
     ProjectSummary, RegionSummary, ScanError, ScanReport, Vault, VaultConfig, VaultSummary,

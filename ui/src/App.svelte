@@ -23,6 +23,8 @@
   import CanvasView from "./lib/CanvasView.svelte";
   import WelcomeScreen from "./lib/WelcomeScreen.svelte";
   import VaultSetup from "./lib/VaultSetup.svelte";
+  import SettingsDialog from "./lib/SettingsDialog.svelte";
+  import { applyVaultSettings, settings, zoomFor, type TextSize } from "./lib/settings.svelte";
   import { inICloud, prettyPath, setICloudDirs, vaultError } from "./lib/vaults";
   import { plural } from "./lib/text";
   import { setLinkContext } from "./lib/links";
@@ -60,6 +62,28 @@
   let activeModule = $state<ModuleKey>("panel");
   /** Licznik zmian w vaulcie: moduły przeładowują dane, gdy rośnie. */
   let version = $state(0);
+
+  /** Moduły bez tych, które użytkownik ukrył w ustawieniach. */
+  const visibleModules = $derived(MODULES.filter((m) => !settings.hiddenModules.includes(m.key)));
+  let settingsOpen = $state(false);
+
+  $effect(() => {
+    if (activeModule !== "panel" && settings.hiddenModules.includes(activeModule)) activeModule = "panel";
+  });
+
+  async function loadSettings() {
+    try {
+      applyVaultSettings(await backend.vaultSettings());
+    } catch {
+      // Brak vaulta albo chwilowy błąd odczytu: zostają poprzednie ustawienia.
+    }
+  }
+
+  function setTextSize(size: TextSize) {
+    settings.textSize = size;
+    localStorage.setItem("ui.textSize", size);
+    backend.setZoom(zoomFor(size)).catch(() => {});
+  }
 
   const project = $derived(vault?.projects.find((p) => p.slug === selectedProject) ?? null);
   const region = $derived(project?.regions.find((r) => r.slug === selectedRegion) ?? null);
@@ -107,9 +131,6 @@
 
   // --- Projekty i regiony: tworzenie, archiwum, usuwanie ---
 
-  /** Typowe regiony auta dla nowego projektu (można je potem zmienić). */
-  const CAR_REGIONS = ["Silnik", "Napęd", "Zawieszenie", "Hamulce", "Elektryka", "Nadwozie", "Wnętrze", "Ogólne"];
-
   let dialog = $state<{ kind: "project" } | { kind: "region"; project: string } | null>(null);
   let paletteOpen = $state(false);
   let archiveOpen = $state(false);
@@ -134,7 +155,7 @@
       const p = await backend.createProjectFolder(title);
       const slug = p.project ?? p.path.split("/")[1];
       if (withRegions) {
-        for (const r of CAR_REGIONS) await backend.createRegion(slug, r);
+        for (const r of settings.newProjectRegions) await backend.createRegion(slug, r);
       }
       selectedProject = slug;
       selectRegion(null);
@@ -189,7 +210,7 @@
     switcherOpen = false;
     show(v);
     version++;
-    await loadVaultList();
+    await Promise.all([loadVaultList(), loadSettings()]);
   }
 
   async function loadVaultList() {
@@ -334,7 +355,9 @@
       unlisten = await backend.onChange(() => {
         version++;
         refresh();
+        loadSettings();
       });
+      if (settings.textSize !== "normal") backend.setZoom(zoomFor(settings.textSize)).catch(() => {});
       demo = backend.demo;
       try {
         await boot();
@@ -351,6 +374,10 @@
 
 <svelte:window
   onkeydown={(e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+      e.preventDefault();
+      if (vault) settingsOpen = !settingsOpen;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       if (vault) paletteOpen = !paletteOpen;
@@ -377,11 +404,9 @@
     title="Nowy projekt"
     label="Nazwa projektu"
     placeholder="np. Mazda MX-5 NA, Remont garażu"
-    checkbox={{
-      label: "Dodaj typowe regiony auta",
-      hint: CAR_REGIONS.join(", "),
-      checked: true,
-    }}
+    checkbox={settings.newProjectRegions.length > 0
+      ? { label: "Dodaj regiony", hint: settings.newProjectRegions.join(", "), checked: true }
+      : null}
     onconfirm={(title, withRegions) => createProject(title, withRegions)}
     oncancel={() => (dialog = null)}
   />
@@ -407,6 +432,9 @@
     />
   </div>
 {:else if !booting}
+{#if settingsOpen && vault}
+  <SettingsDialog {vault} modules={MODULES} onclose={() => (settingsOpen = false)} ontextsize={setTextSize} />
+{/if}
 {#if setup === "add"}
   <VaultSetup mode="add" onopen={entered} oncancel={() => (setup = null)} />
 {/if}
@@ -572,6 +600,7 @@
           </button>
         </div>
       {/if}
+      <div class="vault-bar">
       <button
         class="vault-row"
         title={vault ? `${vault.root}\nKliknij, aby przełączyć vault` : "Wybierz vault"}
@@ -584,6 +613,10 @@
         <span class="vault-name">{vaultName}</span>
         <Icon name="selector" size={13} />
       </button>
+      <button class="gear" title="Ustawienia (⌘,)" disabled={!vault} onclick={() => (settingsOpen = true)}>
+        <Icon name="settings" size={15} />
+      </button>
+      </div>
     </div>
   </aside>
 
@@ -626,7 +659,7 @@
             >
               <Icon name="panel" size={14} /> Panel
             </button>
-            {#each MODULES as m (m.key)}
+            {#each visibleModules as m (m.key)}
               <button
                 class="seg"
                 class:active={activeModule === m.key}
@@ -675,7 +708,7 @@
 
         <!-- Moduły -->
         <section class="card modules">
-          {#each MODULES as m (m.key)}
+          {#each visibleModules as m (m.key)}
             {@const count = region ? (region.counts[m.key] ?? 0) : projectTotal(project, m.key)}
             <button
               class="module"
@@ -715,7 +748,7 @@
             </div>
             <div class="region-grid">
               {#each project.regions.filter((r) => !r.archived) as r (r.slug)}
-                {@const filled = MODULES.filter((m) => (r.counts[m.key] ?? 0) > 0)}
+                {@const filled = visibleModules.filter((m) => (r.counts[m.key] ?? 0) > 0)}
                 <button class="card region-tile" onclick={() => selectRegion(r.slug)}>
                   <div class="region-top">
                     <span class="region-title">{r.title}</span>
@@ -1106,8 +1139,32 @@
     padding: 8px 0 0;
   }
 
+  .vault-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .gear {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding: 6px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .gear:hover:not(:disabled) {
+    border-color: var(--line-strong);
+    background: var(--surface);
+    color: var(--text);
+  }
+
   .vault-row {
     display: flex;
+    flex: 1;
+    min-width: 0;
     align-items: center;
     gap: 7px;
     width: 100%;
