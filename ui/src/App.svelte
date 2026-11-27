@@ -21,6 +21,7 @@
   import PromptDialog from "./lib/PromptDialog.svelte";
   import AssumptionsCard from "./lib/AssumptionsCard.svelte";
   import CanvasView from "./lib/CanvasView.svelte";
+  import WelcomeScreen from "./lib/WelcomeScreen.svelte";
   import { plural } from "./lib/text";
   import { setLinkContext } from "./lib/links";
   import { fold, type LinkItem } from "./lib/wikilink";
@@ -403,10 +404,7 @@
           {/if}
         {:else}
           <div class="pad">
-            <p class="muted small">Brak projektów.</p>
-            <button class="btn primary" onclick={() => (dialog = { kind: "project" })}>
-              <Icon name="plus" size={13} /> Nowy projekt
-            </button>
+            <p class="muted small">Brak aktywnych projektów.</p>
           </div>
         {/each}
       {/if}
@@ -587,7 +585,7 @@
         {#if !region}
           <ProjectBudget
             project={project.slug}
-            regions={project.regions.map((r) => ({ slug: r.slug, title: r.title }))}
+            regions={project.regions.filter((r) => !r.archived).map((r) => ({ slug: r.slug, title: r.title }))}
             {version}
             onopenregion={(slug) => {
               selectRegion(slug);
@@ -602,10 +600,10 @@
             <div class="section-head">
               <Icon name="panel" size={14} />
               Regiony
-              <span class="count num">{project.regions.length}</span>
+              <span class="count num">{project.regions.filter((r) => !r.archived).length}</span>
             </div>
             <div class="region-grid">
-              {#each project.regions as r (r.slug)}
+              {#each project.regions.filter((r) => !r.archived) as r (r.slug)}
                 {@const filled = MODULES.filter((m) => (r.counts[m.key] ?? 0) > 0)}
                 <button class="card region-tile" onclick={() => selectRegion(r.slug)}>
                   <div class="region-top">
@@ -632,6 +630,12 @@
                   </div>
                 </button>
               {/each}
+              <!-- Kafelek dodawania regionu (zawsze na końcu, przy braku regionów jedyny) -->
+              <button class="card region-tile add-tile" onclick={() => (dialog = { kind: "region", project: project.slug })}>
+                <span class="add-icon"><Icon name="plus" size={18} /></span>
+                <span class="region-title">{project.regions.some((r) => !r.archived) ? "Nowy region" : "Dodaj pierwszy region"}</span>
+                <span class="small muted">np. Silnik, Elektryka, Wnętrze</span>
+              </button>
             </div>
           </section>
         {/if}
@@ -649,6 +653,13 @@
           </section>
         {/if}
         {/if}
+      {:else if vault && activeProjects.length === 0}
+        <WelcomeScreen
+          archivedCount={vault.projects.filter((p) => p.archived).length}
+          {vaultName}
+          onnewproject={() => (dialog = { kind: "project" })}
+          onshowarchive={() => (archiveOpen = true)}
+        />
       {:else if !error}
         <div class="empty muted">Otwórz vault, żeby zobaczyć projekty.</div>
       {/if}
@@ -1110,13 +1121,22 @@
 
   .modules {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
     overflow: hidden;
   }
 
-  @media (max-width: 1100px) {
+  /* 8 modułów w jednym rzędzie dopiero na szerokim ekranie; węziej 2 rzędy po 4. */
+  @media (max-width: 1440px) {
     .modules {
       grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .module:nth-child(4n) {
+      border-right: none;
+    }
+
+    .module:nth-child(-n + 4) {
+      border-bottom: 1px solid var(--line);
     }
   }
 
@@ -1229,6 +1249,23 @@
     transition:
       border-color 0.15s,
       box-shadow 0.15s;
+  }
+
+  .add-tile {
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 110px;
+    border-style: dashed;
+    border-top: 1px dashed var(--line-strong);
+    background: transparent;
+    box-shadow: none;
+    text-align: center;
+  }
+
+  .add-icon {
+    display: inline-flex;
+    color: var(--muted);
   }
 
   .region-tile:hover {
