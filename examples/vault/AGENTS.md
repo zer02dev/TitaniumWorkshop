@@ -58,6 +58,22 @@ ordered: 2026-11-20           # data zamówienia
 
 Kwota części = `price × quantity`. Części ze statusem `zwrot` i `do-sprzedazy` nie wliczają się do kosztów budowy.
 
+## Specyfikacje (`specs/`)
+
+Karta z wartościami do szybkiego podglądu:
+
+```yaml
+category: moment     # moment | plyny | wymiary | elektryka | kody | inne
+source: TIS BMW      # skąd dane (opcjonalnie)
+items:
+  - name: Śruby kolektora
+    value: '25'
+    unit: Nm
+    note: z pastą miedzianą   # opcjonalnie
+```
+
+Prostszy zapis z jedną wartością też jest poprawny: `value: 6,5 l 5W-40`.
+
 ## Dziennik (`log/`)
 
 Wpis dziennika to jeden dzień pracy:

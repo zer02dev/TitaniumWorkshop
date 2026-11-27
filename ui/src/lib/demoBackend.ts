@@ -173,7 +173,41 @@ let objects: ObjectData[] = [
   obj("part", "silnik", "stary-kolektor", "Oryginalny kolektor wydechowy", "do-sprzedazy", {
     price: 300,
   }),
-  obj("spec", "silnik", "olej", "Olej silnikowy", null),
+  obj("spec", "silnik", "olej", "Olej silnikowy", null, { category: "plyny", value: "6,5 l 5W-40" }),
+  obj("spec", "silnik", "momenty-kolektor-turbo", "Momenty: kolektor i turbo", null, {
+    category: "moment",
+    source: "TIS BMW + instrukcja Garrett",
+    items: [
+      { name: "Śruby kolektora do głowicy", value: "25", unit: "Nm" },
+      { name: "Nakrętki turbo do kolektora", value: "30", unit: "Nm", note: "z pastą miedzianą" },
+      { name: "Kolano wydechowe", value: "20", unit: "Nm" },
+      { name: "Przewód zasilania olejem (banjo)", value: "18", unit: "Nm" },
+    ],
+  }, "\n> [!warning] Kolejność\n> Dokręcać od środka na zewnątrz, w dwóch przejściach.\n"),
+  obj("spec", "silnik", "momenty-glowica", "Momenty: głowica M52", null, {
+    category: "moment",
+    source: "TIS BMW",
+    items: [
+      { name: "Etap 1", value: "40", unit: "Nm" },
+      { name: "Etap 2", value: "90", unit: "°" },
+      { name: "Etap 3", value: "90", unit: "°" },
+    ],
+  }, "\n> [!danger] Śruby jednorazowe\n> Śruby głowicy zawsze nowe.\n"),
+  obj("spec", "silnik", "plyn-chlodniczy", "Płyn chłodniczy", null, {
+    category: "plyny",
+    items: [
+      { name: "Pojemność układu", value: "10,5", unit: "l" },
+      { name: "Rodzaj", value: "G48", note: "50/50 z wodą destylowaną" },
+    ],
+  }),
+  obj("spec", "silnik", "kody-auta", "Kody auta", null, {
+    category: "kody",
+    items: [
+      { name: "Silnik", value: "M52B28" },
+      { name: "Kod lakieru", value: "309", note: "Arktissilber metallic" },
+      { name: "Skrzynia", value: "ZF 5HP18" },
+    ],
+  }),
   obj("log", "silnik", "2026-10-30-zakup-i-ogledziny", "Zakup auta i pierwsze oględziny", null, { date: "2026-10-30", hours: 2 }, "\nAuto odebrane. Silnik pracuje równo, lekki wyciek oleju spod pokrywy zaworów.\n\n> [!warning] Do sprawdzenia\n> Luz na wahaczach przednich.\n"),
   obj("log", "silnik", "2026-11-12-demontaz-kolektora", "Demontaż kolektora", null, { date: "2026-11-12", hours: 3 }, "\nZdjęty oryginalny kolektor, dwie śruby trzeba było nawiercać. Zadanie: [[demontaz-kolektora]].\n\n![[projects/e36/regions/silnik/files/kolektor-zdjety.svg]]\n"),
   obj("log", "silnik", "2026-11-12-pomiar-kompresji", "Pomiar kompresji", null, { date: "2026-11-12", hours: 1.5 }, "\nWyniki w notatce [[pomiar-kompresji|Pomiar kompresji 12.11]]: równo, można doładowywać.\n"),
@@ -185,6 +219,15 @@ let objects: ObjectData[] = [
     "Wymiana amortyzatorów na gwintowane",
     "do-zrobienia",
   ),
+  obj("spec", "zawieszenie", "geometria", "Geometria ustawienia", null, {
+    category: "wymiary",
+    source: "ustawienia torowo-drogowe",
+    items: [
+      { name: "Zbieżność przód (suma)", value: "0°10′" },
+      { name: "Pochylenie przód", value: "−1°30′" },
+      { name: "Pochylenie tył", value: "−2°00′" },
+    ],
+  }),
   obj("part", "zawieszenie", "gwint", "Zawieszenie gwintowane", "planowana", {
     manufacturer: "BC Racing",
     part_number: "BR-RA",
