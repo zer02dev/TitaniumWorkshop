@@ -222,6 +222,93 @@ code {
   outline: 2px solid var(--accent-soft);
 }
 
+/* Ramki (callouty) w edytorze */
+.callout {
+  --tone: var(--accent);
+  --tone-soft: #eef2f8;
+  margin: 0.5em 0;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--tone);
+  border-radius: 7px;
+  background: var(--tone-soft);
+}
+
+.callout.tone-green {
+  --tone: #4c8a5f;
+  --tone-soft: #eef6f0;
+}
+
+.callout.tone-amber {
+  --tone: #c08a2e;
+  --tone-soft: #fbf5ea;
+}
+
+.callout.tone-red {
+  --tone: #a33a3a;
+  --tone-soft: #faeeee;
+}
+
+.callout-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 3px 10px;
+  user-select: none;
+}
+
+.callout-icon {
+  display: inline-flex;
+  color: var(--tone);
+}
+
+.callout-type {
+  padding: 1px 2px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--tone);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.callout-type:hover {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.callout-title {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.callout-title::placeholder {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.callout-title:hover {
+  border-color: var(--line);
+}
+
+.callout-title:focus {
+  outline: none;
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.callout-body {
+  padding: 0 12px 7px 12px;
+}
+
 /* Podpowiedzi po wpisaniu [[ */
 .wl-popup {
   position: fixed;

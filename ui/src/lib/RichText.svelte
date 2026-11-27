@@ -11,6 +11,7 @@
   import type { IconName } from "./icons";
   import { getLinkContext } from "./links";
   import { WikiLink } from "./wikilink";
+  import { Callout } from "./callout";
 
   const links = getLinkContext();
 
@@ -44,6 +45,8 @@
         .getMarkdown()
         // Callouty Obsidiana: edytor ucieka nawiasy w "> [!note]".
         .replace(/^((?:>\s*)+)\\\[!([\w-]+)\\\]/gm, "$1[!$2]")
+        // Pojedyncza tylda (np. "~320 KM") nie wymaga ucieczki; "~~" (przekreślenie) zostaje.
+        .replace(/(?<![~\\])\\~(?!~|\\~)/g, "~")
         // Bez nadmiarowych pustych linii (np. po tabeli).
         .replace(/\n{3,}/g, "\n\n")
     );
@@ -61,6 +64,7 @@
         Markdown,
         Placeholder.configure({ placeholder }),
         TableKit.configure({ table: { resizable: false } }),
+        Callout,
         WikiLink.configure({
           items: (q) => links?.items(q) ?? [],
           onOpen: (target) => links?.open(target),
@@ -149,6 +153,12 @@
       icon: "quote",
       active: (e) => e.isActive("blockquote"),
       run: (e) => e.chain().focus().toggleBlockquote().run(),
+    },
+    {
+      title: "Ramka (Uwaga, Wskazówka, Info…)",
+      icon: "callout",
+      active: (e) => e.isActive("callout"),
+      run: (e) => e.chain().focus().toggleCallout().run(),
     },
     {
       title: "Tabela",

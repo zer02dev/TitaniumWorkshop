@@ -92,7 +92,7 @@ let objects: ObjectData[] = [
     "Pomiar kompresji 12.11",
     null,
     {},
-    "\n| Cylinder | bar |\n|---|---|\n| 1 | 12,1 |\n| 2 | 12,0 |\n| 3 | 11,9 |\n| 4 | 12,2 |\n| 5 | 12,0 |\n| 6 | 11,8 |\n\nWyniki równe, silnik nadaje się pod doładowanie. Dalej: [[montaz-turbo|Montaż turbo]].\n",
+    "\n| Cylinder | bar |\n|---|---|\n| 1 | 12,1 |\n| 2 | 12,0 |\n| 3 | 11,9 |\n| 4 | 12,2 |\n| 5 | 12,0 |\n| 6 | 11,8 |\n\n> [!note]\n> Wyniki równe, silnik nadaje się pod doładowanie.\n\n> [!warning] Przed montażem turbo\n> Sprawdzić luz na wałku. Dalej: [[montaz-turbo|Montaż turbo]].\n",
   ),
   obj(
     "note",
