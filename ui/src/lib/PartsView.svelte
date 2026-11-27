@@ -238,10 +238,10 @@
         <div class="row head">
           <span>Część</span>
           <span>Status</span>
-          <span class="r">Ilość</span>
-          <span class="r">Cena</span>
+          <span class="r c-qty">Ilość</span>
+          <span class="r c-price">Cena</span>
           <span class="r">Razem</span>
-          <span>Sklep</span>
+          <span class="c-shop">Sklep</span>
         </div>
         {#each visible as p (p.path)}
           {@const st = partStatus(p)}
@@ -261,11 +261,13 @@
               <span class="name-title">{p.title}</span>
               {#if sub}<span class="name-sub">{sub}</span>{/if}
             </span>
-            <span class="status"><span class="status-dot {st}"></span>{partStatusLabel(st)}</span>
-            <span class="r num">{quantity(p)}</span>
-            <span class="r num muted">{unitPrice(p) === null ? "–" : formatMoney(unitPrice(p))}</span>
+            <span class="status" title={partStatusLabel(st)}>
+              <span class="status-dot {st}"></span><span class="status-label">{partStatusLabel(st)}</span>
+            </span>
+            <span class="r num c-qty">{quantity(p)}</span>
+            <span class="r num muted c-price">{unitPrice(p) === null ? "–" : formatMoney(unitPrice(p))}</span>
             <span class="r num strong">{t === null ? "–" : formatMoney(t)}</span>
-            <span class="shop">
+            <span class="shop c-shop">
               <span class="shop-name">{fieldStr(p, "shop") || ""}</span>
               {#if url}
                 <a
@@ -378,6 +380,17 @@
 
   .parts.expanded .main-col {
     display: none;
+  }
+
+  /* Małe okno: panel szczegółów zajmuje cały obszar zamiast ściskać listę obok. */
+  @media (max-width: 1080px) {
+    .parts.with-detail {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .parts.with-detail .main-col {
+      display: none;
+    }
   }
 
   .main-col {
@@ -504,18 +517,47 @@
 
   /* Tabela */
 
+  /* Tabela dopasowuje się do szerokości (bez przewijania w poziomie):
+     przy mniejszej szerokości chowamy mniej ważne kolumny. */
   .table {
-    overflow-x: auto;
+    container-type: inline-size;
+    overflow: hidden;
   }
 
   .row {
     display: grid;
-    grid-template-columns: minmax(180px, 2.4fr) 120px 56px 100px 110px minmax(100px, 1fr);
+    grid-template-columns: minmax(0, 2.4fr) 118px 48px 96px 104px minmax(0, 1fr);
     align-items: center;
     gap: 10px;
-    min-width: 680px;
     padding: 8px 14px;
     border-bottom: 1px solid var(--line);
+  }
+
+  @container (max-width: 720px) {
+    .row {
+      grid-template-columns: minmax(0, 1fr) 112px 40px 96px;
+    }
+
+    .c-price,
+    .c-shop {
+      display: none !important;
+    }
+  }
+
+  @container (max-width: 440px) {
+    .row {
+      grid-template-columns: minmax(0, 1fr) 14px 84px;
+    }
+
+    .c-qty,
+    .status-label,
+    .row.head > span:nth-child(2) {
+      display: none !important;
+    }
+
+    .row.head {
+      grid-template-columns: minmax(0, 1fr) 84px;
+    }
   }
 
   .row:last-child {
@@ -564,8 +606,7 @@
 
   .name-title {
     font-weight: 550;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   .name-sub {

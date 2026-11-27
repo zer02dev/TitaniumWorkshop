@@ -312,6 +312,17 @@
     display: none;
   }
 
+  /* Małe okno: panel szczegółów zajmuje cały obszar zamiast ściskać listę obok. */
+  @media (max-width: 1080px) {
+    .tasks.with-detail {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tasks.with-detail .main-col {
+      display: none;
+    }
+  }
+
   .main-col {
     display: flex;
     flex-direction: column;
