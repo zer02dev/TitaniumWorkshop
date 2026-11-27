@@ -1,61 +1,190 @@
 <p align="center">
-  <img src="ui/public/logo.svg" width="96" alt="TitaniumWorkshop" />
+  <img src="ui/public/logo.svg" width="88" alt="TitaniumWorkshop logo" />
 </p>
 
 <h1 align="center">TitaniumWorkshop</h1>
 
 <p align="center">
-  Planowanie, organizacja i dokumentacja projektów technicznych, na start budowy aut.<br/>
-  Local-first · dane w otwartym formacie Markdown · open-source.
+  <strong>A local-first workshop for planning, building and documenting technical projects.</strong><br/>
+  Built for car builds first. Your data stays in plain Markdown files you own.
 </p>
 
-<p align="center">⚡ Built with Rust + Tauri + Svelte</p>
+<p align="center">
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-46658f"></a>
+  <img alt="Status: early development" src="https://img.shields.io/badge/status-early%20development-c08a2e">
+  <img alt="Rust" src="https://img.shields.io/badge/core-Rust-5f6872">
+  <img alt="Tauri 2" src="https://img.shields.io/badge/desktop-Tauri%202-5f6872">
+  <img alt="Svelte 5" src="https://img.shields.io/badge/ui-Svelte%205-5f6872">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-5f6872">
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#vault-format">Vault format</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
 
 ---
 
-> **Status:** wczesny etap (v0.1 w budowie). Szczegóły w [docs/SPEC.md](docs/SPEC.md).
+## Why
 
-## Idea
+General-purpose note apps are either too loose or too locked-in for a real build. Notes end up scattered, part lists live in a spreadsheet, the reasons behind decisions get lost, and the tool owns your data.
 
-- **Projekt → Region → Panel**: np. *E36 → Silnik → Planowanie, Zadania, Notatki, Części…*
-- **Założenia projektowe**: cele, ograniczenia, decyzje z uzasadnieniem i historią zmian.
-- **Wszystko jest plikiem `.md`** z frontmatterem YAML. Folder możesz otworzyć w Finderze, w Obsidianie albo dać do niego dostęp swojemu AI.
-- **Sync po Twojemu**: przez iCloud Drive / Dropbox / Syncthing albo (wkrótce) przez własny serwer.
+TitaniumWorkshop is organised the way a build actually happens:
 
-## Struktura repo
+- **Project → Region → Module.** An *E36 build* has regions such as *Engine* or *Suspension*, and every region has the same modules: tasks, notes, planning, parts, log, specs and budget. Everything about the engine is in one place.
+- **Design assumptions first.** Goals, constraints and decisions (with the options you rejected and why) sit at the top of every project and region, so you can always check a plan against what you set out to do.
+- **Plain files, no lock-in.** Every task, note, part or log entry is a Markdown file with YAML frontmatter. Open the folder in Finder, edit it in Obsidian, sync it however you like, or point your own AI assistant at it.
+
+> **Status:** early development. The desktop app works end to end on the sample vault; expect breaking changes to the file format until 1.0.
+
+## Features
+
+| Module | What it does |
+| --- | --- |
+| **Tasks** | Kanban board and list with drag and drop, due dates, checklists stored as Markdown, rich-text notes |
+| **Notes** | Full-page rich-text editor with tables, callouts, photos and Obsidian-style `[[links]]` |
+| **Planning** | Idea → research → decision → planned. Compare variants (cost, pros, cons, links), record the decision as an assumption, turn steps into tasks in one click |
+| **Parts** | Bill of materials with part numbers, shops, unit price × quantity, statuses from planned to fitted, totals for spent and still to buy |
+| **Log** | Build log on a timeline grouped by month, working hours, photos with full-screen preview |
+| **Specs** | Workshop cheat sheet: torque values, fluids, clearances and codes on large, readable cards; click a value to copy it |
+| **Budget** | Expenses with receipt photos, region and project limits with warnings, forecast including parts still to buy |
+
+Across all modules:
+
+- **Linked knowledge.** Type `[[` to link any task, note, part, plan or spec. Every object shows what links to it ("Mentioned in").
+- **Rich editor, plain Markdown.** Bold, lists, tables, Obsidian callouts (`> [!warning]`) and image embeds (`![[photo.jpg]]`) are written back as standard, Obsidian-compatible Markdown. Opening a file never rewrites it.
+- **Photos everywhere.** Paste, drag and drop or pick files; they are stored next to your data in the vault.
+- **Live folder sync.** Changes made outside the app (iCloud, Obsidian, an editor, an AI agent) show up immediately.
+- **Safe by design.** Atomic writes, deleted items go to a trash folder, unknown frontmatter fields are preserved, paths can never escape the vault.
+
+## How it works
 
 ```
-crates/core/     Rdzeń w Ruście: model obiektów, format plików, vault
-app/             Aplikacja desktopowa (Tauri 2)
-ui/              Interfejs (Svelte 5 + TypeScript)
-examples/vault/  Przykładowy vault z projektem E36
-docs/            Specyfikacja
+                 +-------------------------------+
+                 |   UI  (Svelte 5, TypeScript)  |
+                 +---------------+---------------+
+                                 | Tauri commands
+                 +---------------v---------------+
+                 |   Desktop app  (Tauri 2)      |  folder watcher
+                 +---------------+---------------+
+                                 |
+                 +---------------v---------------+
+                 |   titanium-core  (Rust)       |  objects, links, attachments
+                 +---------------+---------------+
+                                 |
+                 +---------------v---------------+
+                 |   Your vault: Markdown + YAML |  iCloud / Syncthing / Git / ...
+                 +-------------------------------+
 ```
 
-## Uruchomienie (deweloperskie)
+- **`crates/core`** has no UI or Tauri dependencies. It parses and writes objects, resolves links and backlinks and stores attachments, so the same code can later power a sync server, a CLI or a WebAssembly build.
+- **`app`** is a thin Tauri layer: it exposes the core as commands and watches the vault folder for changes.
+- **`ui`** is a Svelte 5 single-page app. It also runs in a plain browser with an in-memory demo backend, which is handy for UI work.
 
-Wymagania:
+## Getting started
+
+### Prerequisites
 
 - [Rust](https://rustup.rs) (stable)
-- Node.js 20+
-- macOS: Xcode Command Line Tools · Linux: [zależności Tauri](https://tauri.app/start/prerequisites/) · Windows: WebView2 + MSVC Build Tools
+- [Node.js](https://nodejs.org) 20 or newer
+- Platform dependencies for Tauri: Xcode Command Line Tools on macOS, [WebKitGTK and friends](https://tauri.app/start/prerequisites/) on Linux, WebView2 and the MSVC build tools on Windows
+
+### Run the desktop app
 
 ```bash
+git clone https://github.com/zer02dev/TitaniumWorkshop.git
+cd TitaniumWorkshop
 npm install
 npm run tauri dev
 ```
 
-W trybie deweloperskim aplikacja sama otwiera przykładowy vault z `examples/vault`.
+In development the app opens the sample vault in `examples/vault`, an E36 turbo build with tasks, plans, parts, log entries, specs and a budget.
 
-Inne polecenia:
+### Other commands
 
-```bash
-cargo test            # testy rdzenia
-npm run check         # sprawdzenie typów w UI
-npm run dev           # samo UI w przeglądarce (dane demo)
-npm run tauri build   # instalator dla bieżącego systemu
+| Command | Purpose |
+| --- | --- |
+| `cargo test --workspace` | Run the Rust tests |
+| `npm run check` | Type-check the UI |
+| `npm run dev` | Run only the UI in a browser, with demo data |
+| `npm run tauri build` | Build an installer for the current platform |
+
+## Vault format
+
+A vault is an ordinary folder:
+
+```
+my-vault/
+├── .titanium/vault.toml          vault id and settings
+├── AGENTS.md                     format description for AI assistants
+└── projects/
+    └── e36/
+        ├── project.md
+        ├── assumptions/          project-wide goals, constraints, decisions
+        └── regions/
+            └── engine/
+                ├── region.md
+                ├── assumptions/  plans/  tasks/  notes/
+                ├── parts/  log/  specs/  expenses/
+                └── files/        photos and PDFs
 ```
 
-## Licencja
+Every object is a Markdown file with YAML frontmatter:
 
-[AGPL-3.0-or-later](LICENSE)
+```markdown
+---
+id: 01JDA00000000000000000T002
+type: task
+title: Fit the turbo
+status: w-trakcie
+due: 2026-12-15
+parts: ['[[turbo-gt2860]]']
+plan: '[[turbo-vs-supercharger]]'
+---
+
+- [x] Remove the old manifold
+- [ ] Fit the turbo
+- [ ] Connect oil and coolant lines
+
+> [!warning] Before fitting
+> Check shaft play on the turbo.
+```
+
+- The `id` is a stable ULID; renaming a file never breaks anything.
+- File names are unique within a project, so `[[file-name]]` links are unambiguous, exactly like in Obsidian.
+- Fields the app does not know about are kept untouched.
+
+The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every object type and field. It is also what an AI assistant should read before editing a vault.
+
+> The interface and the sample data are currently in Polish. English localisation is planned.
+
+## Roadmap
+
+- [x] Rust core: objects, safe writes, trash, links and backlinks, attachments
+- [x] Desktop app with live folder watching
+- [x] Modules: tasks, notes, planning, parts, log, specs, budget
+- [x] Rich Markdown editor: tables, callouts, wiki links, image embeds
+- [ ] Global search and command palette (`Cmd/Ctrl+K`)
+- [ ] Self-hosted sync server (`titanium-server`) as an alternative to folder sync
+- [ ] MCP server so AI assistants can query and update a vault safely
+- [ ] Canvas for mood boards and wiring diagrams
+- [ ] Mobile companion for quick capture and photos
+- [ ] Custom object types and templates for non-automotive projects
+- [ ] English localisation
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening a larger pull request, please open an issue to discuss the change.
+
+1. Fork the repository and create a branch.
+2. Make your change and keep it focused.
+3. Run `cargo test --workspace` and `npm run check`.
+4. Open a pull request describing what changed and why.
+
+## License
+
+TitaniumWorkshop is licensed under the [GNU Affero General Public License v3.0](LICENSE) or later.

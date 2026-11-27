@@ -24,3 +24,6 @@
 
 # Kosz przykładowego vaulta
 /examples/vault/.titanium/trash/
+
+# Notatki projektowe (tylko lokalnie)
+/docs/
