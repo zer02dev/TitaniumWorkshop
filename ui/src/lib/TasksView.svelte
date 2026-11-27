@@ -32,6 +32,7 @@
   let error = $state<string | null>(null);
   let view = $state<ViewMode>((localStorage.getItem("tasks.view") as ViewMode) ?? "kanban");
   let selectedPath = $state<string | null>(null);
+  let expanded = $state(localStorage.getItem("tasks.expanded") === "1");
   let focusNew = $state(false);
   let dragging = $state<string | null>(null);
   let dropTarget = $state<TaskStatus | null>(null);
@@ -46,6 +47,10 @@
 
   $effect(() => {
     localStorage.setItem("tasks.view", view);
+  });
+
+  $effect(() => {
+    localStorage.setItem("tasks.expanded", expanded ? "1" : "0");
   });
 
   // Przeładowanie przy zmianie regionu albo plików w vaulcie.
@@ -140,7 +145,17 @@
   {/if}
 {/snippet}
 
-<div class="tasks" class:with-detail={selected}>
+<svelte:window
+  onkeydown={(e) => {
+    // Esc zwija szeroki panel (ale nie gdy Esc obsługuje pole tekstowe).
+    const inField = e.target instanceof Element && e.target.closest("input, .ProseMirror");
+    if (e.key === "Escape" && expanded && selected && !inField) {
+      expanded = false;
+    }
+  }}
+/>
+
+<div class="tasks" class:with-detail={selected} class:expanded={selected && expanded}>
   <div class="main-col">
     <div class="toolbar">
       <div class="segmented">
@@ -241,6 +256,8 @@
       <TaskDetail
         task={selected}
         autofocus={focusNew}
+        {expanded}
+        ontoggleexpand={() => (expanded = !expanded)}
         onsave={(patch) => save(selected.path, patch)}
         onremove={() => remove(selected.path)}
         onclose={() => (selectedPath = null)}
@@ -263,6 +280,15 @@
 
   .tasks.with-detail .board {
     grid-template-columns: repeat(4, minmax(140px, 1fr));
+  }
+
+  /* Szeroki panel: zajmuje całą szerokość, tablica chowa się na ten czas. */
+  .tasks.expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tasks.expanded .main-col {
+    display: none;
   }
 
   .main-col {

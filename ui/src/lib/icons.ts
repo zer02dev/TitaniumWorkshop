@@ -26,6 +26,8 @@ const paths = {
   listOrdered: '<path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="M4 5.5 5.2 5v4"/><path d="M3.8 14.2a1.3 1.3 0 0 1 2.4.6c0 .9-2.4 1.7-2.4 2.9h2.5"/>',
   quote: '<path d="M5 6v12"/><path d="M9.5 8.5h9.5M9.5 12h9.5M9.5 15.5h6"/>',
   code: '<path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4"/>',
+  expand: '<path d="M14 4h6v6M10 20H4v-6"/><path d="M20 4l-6.5 6.5M4 20l6.5-6.5"/>',
+  collapse: '<path d="M20 10h-6V4M4 14h6v6"/><path d="M14 10l6.5-6.5M10 14l-6.5 6.5"/>',
 } as const;
 
 export type IconName = keyof typeof paths;

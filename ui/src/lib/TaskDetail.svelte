@@ -17,12 +17,17 @@
   let {
     task,
     autofocus = false,
+    expanded = false,
+    ontoggleexpand,
     onsave,
     onremove,
     onclose,
   }: {
     task: ObjectData;
     autofocus?: boolean;
+    /** Szeroki widok: dane zadania po lewej, duża notatka po prawej. */
+    expanded?: boolean;
+    ontoggleexpand: () => void;
     onsave: (patch: ObjectPatch) => void;
     onremove: () => void;
     onclose: () => void;
@@ -100,10 +105,20 @@
   }
 </script>
 
-<div class="detail">
+<div class="detail" class:expanded>
   <div class="head">
     <span class="tag">Zadanie</span>
-    <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+    <span class="head-actions">
+      <button
+        class="icon-btn"
+        onclick={ontoggleexpand}
+        title={expanded ? "Zwiń panel" : "Rozszerz panel"}
+        aria-pressed={expanded}
+      >
+        <Icon name={expanded ? "collapse" : "expand"} size={15} />
+      </button>
+      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+    </span>
   </div>
 
   <input
@@ -120,6 +135,8 @@
     }}
   />
 
+  <div class="body-area">
+  <div class="meta-col">
   <div class="field">
     <span class="label">Status</span>
     <div class="status-group">
@@ -177,12 +194,14 @@
       </form>
     </div>
   </div>
+  </div>
 
   <div class="field grow">
     <span class="label">Notatka</span>
     {#key task.id}
       <RichText value={note} placeholder="Opis, ustalenia, wymiary…" onchange={saveNote} />
     {/key}
+  </div>
   </div>
 
   <div class="footer">
@@ -207,6 +226,48 @@
     gap: 16px;
     height: 100%;
     padding: 14px 16px;
+  }
+
+  /* Układ: w wąskim panelu wszystko jedno pod drugim,
+     w szerokim dane zadania po lewej, notatka po prawej. */
+  .body-area,
+  .meta-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .body-area {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .expanded {
+    padding: 18px 24px;
+  }
+
+  .expanded .title {
+    font-size: 20px;
+  }
+
+  .expanded .body-area {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .expanded .meta-col {
+    padding-right: 28px;
+    border-right: 1px solid var(--line);
+  }
+
+  .expanded .field.grow {
+    min-height: 0;
+  }
+
+  .head-actions {
+    display: flex;
+    gap: 2px;
   }
 
   .head {
