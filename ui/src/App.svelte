@@ -19,6 +19,7 @@
   import ProjectBudget from "./lib/ProjectBudget.svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
   import PromptDialog from "./lib/PromptDialog.svelte";
+  import AssumptionsCard from "./lib/AssumptionsCard.svelte";
   import { plural } from "./lib/text";
   import { setLinkContext } from "./lib/links";
   import { fold, type LinkItem } from "./lib/wikilink";
@@ -37,13 +38,6 @@
     { key: "expense", label: "Budżet", icon: "expense" },
   ];
 
-  const KIND_LABELS: Record<string, string> = {
-    cel: "Cel",
-    ograniczenie: "Ograniczenie",
-    wymaganie: "Wymaganie",
-    "poza-zakresem": "Poza zakresem",
-    decyzja: "Decyzja",
-  };
 
   let path = $state("");
   let vault = $state<VaultSummary | null>(null);
@@ -561,26 +555,10 @@
           </div>
         {:else}
 
-        <!-- Założenia -->
-        {@const assumptions = region ? region.assumptions : project.assumptions}
-        <section class="card">
-          <div class="card-header">
-            <Icon name="assumption" size={14} />
-            Założenia {region ? "regionu" : "projektu"}
-            <span class="count num">{assumptions.length}</span>
-          </div>
-          {#each assumptions as a (a.id)}
-            <div class="assumption">
-              <span class="kind">
-                {#if a.kind}<span class="tag">{KIND_LABELS[a.kind] ?? a.kind}</span>{/if}
-              </span>
-              <span class="title">{a.title}</span>
-              {#if a.status}<span class="status small muted">{a.status}</span>{/if}
-            </div>
-          {:else}
-            <p class="empty-row muted">Brak założeń. Zapisz cele, ograniczenia i decyzje.</p>
-          {/each}
-        </section>
+        <!-- Założenia (z edycją) -->
+        {#key `${project.slug}/${region?.slug ?? ""}`}
+          <AssumptionsCard project={project.slug} region={region?.slug ?? null} {version} {focus} />
+        {/key}
 
         <!-- Moduły -->
         <section class="card modules">
@@ -1122,29 +1100,6 @@
     box-shadow: var(--shadow-raised);
     color: var(--text);
     font-weight: 600;
-  }
-
-  /* Założenia */
-
-  .assumption {
-    display: grid;
-    grid-template-columns: 112px 1fr auto;
-    align-items: center;
-    gap: 12px;
-    padding: 9px 14px;
-  }
-
-  .assumption + .assumption {
-    border-top: 1px solid var(--line);
-  }
-
-  .assumption .title {
-    font-weight: 500;
-  }
-
-  .empty-row {
-    margin: 0;
-    padding: 12px 14px;
   }
 
   /* Moduły */

@@ -1,0 +1,376 @@
+<script lang="ts">
+  // Panel edycji założenia (wysuwany z prawej strony).
+  import { tick } from "svelte";
+  import type { ObjectData, ObjectPatch } from "./api";
+  import Backlinks from "./Backlinks.svelte";
+  import Icon from "./Icon.svelte";
+  import RichText from "./RichText.svelte";
+  import { getLinkContext } from "./links";
+  import { KINDS, STATUSES, kindOf } from "./assumptions";
+  import { linkSlug, toNumber } from "./plans";
+
+  let {
+    assumption,
+    supersededTitle = null,
+    autofocus = false,
+    onsave,
+    onsupersede,
+    onremove,
+    onclose,
+  }: {
+    assumption: ObjectData;
+    /** Tytuł założenia, które to zastępuje (gdy jest w tej samej liście). */
+    supersededTitle?: string | null;
+    autofocus?: boolean;
+    onsave: (patch: ObjectPatch) => void;
+    /** Nowa wersja założenia: stare dostaje status "zmienione". */
+    onsupersede: () => void;
+    onremove: () => void;
+    onclose: () => void;
+  } = $props();
+
+  const links = getLinkContext();
+
+  let title = $state("");
+  let budget = $state("");
+  let decided = $state("");
+  let confirmDelete = $state(false);
+  let titleInput: HTMLInputElement | undefined = $state();
+
+  let syncedKey = "";
+  $effect(() => {
+    const key = JSON.stringify([assumption.id, assumption.title, assumption.fields]);
+    if (key === syncedKey) return;
+    const same = syncedKey.startsWith(`["${assumption.id}"`);
+    syncedKey = key;
+    title = assumption.title;
+    budget = toNumber(assumption.fields.budget)?.toString() ?? "";
+    decided = typeof assumption.fields.decided === "string" ? assumption.fields.decided.slice(0, 10) : "";
+    if (!same) confirmDelete = false;
+  });
+
+  $effect(() => {
+    const input = titleInput;
+    if (autofocus && input) {
+      tick().then(() => {
+        input.focus();
+        input.select();
+      });
+    }
+  });
+
+  const kind = $derived(kindOf(assumption));
+  const status = $derived(assumption.status ?? "aktywne");
+  const supersedes = $derived(
+    linkSlug(typeof assumption.fields.supersedes === "string" ? assumption.fields.supersedes : null),
+  );
+
+  function saveTitle() {
+    const t = title.trim();
+    if (!t) {
+      title = assumption.title;
+      return;
+    }
+    if (t !== assumption.title) onsave({ title: t });
+  }
+
+  function saveBudget() {
+    const n = toNumber(budget);
+    const next = n !== null && n > 0 ? n : null;
+    if (next !== toNumber(assumption.fields.budget)) onsave({ fields: { budget: next } });
+  }
+
+  function saveDecided() {
+    const before = typeof assumption.fields.decided === "string" ? assumption.fields.decided.slice(0, 10) : "";
+    if (decided !== before) onsave({ fields: { decided: decided || null } });
+  }
+</script>
+
+<svelte:window onkeydown={(e) => e.key === "Escape" && !(e.target instanceof Element && e.target.closest("input, .ProseMirror")) && onclose()} />
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="overlay" onclick={onclose}>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <aside class="drawer" onclick={(e) => e.stopPropagation()}>
+    <div class="head">
+      <span class="tag">Założenie</span>
+      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+    </div>
+
+    <input
+      class="title"
+      bind:this={titleInput}
+      bind:value={title}
+      onblur={saveTitle}
+      onkeydown={(e) => {
+        if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+        if (e.key === "Escape") {
+          title = assumption.title;
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+      }}
+    />
+
+    <div class="field">
+      <span class="label">Rodzaj</span>
+      <div class="chips">
+        {#each KINDS as k (k.key)}
+          <button class="chip" class:active={kind === k.key} onclick={() => kind !== k.key && onsave({ fields: { kind: k.key } })}>
+            {k.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="label">Status</span>
+      <div class="chips">
+        {#each STATUSES as s (s.key)}
+          <button class="chip st-{s.key}" class:active={status === s.key} onclick={() => status !== s.key && onsave({ status: s.key })}>
+            {s.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    {#if kind === "ograniczenie"}
+      <label class="field">
+        <span class="label">Limit budżetu (opcjonalnie)</span>
+        <span class="money">
+          <input class="input num" inputmode="decimal" bind:value={budget} onblur={saveBudget} placeholder="np. 15000" />
+          <span class="unit">zł</span>
+        </span>
+        <span class="small faint">Gdy wpiszesz kwotę, moduł Budżet pokaże wydatki względem tego limitu.</span>
+      </label>
+    {/if}
+
+    {#if kind === "decyzja"}
+      <label class="field">
+        <span class="label">Data decyzji</span>
+        <input class="input date" type="date" bind:value={decided} onchange={saveDecided} />
+      </label>
+    {/if}
+
+    {#if supersedes}
+      <div class="history small">
+        <Icon name="restore" size={13} />
+        Zastępuje wcześniejsze założenie:
+        <button class="link" onclick={() => links?.open(supersedes)}>{supersededTitle ?? supersedes}</button>
+      </div>
+    {/if}
+
+    <div class="field grow">
+      <span class="label">Uzasadnienie i szczegóły</span>
+      {#key assumption.id}
+        <RichText
+          value={assumption.body.trim()}
+          placeholder="Dlaczego tak? Jakie były opcje? Co z tego wynika?"
+          onchange={(md) => onsave({ body: `\n${md.trim()}\n` })}
+        />
+      {/key}
+    </div>
+
+    <Backlinks slug={assumption.slug} />
+
+    <div class="footer">
+      {#if status === "aktywne"}
+        <button class="btn" onclick={onsupersede} title="Tworzy nową wersję, a ta dostaje status Zmienione">
+          <Icon name="restore" size={13} /> Zmień założenie
+        </button>
+      {:else}
+        <span></span>
+      {/if}
+      {#if confirmDelete}
+        <span class="confirm">
+          <button class="btn danger" onclick={onremove}>Usuń</button>
+          <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+        </span>
+      {:else}
+        <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+          <Icon name="trash" size={15} />
+        </button>
+      {/if}
+    </div>
+  </aside>
+</div>
+
+<style>
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    justify-content: flex-end;
+    background: rgba(30, 37, 43, 0.22);
+  }
+
+  .drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 480px;
+    max-width: 100vw;
+    height: 100%;
+    overflow-y: auto;
+    padding: 16px 18px;
+    border-left: 1px solid var(--metal-border);
+    background: var(--surface);
+    box-shadow: -12px 0 40px rgba(20, 30, 40, 0.18);
+  }
+
+  .head,
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .footer {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .icon-btn:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-sunken);
+    color: var(--text);
+  }
+
+  .title {
+    width: 100%;
+    padding: 4px 6px;
+    margin: -4px -6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    font-size: 18px;
+    font-weight: 650;
+  }
+
+  .title:hover {
+    border-color: var(--line);
+  }
+
+  .title:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field.grow {
+    flex: 1;
+    min-height: 220px;
+  }
+
+  .label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--faint);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .chip {
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .chip:hover {
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+
+  .chip.active {
+    border-color: var(--metal-border);
+    background: var(--metal);
+    box-shadow: var(--metal-highlight);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .chip.st-zmienione.active {
+    color: #8a5a14;
+  }
+
+  .chip.st-porzucone.active {
+    color: var(--danger);
+  }
+
+  .money {
+    position: relative;
+    display: flex;
+    width: 180px;
+  }
+
+  .money .input {
+    padding-right: 26px;
+    text-align: right;
+  }
+
+  .unit {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--faint);
+    font-size: 12px;
+  }
+
+  .date {
+    width: auto;
+    align-self: flex-start;
+  }
+
+  .history {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface-sunken);
+    color: var(--muted);
+  }
+
+  .link {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--accent);
+    font-weight: 550;
+  }
+
+  .confirm {
+    display: flex;
+    gap: 6px;
+  }
+</style>

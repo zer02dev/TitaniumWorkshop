@@ -1,0 +1,253 @@
+<script lang="ts">
+  // Założenia projektu (region = null) albo regionu: lista + dodawanie i edycja.
+  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import AssumptionEditor from "./AssumptionEditor.svelte";
+  import Icon from "./Icon.svelte";
+  import { KIND_LABELS, isActive, kindOf, sortAssumptions } from "./assumptions";
+  import { formatMoney, linkSlug, toNumber } from "./plans";
+  import { upsert } from "./text";
+
+  let {
+    project,
+    region,
+    version,
+    focus = null,
+  }: {
+    project: string;
+    region: string | null;
+    version: number;
+    /** Prośba o otwarcie konkretnego założenia (np. po kliknięciu linku). */
+    focus?: { path: string; n: number } | null;
+  } = $props();
+
+  let items = $state<ObjectData[]>([]);
+  let error = $state<string | null>(null);
+  let showInactive = $state(false);
+  let openPath = $state<string | null>(null);
+  let focusNew = $state(false);
+  let pendingFocus: string | null = null;
+
+  const active = $derived(sortAssumptions(items.filter(isActive)));
+  const inactive = $derived(sortAssumptions(items.filter((a) => !isActive(a))));
+  const opened = $derived(items.find((a) => a.path === openPath) ?? null);
+
+  $effect(() => {
+    void version;
+    load(project, region);
+  });
+
+  $effect(() => {
+    if (focus) {
+      pendingFocus = focus.path;
+      applyFocus();
+    }
+  });
+
+  function applyFocus() {
+    if (pendingFocus && items.some((a) => a.path === pendingFocus)) {
+      const a = items.find((x) => x.path === pendingFocus);
+      if (a && !isActive(a)) showInactive = true;
+      focusNew = false;
+      openPath = pendingFocus;
+      pendingFocus = null;
+    }
+  }
+
+  async function load(p: string, r: string | null) {
+    try {
+      const list = r ? await backend.list(p, r, "assumption") : await backend.listProject(p, "assumption");
+      if (p !== project || r !== region) return;
+      items = list;
+      applyFocus();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    error = null;
+    try {
+      return await fn();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function createAssumption(title: string, fields: Record<string, unknown>): Promise<ObjectData | undefined> {
+    return run(async () => {
+      const a = region
+        ? await backend.create(project, region, "assumption", title, "aktywne")
+        : await backend.createProject(project, "assumption", title, "aktywne");
+      return backend.update(a.path, { fields });
+    });
+  }
+
+  async function add() {
+    const a = await createAssumption("Nowe założenie", { kind: "cel" });
+    if (!a) return;
+    items = upsert(items, a);
+    focusNew = true;
+    openPath = a.path;
+  }
+
+  async function save(path: string, patch: ObjectPatch) {
+    const a = await run(() => backend.update(path, patch));
+    if (a) items = items.map((x) => (x.path === path ? a : x));
+  }
+
+  /** Nowa wersja: kopiuje rodzaj i limit, wskazuje na starą; stara → "zmienione". */
+  async function supersede(old: ObjectData) {
+    const fields: Record<string, unknown> = { kind: kindOf(old), supersedes: `[[${old.slug}]]` };
+    if (old.fields.budget !== undefined) fields.budget = old.fields.budget;
+    const next = await createAssumption(old.title, fields);
+    if (!next) return;
+    const prev = await run(() => backend.update(old.path, { status: "zmienione" }));
+    items = upsert(prev ? items.map((x) => (x.path === old.path ? prev : x)) : items, next);
+    focusNew = true;
+    openPath = next.path;
+  }
+
+  async function remove(path: string) {
+    await run(() => backend.remove(path));
+    items = items.filter((x) => x.path !== path);
+    openPath = null;
+  }
+
+  const budgetOf = (a: ObjectData) => toNumber(a.fields.budget);
+</script>
+
+<section class="card">
+  <div class="card-header">
+    <Icon name="assumption" size={14} />
+    Założenia {region ? "regionu" : "projektu"}
+    <span class="count num">{active.length}</span>
+    <button class="add" onclick={add} title="Dodaj założenie"><Icon name="plus" size={13} /> Dodaj</button>
+  </div>
+
+  {#if error}<p class="error small">{error}</p>{/if}
+
+  {#each active as a (a.path)}
+    {@const b = budgetOf(a)}
+    <button class="assumption" onclick={() => ((focusNew = false), (openPath = a.path))}>
+      <span class="kind"><span class="tag">{KIND_LABELS[kindOf(a)] ?? kindOf(a)}</span></span>
+      <span class="title">{a.title}</span>
+      {#if b !== null}<span class="meta small num">limit {formatMoney(b)}</span>{/if}
+      <span class="chev faint"><Icon name="chevron" size={12} /></span>
+    </button>
+  {:else}
+    <p class="empty-row muted">Brak założeń. Zapisz cele, ograniczenia i decyzje: kliknij „Dodaj”.</p>
+  {/each}
+
+  {#if inactive.length > 0}
+    <button class="toggle small muted" onclick={() => (showInactive = !showInactive)}>
+      {showInactive ? "Ukryj" : "Pokaż"} nieaktywne ({inactive.length})
+    </button>
+    {#if showInactive}
+      {#each inactive as a (a.path)}
+        <button class="assumption inactive" onclick={() => ((focusNew = false), (openPath = a.path))}>
+          <span class="kind"><span class="tag">{KIND_LABELS[kindOf(a)] ?? kindOf(a)}</span></span>
+          <span class="title">{a.title}</span>
+          <span class="meta small">{a.status}</span>
+          <span class="chev faint"><Icon name="chevron" size={12} /></span>
+        </button>
+      {/each}
+    {/if}
+  {/if}
+</section>
+
+{#if opened}
+  {@const sup = linkSlug(typeof opened.fields.supersedes === "string" ? opened.fields.supersedes : null)}
+  <AssumptionEditor
+    assumption={opened}
+    supersededTitle={items.find((a) => a.slug === sup)?.title ?? null}
+    autofocus={focusNew}
+    onsave={(patch) => save(opened.path, patch)}
+    onsupersede={() => supersede(opened)}
+    onremove={() => remove(opened.path)}
+    onclose={() => (openPath = null)}
+  />
+{/if}
+
+<style>
+  .add {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .add:hover {
+    border-color: var(--accent);
+  }
+
+  .assumption {
+    display: grid;
+    grid-template-columns: 112px 1fr auto 14px;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 14px;
+    border: none;
+    border-top: 1px solid var(--line);
+    background: none;
+    text-align: left;
+  }
+
+  .card-header + .assumption,
+  .error + .assumption {
+    border-top: none;
+  }
+
+  .assumption:hover {
+    background: var(--surface-sunken);
+  }
+
+  .assumption .title {
+    font-weight: 500;
+  }
+
+  .assumption.inactive .title {
+    color: var(--faint);
+    text-decoration: line-through;
+  }
+
+  .meta {
+    color: var(--muted);
+  }
+
+  .chev {
+    display: inline-flex;
+  }
+
+  .toggle {
+    display: block;
+    width: 100%;
+    padding: 6px 14px;
+    border: none;
+    border-top: 1px solid var(--line);
+    background: none;
+    text-align: left;
+  }
+
+  .toggle:hover {
+    color: var(--text);
+  }
+
+  .empty-row {
+    margin: 0;
+    padding: 12px 14px;
+  }
+
+  .error {
+    margin: 0;
+    padding: 8px 14px;
+    color: var(--danger);
+  }
+</style>
