@@ -58,6 +58,7 @@ Across all modules:
 - **Linked knowledge.** Type `[[` to link any task, note, part, plan or spec. Every object shows what links to it ("Mentioned in").
 - **Rich editor, plain Markdown.** Bold, lists, tables, Obsidian callouts (`> [!warning]`) and image embeds (`![[photo.jpg]]`) are written back as standard, Obsidian-compatible Markdown. Opening a file never rewrites it.
 - **Photos everywhere.** Paste, drag and drop or pick files; they are stored next to your data in the vault.
+- **Search everything.** `Cmd/Ctrl+K` searches titles and text across all projects, ignoring case and diacritics, and jumps to projects, regions or commands.
 - **Live folder sync.** Changes made outside the app (iCloud, Obsidian, an editor, an AI agent) show up immediately.
 - **Safe by design.** Atomic writes, deleted items go to a trash folder, unknown frontmatter fields are preserved, paths can never escape the vault.
 
@@ -168,7 +169,8 @@ The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every objec
 - [x] Desktop app with live folder watching
 - [x] Modules: tasks, notes, planning, parts, log, specs, budget
 - [x] Rich Markdown editor: tables, callouts, wiki links, image embeds
-- [ ] Global search and command palette (`Cmd/Ctrl+K`)
+- [x] Global search and command palette (`Cmd/Ctrl+K`)
+- [x] Create, archive, restore and delete projects and regions
 - [ ] Self-hosted sync server (`titanium-server`) as an alternative to folder sync
 - [ ] MCP server so AI assistants can query and update a vault safely
 - [ ] Canvas for mood boards and wiring diagrams

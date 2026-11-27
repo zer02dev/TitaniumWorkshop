@@ -21,10 +21,20 @@ const FOLDERS: Partial<Record<ObjectType, string>> = {
   expense: "expenses",
 };
 
-const PROJECTS: Record<string, { title: string; regions: Record<string, string> }> = {
+interface DemoProject {
+  title: string;
+  archived: boolean;
+  regions: Record<string, { title: string; archived: boolean }>;
+}
+
+const PROJECTS: Record<string, DemoProject> = {
   e36: {
     title: "BMW E36 328i Turbo",
-    regions: { silnik: "Silnik", zawieszenie: "Zawieszenie" },
+    archived: false,
+    regions: {
+      silnik: { title: "Silnik", archived: false },
+      zawieszenie: { title: "Zawieszenie", archived: false },
+    },
   },
 };
 
@@ -290,10 +300,11 @@ function summary(): VaultSummary {
     slug,
     title: p.title,
     status: "w-trakcie",
+    archived: p.archived,
     assumptions: objects
       .filter((o) => o.project === slug && o.region === null && o.object_type === "assumption")
       .map(toRef),
-    regions: Object.entries(p.regions).map(([rslug, title]) => {
+    regions: Object.entries(p.regions).map(([rslug, r]) => {
       const inRegion = objects.filter((o) => o.project === slug && o.region === rslug);
       const counts: Partial<Record<ObjectType, number>> = {};
       for (const o of inRegion) {
@@ -301,7 +312,8 @@ function summary(): VaultSummary {
       }
       return {
         slug: rslug,
-        title,
+        title: r.title,
+        archived: r.archived,
         assumptions: inRegion.filter((o) => o.object_type === "assumption").map(toRef),
         counts,
       };
@@ -368,6 +380,7 @@ export const demoBackend: Backend = {
     const now = new Date().toISOString().slice(0, 19) + "Z";
     const o = obj(objectType, region, slug, t, status ?? null, { created: now, updated: now });
     o.project = project;
+    o.path = o.path.replace("projects/e36/", `projects/${project}/`);
     objects.push(o);
     changed();
     return clone(o);
@@ -408,9 +421,99 @@ export const demoBackend: Backend = {
     const now = new Date().toISOString().slice(0, 19) + "Z";
     const o = obj(objectType, null, slug, t, status ?? null, { created: now, updated: now });
     o.project = project;
+    o.path = o.path.replace("projects/e36/", `projects/${project}/`);
     objects.push(o);
     changed();
     return clone(o);
+  },
+  async search(query, limit = 30) {
+    const fold = (s: string) =>
+      s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l");
+    const q = fold(query.trim());
+    const terms = q.split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return [];
+    const plain = (b: string) =>
+      b
+        .replace(/!\[\[[^\]]*\]\]/g, " ")
+        .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+        .replace(/\[\[([^\]]+)\]\]/g, "$1")
+        .replace(/[#*_`>|]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    const hits = objects
+      .filter((o) => o.object_type !== "project" && o.object_type !== "region")
+      .flatMap((o) => {
+        const title = fold(o.title);
+        const text = plain(o.body);
+        const folded = fold(text);
+        if (!terms.every((t) => title.includes(t) || folded.includes(t) || o.slug.includes(t))) return [];
+        const inTitle = terms.every((t) => title.includes(t));
+        const score = title.startsWith(q) ? 100 : title.includes(q) ? 80 : inTitle ? 60 : 20;
+        let snippet = "";
+        if (!inTitle) {
+          const t = terms.find((x) => !title.includes(x)) ?? terms[0];
+          const at = folded.indexOf(t);
+          if (at >= 0) {
+            const start = Math.max(0, at - 40);
+            const end = Math.min(text.length, at + t.length + 80);
+            snippet = `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
+          }
+        }
+        return [{ hit: { ...toRef(o), project: o.project ?? "e36", snippet }, score }];
+      })
+      .sort((a, b) => b.score - a.score || a.hit.title.length - b.hit.title.length);
+    return clone(hits.slice(0, limit).map((h) => h.hit));
+  },
+  async createProjectFolder(title) {
+    const t = title.trim();
+    if (!t) throw new Error("nazwa nie może być pusta");
+    let slug = slugify(t);
+    for (let n = 2; PROJECTS[slug]; n++) slug = `${slugify(t)}-${n}`;
+    PROJECTS[slug] = { title: t, archived: false, regions: {} };
+    changed();
+    const o = obj("project", null, "project", t, "w-trakcie");
+    o.project = slug;
+    o.path = `projects/${slug}/project.md`;
+    return clone(o);
+  },
+  async createRegion(project, title) {
+    const p = PROJECTS[project];
+    const t = title.trim();
+    if (!p) throw new Error(`Brak projektu: ${project}`);
+    if (!t) throw new Error("nazwa nie może być pusta");
+    let slug = slugify(t);
+    for (let n = 2; p.regions[slug]; n++) slug = `${slugify(t)}-${n}`;
+    p.regions[slug] = { title: t, archived: false };
+    changed();
+    const o = obj("region", slug, "region", t, null);
+    o.project = project;
+    o.path = `projects/${project}/regions/${slug}/region.md`;
+    return clone(o);
+  },
+  async setArchived(project, region, archived) {
+    const p = PROJECTS[project];
+    if (!p) throw new Error(`Brak projektu: ${project}`);
+    if (region) {
+      if (!p.regions[region]) throw new Error(`Brak regionu: ${region}`);
+      p.regions[region].archived = archived;
+    } else {
+      p.archived = archived;
+    }
+    changed();
+  },
+  async deleteArchived(project, region) {
+    const p = PROJECTS[project];
+    if (!p) throw new Error(`Brak projektu: ${project}`);
+    if (region) {
+      if (!p.regions[region]?.archived) throw new Error("można usunąć tylko zarchiwizowany region");
+      delete p.regions[region];
+      objects = objects.filter((o) => !(o.project === project && o.region === region));
+    } else {
+      if (!p.archived) throw new Error("można usunąć tylko zarchiwizowany projekt");
+      delete PROJECTS[project];
+      objects = objects.filter((o) => o.project !== project);
+    }
+    changed();
   },
   async projectObjects(project) {
     return objects.filter((o) => o.project === project).map(toRef);

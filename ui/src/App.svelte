@@ -17,10 +17,12 @@
   import SpecsView from "./lib/SpecsView.svelte";
   import BudgetView from "./lib/BudgetView.svelte";
   import ProjectBudget from "./lib/ProjectBudget.svelte";
+  import CommandPalette from "./lib/CommandPalette.svelte";
+  import PromptDialog from "./lib/PromptDialog.svelte";
   import { plural } from "./lib/text";
   import { setLinkContext } from "./lib/links";
   import { fold, type LinkItem } from "./lib/wikilink";
-  import type { ObjectRef } from "./lib/api";
+  import type { ObjectRef, SearchHit } from "./lib/api";
 
   type ModuleKey = "panel" | ObjectType;
 
@@ -72,10 +74,101 @@
 
   function show(v: VaultSummary) {
     vault = v;
-    if (!v.projects.some((p) => p.slug === selectedProject)) {
-      selectedProject = v.projects[0]?.slug ?? null;
-      selectedRegion = null;
+    const current = v.projects.find((p) => p.slug === selectedProject);
+    if (!current || current.archived) {
+      selectedProject = v.projects.find((p) => !p.archived)?.slug ?? null;
+      selectRegion(null);
+    } else if (selectedRegion && current.regions.find((r) => r.slug === selectedRegion)?.archived) {
+      selectRegion(null);
     }
+  }
+
+  const activeProjects = $derived(vault?.projects.filter((p) => !p.archived) ?? []);
+  /** Zarchiwizowane projekty i regiony (regiony tylko z aktywnych projektów). */
+  const archivedItems = $derived.by(() => {
+    if (!vault) return [];
+    const items: { project: string; region: string | null; title: string; context: string | null }[] = [];
+    for (const p of vault.projects) {
+      if (p.archived) {
+        items.push({ project: p.slug, region: null, title: p.title, context: null });
+        continue;
+      }
+      for (const r of p.regions) {
+        if (r.archived) items.push({ project: p.slug, region: r.slug, title: r.title, context: p.title });
+      }
+    }
+    return items;
+  });
+
+  // --- Projekty i regiony: tworzenie, archiwum, usuwanie ---
+
+  /** Typowe regiony auta dla nowego projektu (można je potem zmienić). */
+  const CAR_REGIONS = ["Silnik", "Napęd", "Zawieszenie", "Hamulce", "Elektryka", "Nadwozie", "Wnętrze", "Ogólne"];
+
+  let dialog = $state<{ kind: "project" } | { kind: "region"; project: string } | null>(null);
+  let paletteOpen = $state(false);
+  let archiveOpen = $state(false);
+  /** Klucz elementu archiwum czekającego na potwierdzenie usunięcia. */
+  let confirmDelete = $state<string | null>(null);
+
+  const keyOf = (project: string, region: string | null) => `${project}/${region ?? ""}`;
+
+  async function act(fn: () => Promise<void>) {
+    error = null;
+    try {
+      await fn();
+      await refresh();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function createProject(title: string, withRegions: boolean) {
+    dialog = null;
+    await act(async () => {
+      const p = await backend.createProjectFolder(title);
+      const slug = p.project ?? p.path.split("/")[1];
+      if (withRegions) {
+        for (const r of CAR_REGIONS) await backend.createRegion(slug, r);
+      }
+      selectedProject = slug;
+      selectRegion(null);
+    });
+  }
+
+  async function createRegion(project: string, title: string) {
+    dialog = null;
+    await act(async () => {
+      const r = await backend.createRegion(project, title);
+      selectedProject = project;
+      selectRegion(r.path.split("/")[3] ?? null);
+    });
+  }
+
+  function archive(project: string, region: string | null) {
+    act(() => backend.setArchived(project, region, true));
+    showNotice(region ? "Region przeniesiony do archiwum" : "Projekt przeniesiony do archiwum");
+  }
+
+  function restore(project: string, region: string | null) {
+    act(() => backend.setArchived(project, region, false));
+  }
+
+  function deleteArchived(project: string, region: string | null) {
+    confirmDelete = null;
+    act(() => backend.deleteArchived(project, region));
+  }
+
+  function navigate(projectSlug: string, regionSlug: string | null) {
+    paletteOpen = false;
+    selectedProject = projectSlug;
+    selectRegion(regionSlug);
+  }
+
+  function openHit(hit: SearchHit) {
+    paletteOpen = false;
+    selectedProject = hit.project;
+    openRef(hit);
   }
 
   async function load() {
@@ -200,6 +293,53 @@
   });
 </script>
 
+<svelte:window
+  onkeydown={(e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (vault) paletteOpen = !paletteOpen;
+    }
+  }}
+/>
+
+{#if paletteOpen && vault}
+  <CommandPalette
+    {vault}
+    currentProject={selectedProject}
+    onopenhit={openHit}
+    onnavigate={navigate}
+    oncommand={(key) => {
+      paletteOpen = false;
+      dialog = key === "new-project" ? { kind: "project" } : selectedProject ? { kind: "region", project: selectedProject } : null;
+    }}
+    onclose={() => (paletteOpen = false)}
+  />
+{/if}
+
+{#if dialog?.kind === "project"}
+  <PromptDialog
+    title="Nowy projekt"
+    label="Nazwa projektu"
+    placeholder="np. Mazda MX-5 NA, Remont garażu"
+    checkbox={{
+      label: "Dodaj typowe regiony auta",
+      hint: CAR_REGIONS.join(", "),
+      checked: true,
+    }}
+    onconfirm={(title, withRegions) => createProject(title, withRegions)}
+    oncancel={() => (dialog = null)}
+  />
+{:else if dialog?.kind === "region"}
+  {@const target = dialog.project}
+  <PromptDialog
+    title="Nowy region"
+    label={`Nazwa regionu w: ${vault?.projects.find((p) => p.slug === target)?.title ?? target}`}
+    placeholder="np. Układ wydechowy, Klatka bezpieczeństwa"
+    onconfirm={(title) => createRegion(target, title)}
+    oncancel={() => (dialog = null)}
+  />
+{/if}
+
 <div class="shell">
   <!-- Pasek boczny -->
   <aside class="sidebar">
@@ -208,47 +348,115 @@
       <span>TitaniumWorkshop</span>
     </div>
 
-    <button class="search" type="button" title="Wkrótce">
+    <button class="search" type="button" title="Szukaj (⌘K)" onclick={() => (paletteOpen = true)}>
       <Icon name="search" size={14} />
       <span>Szukaj</span>
       <kbd>⌘K</kbd>
     </button>
 
-    <div class="section-label">Projekty</div>
+    <div class="section-label with-action">
+      <span>Projekty</span>
+      {#if vault}
+        <button class="mini-add" title="Nowy projekt" onclick={() => (dialog = { kind: "project" })}>
+          <Icon name="plus" size={13} />
+        </button>
+      {/if}
+    </div>
     <nav class="tree">
       {#if vault}
-        {#each vault.projects as p (p.slug)}
+        {#each activeProjects as p (p.slug)}
           {@const open = selectedProject === p.slug}
-          <button
-            class="row project"
-            class:active={open && selectedRegion === null}
-            onclick={() => {
-              selectedProject = p.slug;
-              selectRegion(null);
-            }}
-          >
-            <span class="chev" class:open><Icon name="chevron" size={12} /></span>
-            <Icon name="project" size={15} />
-            <span class="label">{p.title}</span>
-          </button>
+          <div class="row-wrap">
+            <button
+              class="row project"
+              class:active={open && selectedRegion === null}
+              onclick={() => {
+                selectedProject = p.slug;
+                selectRegion(null);
+              }}
+            >
+              <span class="chev" class:open><Icon name="chevron" size={12} /></span>
+              <Icon name="project" size={15} />
+              <span class="label">{p.title}</span>
+            </button>
+            <button class="row-action" title="Archiwizuj projekt" onclick={() => archive(p.slug, null)}>
+              <Icon name="archive" size={13} />
+            </button>
+          </div>
           {#if open}
-            {#each p.regions as r (r.slug)}
-              <button
-                class="row region"
-                class:active={selectedRegion === r.slug}
-                onclick={() => selectRegion(r.slug)}
-              >
-                <span class="dot"></span>
-                <span class="label">{r.title}</span>
-                <span class="num faint">{regionTotal(r)}</span>
-              </button>
+            {#each p.regions.filter((r) => !r.archived) as r (r.slug)}
+              <div class="row-wrap">
+                <button
+                  class="row region"
+                  class:active={selectedRegion === r.slug}
+                  onclick={() => selectRegion(r.slug)}
+                >
+                  <span class="dot"></span>
+                  <span class="label">{r.title}</span>
+                  <span class="num faint count">{regionTotal(r)}</span>
+                </button>
+                <button class="row-action" title="Archiwizuj region" onclick={() => archive(p.slug, r.slug)}>
+                  <Icon name="archive" size={13} />
+                </button>
+              </div>
             {/each}
+            <button class="row region add-region" onclick={() => (dialog = { kind: "region", project: p.slug })}>
+              <Icon name="plus" size={12} />
+              <span class="label">Nowy region</span>
+            </button>
           {/if}
         {:else}
-          <p class="muted small pad">Brak projektów w tym vaulcie.</p>
+          <div class="pad">
+            <p class="muted small">Brak projektów.</p>
+            <button class="btn primary" onclick={() => (dialog = { kind: "project" })}>
+              <Icon name="plus" size={13} /> Nowy projekt
+            </button>
+          </div>
         {/each}
       {/if}
     </nav>
+
+    {#if archivedItems.length > 0}
+      <div class="archive">
+        <button class="archive-toggle" onclick={() => (archiveOpen = !archiveOpen)}>
+          <span class="chev" class:open={archiveOpen}><Icon name="chevron" size={12} /></span>
+          <Icon name="archive" size={13} />
+          <span>Zarchiwizowane</span>
+          <span class="num faint">{archivedItems.length}</span>
+        </button>
+        {#if archiveOpen}
+          <div class="archive-list">
+            {#each archivedItems as a (keyOf(a.project, a.region))}
+              {@const k = keyOf(a.project, a.region)}
+              <div class="archived">
+                <span class="a-title">
+                  {a.title}
+                  {#if a.context}<span class="a-ctx">region · {a.context}</span>{:else}<span class="a-ctx">projekt</span>{/if}
+                </span>
+                {#if confirmDelete === k}
+                  <span class="a-confirm small">
+                    Usunąć? Trafi do kosza vaulta.
+                    <span class="a-buttons">
+                      <button class="btn danger" onclick={() => deleteArchived(a.project, a.region)}>Usuń</button>
+                      <button class="btn" onclick={() => (confirmDelete = null)}>Anuluj</button>
+                    </span>
+                  </span>
+                {:else}
+                  <span class="a-actions">
+                    <button class="icon-btn" title="Przywróć" onclick={() => restore(a.project, a.region)}>
+                      <Icon name="restore" size={13} />
+                    </button>
+                    <button class="icon-btn" title="Usuń" onclick={() => (confirmDelete = k)}>
+                      <Icon name="trash" size={13} />
+                    </button>
+                  </span>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
 
     <div class="vault">
       {#if editingPath && !demo}
@@ -600,7 +808,186 @@
   }
 
   .pad {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
     padding: 0 8px;
+  }
+
+  .section-label.with-action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mini-add {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .mini-add:hover {
+    border-color: var(--line-strong);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  /* Wiersz drzewa + akcja (archiwizacja) widoczna po najechaniu */
+  .row-wrap {
+    position: relative;
+  }
+
+  .row-action {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: none;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+
+  .row-wrap:hover .row-action,
+  .row-action:focus-visible {
+    opacity: 1;
+  }
+
+  .row-action:hover {
+    border-color: var(--line-strong);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .row-wrap:hover .count {
+    visibility: hidden;
+  }
+
+  .row-wrap .row.project {
+    padding-right: 28px;
+  }
+
+  .add-region {
+    color: var(--faint);
+    font-weight: 400;
+  }
+
+  .add-region:hover {
+    color: var(--text);
+  }
+
+  /* Archiwum */
+  .archive {
+    border-top: 1px solid var(--line-strong);
+    padding: 8px 0 6px;
+  }
+
+  .archive-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 4px 8px;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    font-size: 12.5px;
+    text-align: left;
+  }
+
+  .archive-toggle span:nth-child(3) {
+    flex: 1;
+  }
+
+  .archive-toggle:hover {
+    background: rgba(255, 255, 255, 0.6);
+    color: var(--text);
+  }
+
+  .archive-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 4px 0 0 8px;
+  }
+
+  .archived {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 5px 6px;
+    border-radius: 6px;
+  }
+
+  .archived:hover {
+    background: rgba(255, 255, 255, 0.6);
+  }
+
+  .archived:has(.a-actions) {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .a-title {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .a-ctx {
+    font-size: 11px;
+    color: var(--faint);
+  }
+
+  .a-actions {
+    display: flex;
+    gap: 2px;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .icon-btn:hover {
+    border-color: var(--line-strong);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .a-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--danger);
+  }
+
+  .a-buttons {
+    display: flex;
+    gap: 6px;
+  }
+
+  .a-buttons .btn {
+    padding: 3px 9px;
+    font-size: 12px;
   }
 
   .vault {

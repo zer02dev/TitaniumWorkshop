@@ -8,11 +8,14 @@ pub mod error;
 pub mod frontmatter;
 pub mod links;
 pub mod model;
+pub mod projects;
+pub mod search;
 pub mod store;
 pub mod vault;
 
 pub use error::{Error, Result};
 pub use model::{new_id, Meta, Object, ObjectData, ObjectPatch, ObjectRef, ObjectType};
+pub use search::SearchHit;
 pub use store::slugify;
 pub use vault::{
     ProjectSummary, RegionSummary, ScanError, ScanReport, Vault, VaultConfig, VaultSummary,

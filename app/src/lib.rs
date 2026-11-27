@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
-use titanium_core::{ObjectData, ObjectPatch, ObjectRef, ObjectType, Vault, VaultSummary};
+use titanium_core::{ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, Vault, VaultSummary};
 
 /// Otwarty vault + obserwator zmian w jego folderze.
 #[derive(Default)]
@@ -86,6 +86,39 @@ fn create_object(
 #[tauri::command]
 fn update_object(state: State<'_, AppState>, path: String, patch: ObjectPatch) -> CmdResult<ObjectData> {
     with_vault(&state, |v| Ok(v.update_object(&path, patch)?.to_data()))
+}
+
+/// Wyszukiwanie w całym vaulcie (tytuły i treść).
+#[tauri::command]
+fn search(state: State<'_, AppState>, query: String, limit: Option<usize>) -> CmdResult<Vec<SearchHit>> {
+    with_vault(&state, |v| v.search(&query, limit.unwrap_or(30)))
+}
+
+#[tauri::command]
+fn create_project(state: State<'_, AppState>, title: String) -> CmdResult<ObjectData> {
+    with_vault(&state, |v| Ok(v.create_project(&title)?.to_data()))
+}
+
+#[tauri::command]
+fn create_region(state: State<'_, AppState>, project: String, title: String) -> CmdResult<ObjectData> {
+    with_vault(&state, |v| Ok(v.create_region(&project, &title)?.to_data()))
+}
+
+/// Archiwizacja / przywrócenie projektu (region = null) albo regionu.
+#[tauri::command]
+fn set_archived(
+    state: State<'_, AppState>,
+    project: String,
+    region: Option<String>,
+    archived: bool,
+) -> CmdResult<()> {
+    with_vault(&state, |v| v.set_archived(&project, region.as_deref(), archived))
+}
+
+/// Usunięcie (do kosza vaulta) zarchiwizowanego projektu albo regionu.
+#[tauri::command]
+fn delete_container(state: State<'_, AppState>, project: String, region: Option<String>) -> CmdResult<()> {
+    with_vault(&state, |v| v.delete_container(&project, region.as_deref()))
 }
 
 /// Obiekty danego typu na poziomie projektu (np. założenia całego projektu).
@@ -215,6 +248,11 @@ pub fn run() {
             project_objects,
             list_project_level,
             create_project_level,
+            search,
+            create_project,
+            create_region,
+            set_archived,
+            delete_container,
             backlinks,
             save_attachment,
             read_file,

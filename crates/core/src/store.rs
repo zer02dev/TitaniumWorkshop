@@ -206,7 +206,7 @@ impl Vault {
             .collect()
     }
 
-    fn write_object(&self, obj: &Object) -> Result<()> {
+    pub(crate) fn write_object(&self, obj: &Object) -> Result<()> {
         let full = self.resolve(&obj.path.to_string_lossy())?;
         write_atomic(&full, &frontmatter::render(&obj.meta, &obj.body)?)
     }
@@ -228,7 +228,7 @@ impl Vault {
     }
 }
 
-fn check_segment(s: &str) -> Result<()> {
+pub(crate) fn check_segment(s: &str) -> Result<()> {
     let ok = !s.is_empty()
         && !s.starts_with('.')
         && !s.contains(['/', '\\'])
@@ -304,7 +304,7 @@ pub fn slugify(title: &str) -> String {
     }
 }
 
-fn now_rfc3339() -> String {
+pub(crate) fn now_rfc3339() -> String {
     let now = time::OffsetDateTime::now_utc();
     let now = now.replace_nanosecond(0).unwrap_or(now);
     now.format(&time::format_description::well_known::Rfc3339)

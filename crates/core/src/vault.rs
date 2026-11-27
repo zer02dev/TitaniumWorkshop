@@ -74,6 +74,8 @@ pub struct ProjectSummary {
     pub slug: String,
     pub title: String,
     pub status: Option<String>,
+    /// Projekt zarchiwizowany (pole `archived` w project.md).
+    pub archived: bool,
     pub assumptions: Vec<ObjectRef>,
     pub regions: Vec<RegionSummary>,
 }
@@ -82,6 +84,8 @@ pub struct ProjectSummary {
 pub struct RegionSummary {
     pub slug: String,
     pub title: String,
+    /// Region zarchiwizowany (pole `archived` w region.md).
+    pub archived: bool,
     pub assumptions: Vec<ObjectRef>,
     /// Liczba obiektów każdego typu w regionie (bez założeń).
     pub counts: BTreeMap<ObjectType, usize>,
@@ -190,6 +194,7 @@ impl Vault {
                     let acc = project_entry(&mut projects, proj);
                     acc.title = obj.meta.title.clone();
                     acc.status = obj.meta.status.clone();
+                    acc.archived = is_archived(obj);
                 }
                 ["projects", proj, "assumptions", _] => {
                     project_entry(&mut projects, proj)
@@ -199,6 +204,7 @@ impl Vault {
                 ["projects", proj, "regions", reg, "region.md"] => {
                     let r = region_entry(project_entry(&mut projects, proj), reg);
                     r.title = obj.meta.title.clone();
+                    r.archived = is_archived(obj);
                 }
                 ["projects", proj, "regions", reg, _folder, _file] => {
                     let r = region_entry(project_entry(&mut projects, proj), reg);
@@ -227,6 +233,7 @@ impl Vault {
                     slug,
                     title: acc.title,
                     status: acc.status,
+                    archived: acc.archived,
                     assumptions: acc.assumptions,
                     regions,
                 }
@@ -245,6 +252,7 @@ impl Vault {
 struct ProjectAcc {
     title: String,
     status: Option<String>,
+    archived: bool,
     assumptions: Vec<ObjectRef>,
     regions: BTreeMap<String, RegionSummary>,
 }
@@ -253,6 +261,7 @@ fn project_entry<'a>(map: &'a mut BTreeMap<String, ProjectAcc>, slug: &str) -> &
     map.entry(slug.to_string()).or_insert_with(|| ProjectAcc {
         title: slug.to_string(),
         status: None,
+        archived: false,
         assumptions: Vec::new(),
         regions: BTreeMap::new(),
     })
@@ -265,9 +274,19 @@ fn region_entry<'a>(project: &'a mut ProjectAcc, slug: &str) -> &'a mut RegionSu
         .or_insert_with(|| RegionSummary {
             slug: slug.to_string(),
             title: slug.to_string(),
+            archived: false,
             assumptions: Vec::new(),
             counts: BTreeMap::new(),
         })
+}
+
+/// Pole `archived` ustawione (data albo `true`) = obiekt w archiwum.
+pub(crate) fn is_archived(obj: &Object) -> bool {
+    match obj.meta.extra.get("archived") {
+        None | Some(serde_yaml::Value::Null) => false,
+        Some(serde_yaml::Value::Bool(b)) => *b,
+        Some(_) => true,
+    }
 }
 
 fn is_hidden(name: &std::ffi::OsStr) -> bool {

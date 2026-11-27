@@ -58,6 +58,7 @@ export interface ObjectPatch {
 export interface RegionSummary {
   slug: string;
   title: string;
+  archived: boolean;
   assumptions: ObjectRef[];
   counts: Partial<Record<ObjectType, number>>;
 }
@@ -66,8 +67,15 @@ export interface ProjectSummary {
   slug: string;
   title: string;
   status: string | null;
+  archived: boolean;
   assumptions: ObjectRef[];
   regions: RegionSummary[];
+}
+
+export interface SearchHit extends ObjectRef {
+  project: string;
+  /** Fragment treści wokół trafienia (pusty, gdy pasował tytuł). */
+  snippet: string;
 }
 
 export interface ScanError {
@@ -100,6 +108,13 @@ export interface Backend {
   /** Obiekty na poziomie projektu (poza regionami), np. założenia projektu. */
   listProject(project: string, objectType: ObjectType): Promise<ObjectData[]>;
   createProject(project: string, objectType: ObjectType, title: string, status?: string): Promise<ObjectData>;
+  search(query: string, limit?: number): Promise<SearchHit[]>;
+  createProjectFolder(title: string): Promise<ObjectData>;
+  createRegion(project: string, title: string): Promise<ObjectData>;
+  /** Archiwizuje / przywraca projekt (region = null) albo region. */
+  setArchived(project: string, region: string | null, archived: boolean): Promise<void>;
+  /** Usuwa do kosza vaulta zarchiwizowany projekt (region = null) albo region. */
+  deleteArchived(project: string, region: string | null): Promise<void>;
   /** Wszystkie obiekty projektu (do linków i nawigacji). */
   projectObjects(project: string): Promise<ObjectRef[]>;
   /** Obiekty linkujące do `slug`. */
@@ -123,6 +138,11 @@ const tauriBackend: Backend = {
   update: (path, patch) => invoke("update_object", { path, patch }),
   remove: (path) => invoke("delete_object", { path }),
   projectObjects: (project) => invoke("project_objects", { project }),
+  search: (query, limit) => invoke("search", { query, limit: limit ?? null }),
+  createProjectFolder: (title) => invoke("create_project", { title }),
+  createRegion: (project, title) => invoke("create_region", { project, title }),
+  setArchived: (project, region, archived) => invoke("set_archived", { project, region, archived }),
+  deleteArchived: (project, region) => invoke("delete_container", { project, region }),
   listProject: (project, objectType) => invoke("list_project_level", { project, objectType }),
   createProject: (project, objectType, title, status) =>
     invoke("create_project_level", { project, objectType, title, status: status ?? null }),
