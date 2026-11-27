@@ -15,6 +15,8 @@ export interface LinkContext {
   project(): string | null;
   /** Licznik zmian w vaulcie. */
   version(): number;
+  /** Gdzie zapisywać wklejane zdjęcia (region otwartego modułu); null = nigdzie. */
+  attachTarget(): { project: string; region: string } | null;
 }
 
 const KEY = Symbol("links");

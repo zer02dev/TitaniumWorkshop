@@ -3,6 +3,7 @@
 //! Nie zależy od Tauri: ten sam kod posłuży aplikacji desktopowej,
 //! przyszłemu `titanium-server` i ewentualnej wersji WASM.
 
+pub mod attachments;
 pub mod error;
 pub mod frontmatter;
 pub mod links;

@@ -9,7 +9,7 @@ use crate::frontmatter;
 use crate::model::{new_id, Meta, Object, ObjectPatch, ObjectType};
 use crate::vault::Vault;
 use serde_yaml::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -83,7 +83,9 @@ impl Vault {
             "" => "Bez tytułu".to_string(),
             t => t.to_string(),
         };
-        let file_name = unique_file_name(&full_dir, &slugify(&title));
+        // Nazwa unikalna w całym projekcie: linki [[slug]] muszą być jednoznaczne.
+        let taken = self.project_slugs(project);
+        let file_name = unique_file_name(&full_dir, &slugify(&title), &taken);
         let now = now_rfc3339();
 
         let mut extra = BTreeMap::new();
@@ -160,6 +162,20 @@ impl Vault {
         Ok(())
     }
 
+    /// Nazwy (bez .md, małymi literami) wszystkich plików Markdown w projekcie.
+    fn project_slugs(&self, project: &str) -> HashSet<String> {
+        let dir = self.root().join("projects").join(project);
+        walkdir::WalkDir::new(dir)
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_type().is_file())
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                name.strip_suffix(".md").map(str::to_lowercase)
+            })
+            .collect()
+    }
+
     fn write_object(&self, obj: &Object) -> Result<()> {
         let full = self.resolve(&obj.path.to_string_lossy())?;
         write_atomic(&full, &frontmatter::render(&obj.meta, &obj.body)?)
@@ -199,15 +215,12 @@ fn write_atomic(path: &Path, content: &str) -> Result<()> {
     Ok(())
 }
 
-fn unique_file_name(dir: &Path, slug: &str) -> String {
+fn unique_file_name(dir: &Path, slug: &str, taken: &HashSet<String>) -> String {
     let mut n = 1;
     loop {
-        let name = if n == 1 {
-            format!("{slug}.md")
-        } else {
-            format!("{slug}-{n}.md")
-        };
-        if !dir.join(&name).exists() {
+        let stem = if n == 1 { slug.to_string() } else { format!("{slug}-{n}") };
+        let name = format!("{stem}.md");
+        if !taken.contains(&stem) && !dir.join(&name).exists() {
             return name;
         }
         n += 1;
@@ -311,6 +324,12 @@ mod tests {
 
         let list = v.list_objects("e36", "silnik", ObjectType::Task).unwrap();
         assert_eq!(list.len(), 2);
+
+        // Ten sam tytuł w innym module / regionie dostaje inną nazwę pliku.
+        let note = v
+            .create_object("e36", "zawieszenie", ObjectType::Note, "Montaż turbo", None)
+            .unwrap();
+        assert_eq!(note.slug(), "montaz-turbo-3");
 
         let mut fields = BTreeMap::new();
         fields.insert("due".to_string(), Value::String("2026-12-15".into()));

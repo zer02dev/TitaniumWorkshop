@@ -2,7 +2,7 @@
   import { backend, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
   import TaskDetail from "./TaskDetail.svelte";
-  import { plural } from "./text";
+  import { plural, upsert } from "./text";
   import {
     TASK_STATUSES,
     dueDate,
@@ -115,7 +115,7 @@
   async function create(status: TaskStatus = "do-zrobienia") {
     const t = await run(() => backend.create(project, region, "task", "Nowe zadanie", status));
     if (!t) return;
-    tasks = [...tasks, t];
+    tasks = upsert(tasks, t);
     selectedPath = t.path;
     focusNew = true;
   }

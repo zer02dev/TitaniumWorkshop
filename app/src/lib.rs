@@ -102,6 +102,50 @@ fn backlinks(state: State<'_, AppState>, project: String, slug: String) -> CmdRe
     with_vault(&state, |v| v.backlinks(&project, &slug))
 }
 
+/// Zapis załącznika. Treść pliku przychodzi jako surowe bajty (bez JSON-a),
+/// a projekt, region i nazwa pliku w nagłówkach (zakodowane jak w URL).
+#[tauri::command]
+fn save_attachment(state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> CmdResult<String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Oczekiwano zawartości pliku".into());
+    };
+    let header = |name: &str| -> CmdResult<String> {
+        let raw = request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| format!("Brak nagłówka {name}"))?;
+        Ok(percent_decode(raw))
+    };
+    let (project, region, name) = (header("x-project")?, header("x-region")?, header("x-name")?);
+    with_vault(&state, |v| v.save_attachment(&project, &region, &name, bytes))
+}
+
+/// Odczyt pliku z vaulta jako surowe bajty (UI robi z nich obrazek).
+#[tauri::command]
+fn read_file(state: State<'_, AppState>, path: String) -> CmdResult<tauri::ipc::Response> {
+    with_vault(&state, |v| v.read_attachment(&path)).map(tauri::ipc::Response::new)
+}
+
+/// Dekodowanie "%C5%BC" → "ż" (nagłówki HTTP przenoszą tylko ASCII).
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(b) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 #[tauri::command]
 fn delete_object(state: State<'_, AppState>, path: String) -> CmdResult<()> {
     with_vault(&state, |v| v.delete_object(&path))
@@ -142,8 +186,24 @@ pub fn run() {
             delete_object,
             project_objects,
             backlinks,
+            save_attachment,
+            read_file,
             example_vault_path
         ])
         .run(tauri::generate_context!())
         .expect("błąd podczas uruchamiania TitaniumWorkshop");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_decode;
+
+    #[test]
+    fn decodes_percent_encoding() {
+        assert_eq!(percent_decode("Monta%C5%BC%20turbo.jpg"), "Montaż turbo.jpg");
+        assert_eq!(percent_decode("bez-zmian"), "bez-zmian");
+        assert_eq!(percent_decode("100%"), "100%");
+        assert_eq!(percent_decode("a%zzb"), "a%zzb");
+        assert_eq!(percent_decode("%41"), "A");
+    }
 }

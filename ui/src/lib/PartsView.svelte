@@ -14,7 +14,7 @@
     type PartStatus,
   } from "./parts";
   import { formatMoney } from "./plans";
-  import { plural } from "./text";
+  import { plural, upsert } from "./text";
 
   let {
     project,
@@ -119,7 +119,7 @@
   async function create(status: PartStatus = "planowana") {
     const p = await run(() => backend.create(project, region, "part", "Nowa część", status));
     if (!p) return;
-    parts = [...parts, p];
+    parts = upsert(parts, p);
     if (filter !== "all" && filter !== status) filter = "all";
     selectedPath = p.path;
     focusNew = true;

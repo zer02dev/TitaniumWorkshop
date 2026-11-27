@@ -174,6 +174,10 @@ let objects: ObjectData[] = [
     price: 300,
   }),
   obj("spec", "silnik", "olej", "Olej silnikowy", null),
+  obj("log", "silnik", "2026-10-30-zakup-i-ogledziny", "Zakup auta i pierwsze oględziny", null, { date: "2026-10-30", hours: 2 }, "\nAuto odebrane. Silnik pracuje równo, lekki wyciek oleju spod pokrywy zaworów.\n\n> [!warning] Do sprawdzenia\n> Luz na wahaczach przednich.\n"),
+  obj("log", "silnik", "2026-11-12-demontaz-kolektora", "Demontaż kolektora", null, { date: "2026-11-12", hours: 3 }, "\nZdjęty oryginalny kolektor, dwie śruby trzeba było nawiercać. Zadanie: [[demontaz-kolektora]].\n\n![[projects/e36/regions/silnik/files/kolektor-zdjety.svg]]\n"),
+  obj("log", "silnik", "2026-11-12-pomiar-kompresji", "Pomiar kompresji", null, { date: "2026-11-12", hours: 1.5 }, "\nWyniki w notatce [[pomiar-kompresji|Pomiar kompresji 12.11]]: równo, można doładowywać.\n"),
+  obj("log", "silnik", "2026-11-24-przymiarka-turbo", "Przymiarka turbo", null, { date: "2026-11-24", hours: 4 }, "\nTurbo przymierzone na nowym kolektorze [[kolektor-wydechowy]]. Brakuje ok. 1 cm do podłużnicy, trzeba będzie przerobić rurę dolotową.\n\n![[projects/e36/regions/silnik/files/turbo-przymiarka.svg]] ![[projects/e36/regions/silnik/files/turbo-przymiarka-2.svg]]\n"),
   obj(
     "task",
     "zawieszenie",
@@ -244,6 +248,20 @@ function slugify(title: string): string {
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
+
+/** Pliki demo (zdjęcia) w pamięci. */
+const files = new Map<string, Blob>();
+
+/** Zastępcze "zdjęcie" (SVG), takie jak w examples/vault. */
+function demoPhoto(title: string, hue: number): Blob {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 12% 62%)"/><stop offset="1" stop-color="hsl(${hue} 14% 28%)"/></linearGradient></defs><rect width="800" height="600" fill="url(#g)"/><g fill="none" stroke="#eef1f4" stroke-width="10" stroke-linejoin="round" opacity="0.85"><rect x="250" y="210" width="300" height="180" rx="22"/><circle cx="400" cy="300" r="52"/><path d="M330 210v-40h140v40"/></g><text x="400" y="480" fill="#eef1f4" font-family="Helvetica, Arial, sans-serif" font-size="34" text-anchor="middle">${title}</text><text x="400" y="520" fill="#eef1f4" opacity="0.7" font-family="Helvetica, Arial, sans-serif" font-size="20" text-anchor="middle">zdjęcie przykładowe</text></svg>`;
+  return new Blob([svg], { type: "image/svg+xml" });
+}
+
+const FILES_DIR = "projects/e36/regions/silnik/files";
+files.set(`${FILES_DIR}/kolektor-zdjety.svg`, demoPhoto("Kolektor zdjęty", 210));
+files.set(`${FILES_DIR}/turbo-przymiarka.svg`, demoPhoto("Przymiarka turbo", 30));
+files.set(`${FILES_DIR}/turbo-przymiarka-2.svg`, demoPhoto("Przymiarka turbo: od dołu", 190));
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((cb) => cb());
 
@@ -269,7 +287,7 @@ export const demoBackend: Backend = {
     const t = title.trim() || "Bez tytułu";
     const base = slugify(t);
     let slug = base;
-    for (let n = 2; objects.some((o) => o.path.endsWith(`/${slug}.md`) && o.region === region); n++) {
+    for (let n = 2; objects.some((o) => o.project === project && o.slug === slug); n++) {
       slug = `${base}-${n}`;
     }
     const now = new Date().toISOString().slice(0, 19) + "Z";
@@ -308,6 +326,21 @@ export const demoBackend: Backend = {
     return objects
       .filter((o) => o.project === project && o.slug.toLowerCase() !== target && linksOf(o).includes(target))
       .map(toRef);
+  },
+  async saveAttachment(project, region, file) {
+    const dot = file.name.lastIndexOf(".");
+    const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : "bin";
+    const base = slugify(dot > 0 ? file.name.slice(0, dot) : file.name) || "plik";
+    const dir = `projects/${project}/regions/${region}/files`;
+    let path = `${dir}/${base}.${ext}`;
+    for (let n = 2; files.has(path); n++) path = `${dir}/${base}-${n}.${ext}`;
+    files.set(path, file);
+    return path;
+  },
+  async readFile(path) {
+    const f = files.get(path);
+    if (!f) throw new Error(`Brak pliku: ${path}`);
+    return f;
   },
   async onChange(cb) {
     listeners.add(cb);

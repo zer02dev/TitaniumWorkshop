@@ -4,7 +4,7 @@
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
-  import { plural } from "./text";
+  import { plural, upsert } from "./text";
   import { fold } from "./wikilink";
 
   let {
@@ -107,7 +107,7 @@
   async function create() {
     const n = await run(() => backend.create(project, region, "note", "Nowa notatka"));
     if (!n) return;
-    notes = [...notes, n];
+    notes = upsert(notes, n);
     query = "";
     selectedPath = n.path;
     await tick();

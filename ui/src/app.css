@@ -496,3 +496,73 @@ code {
 .small {
   font-size: 12px;
 }
+
+/* Zdjęcia i pliki osadzone w treści: ![[...]] */
+.embed-image {
+  display: inline-block;
+  max-width: 100%;
+  margin: 4px 4px 4px 0;
+  vertical-align: top;
+}
+
+.embed-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface-sunken);
+  cursor: zoom-in;
+}
+
+.embed-image.ProseMirror-selectednode img {
+  outline: 3px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.embed-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border: 1px solid var(--metal-border);
+  border-radius: 5px;
+  background: var(--metal);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.embed.missing {
+  padding: 2px 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Podgląd zdjęcia na cały ekran */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px;
+  background: rgba(22, 26, 30, 0.86);
+  cursor: zoom-out;
+}
+
+.lightbox img {
+  max-width: 100%;
+  max-height: calc(100% - 40px);
+  border-radius: 6px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+
+.lightbox-caption {
+  color: #d9dde1;
+  font-size: 12px;
+}

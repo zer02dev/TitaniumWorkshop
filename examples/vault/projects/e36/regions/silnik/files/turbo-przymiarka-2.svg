@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="hsl(190 12% 62%)"/>
+      <stop offset="1" stop-color="hsl(190 14% 28%)"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#g)"/>
+  <g fill="none" stroke="#eef1f4" stroke-width="10" stroke-linejoin="round" opacity="0.85">
+    <rect x="250" y="210" width="300" height="180" rx="22"/>
+    <circle cx="400" cy="300" r="52"/>
+    <path d="M330 210v-40h140v40"/>
+  </g>
+  <text x="400" y="480" fill="#eef1f4" font-family="Helvetica, Arial, sans-serif" font-size="34" text-anchor="middle">Przymiarka turbo: od dołu</text>
+  <text x="400" y="520" fill="#eef1f4" opacity="0.7" font-family="Helvetica, Arial, sans-serif" font-size="20" text-anchor="middle">zdjęcie przykładowe</text>
+</svg>

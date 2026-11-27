@@ -101,6 +101,10 @@ export interface Backend {
   projectObjects(project: string): Promise<ObjectRef[]>;
   /** Obiekty linkujące do `slug`. */
   backlinks(project: string, slug: string): Promise<ObjectRef[]>;
+  /** Zapisuje plik (np. zdjęcie) w `files/` regionu; zwraca ścieżkę względem vaulta. */
+  saveAttachment(project: string, region: string, file: File): Promise<string>;
+  /** Czyta plik z vaulta. */
+  readFile(path: string): Promise<Blob>;
   /** Wywołuje `cb` po każdej zmianie plików w vaulcie. Zwraca funkcję wyłączającą. */
   onChange(cb: () => void): Promise<() => void>;
 }
@@ -117,6 +121,15 @@ const tauriBackend: Backend = {
   remove: (path) => invoke("delete_object", { path }),
   projectObjects: (project) => invoke("project_objects", { project }),
   backlinks: (project, slug) => invoke("backlinks", { project, slug }),
+  saveAttachment: async (project, region, file) =>
+    invoke<string>("save_attachment", new Uint8Array(await file.arrayBuffer()), {
+      headers: {
+        "x-project": encodeURIComponent(project),
+        "x-region": encodeURIComponent(region),
+        "x-name": encodeURIComponent(file.name || "plik"),
+      },
+    }),
+  readFile: async (path) => new Blob([await invoke<ArrayBuffer>("read_file", { path })]),
   onChange: (cb) => listen("vault-changed", () => cb()),
 };
 

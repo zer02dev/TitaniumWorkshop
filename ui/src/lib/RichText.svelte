@@ -7,6 +7,9 @@
   import { Markdown } from "@tiptap/markdown";
   import { Placeholder } from "@tiptap/extensions";
   import { TableKit } from "@tiptap/extension-table";
+  import Image from "@tiptap/extension-image";
+  import { backend } from "./api";
+  import { Embed } from "./embed";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import { getLinkContext } from "./links";
@@ -37,6 +40,58 @@
    * (i drobne "uporządkowanie" formatowania przez edytor) nie zmienia pliku.
    */
   let baseline = "";
+  let uploading = $state(0);
+  let uploadError = $state<string | null>(null);
+  let fileInput: HTMLInputElement | undefined = $state();
+  const canAttach = () => !!links?.attachTarget();
+
+  /** Zapis bez czekania na wyjście z edytora (np. po wstawieniu zdjęcia). */
+  function flush() {
+    if (!editor) return;
+    const md = serialize(editor);
+    if (md !== baseline) {
+      baseline = md;
+      lastValue = md;
+      onchange(md);
+    }
+  }
+
+  /** Zapisuje pliki w vaulcie i wstawia je do treści jako ![[ścieżka]]. */
+  async function attach(files: File[], pos?: number) {
+    const target = links?.attachTarget();
+    if (!editor || !target || files.length === 0) return;
+    uploading += files.length;
+    uploadError = null;
+    const nodes: { type: string; attrs?: Record<string, unknown>; text?: string }[] = [];
+    for (const file of files) {
+      try {
+        const path = await backend.saveAttachment(target.project, target.region, file);
+        nodes.push({ type: "embed", attrs: { target: path } }, { type: "text", text: " " });
+      } catch (e) {
+        uploadError = `Nie udało się zapisać ${file.name}: ${e}`;
+      } finally {
+        uploading--;
+      }
+    }
+    if (nodes.length > 0 && editor) {
+      if (pos === undefined && !editor.isFocused) {
+        // Kursor nie stoi w tekście: zdjęcia lądują na końcu, w osobnym akapicie.
+        editor
+          .chain()
+          .insertContentAt(editor.state.doc.content.size, { type: "paragraph", content: nodes })
+          .run();
+      } else {
+        editor
+          .chain()
+          .focus()
+          .insertContentAt(pos ?? editor.state.selection.to, nodes)
+          .run();
+      }
+      flush();
+    }
+  }
+
+  const realFiles = (list: FileList | null | undefined) => [...(list ?? [])].filter((f) => f.size > 0);
 
   /** Markdown z edytora, z poprawkami zgodności z Obsidianem. */
   function serialize(e: Editor): string {
@@ -69,6 +124,9 @@
         Placeholder.configure({ placeholder }),
         TableKit.configure({ table: { resizable: false } }),
         Callout,
+        Embed,
+        // Zwykłe obrazki Markdown ![opis](adres): zachowujemy je przy edycji.
+        Image.configure({ inline: true }),
         WikiLink.configure({
           items: (q) => links?.items(q) ?? [],
           onOpen: (target) => links?.open(target),
@@ -76,8 +134,26 @@
       ],
       content: value,
       contentType: "markdown",
+      editorProps: {
+        // Wklejenie zdjęcia ze schowka (np. zrzut ekranu).
+        handlePaste: (_view, event) => {
+          const files = realFiles(event.clipboardData?.files);
+          if (files.length === 0 || !canAttach()) return false;
+          attach(files);
+          return true;
+        },
+        // Przeciągnięcie plików z Findera / pulpitu.
+        handleDrop: (view, event, _slice, moved) => {
+          const files = realFiles(event.dataTransfer?.files);
+          if (moved || files.length === 0 || !canAttach()) return false;
+          event.preventDefault();
+          attach(files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
+          return true;
+        },
+      },
       onTransaction: () => {
-        revision++;
+        // Poza bieżącym przebiegiem Svelte (transakcja może przyjść w trakcie renderu).
+        queueMicrotask(() => revision++);
       },
       onCreate: ({ editor }) => {
         baseline = serialize(editor);
@@ -201,6 +277,35 @@
         </button>
       {/if}
     {/each}
+    {#if canAttach()}
+      <span class="sep"></span>
+      <button
+        type="button"
+        class="tool"
+        title="Dodaj zdjęcie lub plik (możesz też wkleić ⌘V albo przeciągnąć)"
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => fileInput?.click()}
+      >
+        <Icon name="image" size={14} />
+      </button>
+      <input
+        bind:this={fileInput}
+        type="file"
+        multiple
+        accept="image/*,application/pdf"
+        hidden
+        onchange={(e) => {
+          const input = e.currentTarget as HTMLInputElement;
+          attach(realFiles(input.files));
+          input.value = "";
+        }}
+      />
+    {/if}
+    {#if uploading > 0}
+      <span class="upload small muted">Zapisywanie zdjęć…</span>
+    {:else if uploadError}
+      <span class="upload small error" title={uploadError}>Błąd zapisu pliku</span>
+    {/if}
   </div>
   <div class="content" bind:this={el}></div>
 </div>
@@ -273,6 +378,15 @@
 
   .glyph.S {
     text-decoration: line-through;
+  }
+
+  .upload {
+    margin-left: auto;
+    padding: 0 6px;
+  }
+
+  .upload.error {
+    color: var(--danger);
   }
 
   .sep {

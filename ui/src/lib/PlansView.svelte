@@ -16,7 +16,7 @@
     type PlanStatus,
   } from "./plans";
   import { taskStatus } from "./tasks";
-  import { plural } from "./text";
+  import { plural, upsert } from "./text";
 
   let {
     project,
@@ -110,7 +110,7 @@
   async function create(status: PlanStatus = "pomysl") {
     const p = await run(() => backend.create(project, region, "plan", "Nowy plan", status));
     if (!p) return;
-    plans = [...plans, p];
+    plans = upsert(plans, p);
     selectedPath = p.path;
     focusNew = true;
   }
@@ -147,7 +147,7 @@
       if (status !== "zaplanowane" && status !== "odrzucone") patch.status = "zaplanowane";
       const updated = await backend.update(plan.path, patch);
       plans = plans.map((x) => (x.path === plan.path ? updated : x));
-      tasks = [...tasks, ...created];
+      tasks = created.reduce((acc, t) => upsert(acc, t), tasks);
     });
     busy = false;
   }
