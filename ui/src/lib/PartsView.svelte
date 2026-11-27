@@ -1,0 +1,731 @@
+<script lang="ts">
+  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import Icon from "./Icon.svelte";
+  import PartDetail from "./PartDetail.svelte";
+  import {
+    PART_STATUSES,
+    fieldStr,
+    partStatus,
+    partStatusLabel,
+    quantity,
+    total,
+    totals,
+    unitPrice,
+    type PartStatus,
+  } from "./parts";
+  import { formatMoney } from "./plans";
+  import { plural } from "./text";
+
+  let {
+    project,
+    region,
+    version,
+    focus = null,
+  }: {
+    project: string;
+    region: string;
+    version: number;
+    focus?: { path: string; n: number } | null;
+  } = $props();
+
+  type ViewMode = "table" | "board";
+
+  let parts = $state<ObjectData[]>([]);
+  let loaded = $state(false);
+  let error = $state<string | null>(null);
+  let view = $state<ViewMode>((localStorage.getItem("parts.view") as ViewMode) ?? "table");
+  let filter = $state<PartStatus | "all">("all");
+  let selectedPath = $state<string | null>(null);
+  let focusNew = $state(false);
+  let expanded = $state(localStorage.getItem("parts.expanded") === "1");
+  let dragging = $state<string | null>(null);
+  let dropTarget = $state<PartStatus | null>(null);
+  let pendingFocus: string | null = null;
+
+  const selected = $derived(parts.find((p) => p.path === selectedPath) ?? null);
+  const order = (s: PartStatus) => PART_STATUSES.findIndex((x) => x.key === s);
+  const sorted = $derived(
+    [...parts].sort(
+      (a, b) => order(partStatus(a)) - order(partStatus(b)) || a.title.localeCompare(b.title, "pl"),
+    ),
+  );
+  const visible = $derived(filter === "all" ? sorted : sorted.filter((p) => partStatus(p) === filter));
+  const sums = $derived(totals(parts));
+  const counts = $derived(
+    Object.fromEntries(PART_STATUSES.map((s) => [s.key, parts.filter((p) => partStatus(p) === s.key).length])),
+  );
+
+  $effect(() => {
+    localStorage.setItem("parts.view", view);
+  });
+
+  $effect(() => {
+    localStorage.setItem("parts.expanded", expanded ? "1" : "0");
+  });
+
+  let lastRegion = "";
+  $effect(() => {
+    const key = `${project}/${region}`;
+    if (key !== lastRegion) {
+      lastRegion = key;
+      selectedPath = null;
+      loaded = false;
+      filter = "all";
+    }
+  });
+
+  $effect(() => {
+    void version;
+    load(project, region);
+  });
+
+  $effect(() => {
+    if (focus) {
+      pendingFocus = focus.path;
+      applyFocus();
+    }
+  });
+
+  function applyFocus() {
+    if (pendingFocus && parts.some((p) => p.path === pendingFocus)) {
+      focusNew = false;
+      selectedPath = pendingFocus;
+      filter = "all";
+      pendingFocus = null;
+    }
+  }
+
+  async function load(p: string, r: string) {
+    try {
+      const list = await backend.list(p, r, "part");
+      if (p !== project || r !== region) return;
+      parts = list;
+      loaded = true;
+      applyFocus();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    error = null;
+    try {
+      return await fn();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function create(status: PartStatus = "planowana") {
+    const p = await run(() => backend.create(project, region, "part", "Nowa część", status));
+    if (!p) return;
+    parts = [...parts, p];
+    if (filter !== "all" && filter !== status) filter = "all";
+    selectedPath = p.path;
+    focusNew = true;
+  }
+
+  async function save(path: string, patch: ObjectPatch) {
+    const p = await run(() => backend.update(path, patch));
+    if (p) parts = parts.map((x) => (x.path === path ? p : x));
+  }
+
+  async function remove(path: string) {
+    await run(() => backend.remove(path));
+    parts = parts.filter((x) => x.path !== path);
+    if (selectedPath === path) selectedPath = null;
+  }
+
+  function open(p: ObjectData) {
+    focusNew = false;
+    selectedPath = p.path;
+  }
+
+  function drop(status: PartStatus) {
+    const path = dragging;
+    dragging = null;
+    dropTarget = null;
+    const p = parts.find((x) => x.path === path);
+    if (!p || partStatus(p) === status) return;
+    const patch: ObjectPatch = { status };
+    if (status === "zamowiona" && !fieldStr(p, "ordered")) {
+      patch.fields = { ordered: new Date().toISOString().slice(0, 10) };
+    }
+    parts = parts.map((x) => (x.path === path ? { ...x, status } : x));
+    save(p.path, patch);
+  }
+
+  /** Druga linia w tabeli: producent i numer katalogowy. */
+  function subtitle(p: ObjectData): string {
+    return [fieldStr(p, "manufacturer"), fieldStr(p, "part_number")].filter(Boolean).join(" · ");
+  }
+
+  const linkOf = (p: ObjectData) => {
+    const l = fieldStr(p, "link");
+    return /^https?:\/\//.test(l) ? l : null;
+  };
+</script>
+
+<svelte:window
+  onkeydown={(e) => {
+    const inField = e.target instanceof Element && e.target.closest("input, select, .ProseMirror");
+    if (e.key === "Escape" && expanded && selected && !inField) expanded = false;
+  }}
+/>
+
+<div class="parts" class:with-detail={selected} class:expanded={selected && expanded}>
+  <div class="main-col">
+    <div class="toolbar">
+      <div class="segmented">
+        <button class="seg" class:active={view === "table"} onclick={() => (view = "table")}>
+          <Icon name="list" size={14} /> Tabela
+        </button>
+        <button class="seg" class:active={view === "board"} onclick={() => (view = "board")}>
+          <Icon name="kanban" size={14} /> Tablica
+        </button>
+      </div>
+      <span class="muted small num">{parts.length} {plural(parts.length, "część", "części", "części")}</span>
+      <button class="btn primary new" onclick={() => create()}>
+        <Icon name="plus" size={14} /> Nowa część
+      </button>
+    </div>
+
+    <!-- Podsumowanie kosztów -->
+    <div class="card sums">
+      <div class="sum">
+        <span class="sum-label">Razem</span>
+        <span class="sum-value num">{formatMoney(sums.all) || "0 zł"}</span>
+      </div>
+      <div class="sum">
+        <span class="sum-label"><span class="status-dot zamowiona"></span> Wydane</span>
+        <span class="sum-value num">{formatMoney(sums.spent) || "0 zł"}</span>
+      </div>
+      <div class="sum">
+        <span class="sum-label"><span class="status-dot planowana"></span> Do kupienia</span>
+        <span class="sum-value num">{formatMoney(sums.toBuy) || "0 zł"}</span>
+      </div>
+      {#if sums.missingPrice > 0}
+        <div class="sum warn small">
+          <Icon name="warning" size={13} />
+          {sums.missingPrice}
+          {plural(sums.missingPrice, "część", "części", "części")} bez ceny
+        </div>
+      {/if}
+    </div>
+
+    {#if error}
+      <div class="alert small"><Icon name="warning" size={14} /> {error}</div>
+    {/if}
+
+    {#if !loaded}
+      <div class="empty muted">Wczytywanie…</div>
+    {:else if view === "table"}
+      <div class="filters">
+        <button class="chip" class:active={filter === "all"} onclick={() => (filter = "all")}>
+          Wszystkie <span class="num">{parts.length}</span>
+        </button>
+        {#each PART_STATUSES as s (s.key)}
+          {#if counts[s.key] > 0 || filter === s.key}
+            <button class="chip" class:active={filter === s.key} onclick={() => (filter = s.key)}>
+              <span class="status-dot {s.key}"></span>
+              {s.label} <span class="num">{counts[s.key]}</span>
+            </button>
+          {/if}
+        {/each}
+      </div>
+
+      <div class="card table">
+        <div class="row head">
+          <span>Część</span>
+          <span>Status</span>
+          <span class="r">Ilość</span>
+          <span class="r">Cena</span>
+          <span class="r">Razem</span>
+          <span>Sklep</span>
+        </div>
+        {#each visible as p (p.path)}
+          {@const st = partStatus(p)}
+          {@const t = total(p)}
+          {@const sub = subtitle(p)}
+          {@const url = linkOf(p)}
+          <div
+            class="row"
+            class:selected={p.path === selectedPath}
+            class:out={st === "zwrot" || st === "do-sprzedazy"}
+            role="button"
+            tabindex="0"
+            onclick={() => open(p)}
+            onkeydown={(e) => (e.key === "Enter" || e.key === " ") && open(p)}
+          >
+            <span class="name">
+              <span class="name-title">{p.title}</span>
+              {#if sub}<span class="name-sub">{sub}</span>{/if}
+            </span>
+            <span class="status"><span class="status-dot {st}"></span>{partStatusLabel(st)}</span>
+            <span class="r num">{quantity(p)}</span>
+            <span class="r num muted">{unitPrice(p) === null ? "–" : formatMoney(unitPrice(p))}</span>
+            <span class="r num strong">{t === null ? "–" : formatMoney(t)}</span>
+            <span class="shop">
+              <span class="shop-name">{fieldStr(p, "shop") || ""}</span>
+              {#if url}
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Otwórz link"
+                  onclick={(e) => e.stopPropagation()}><Icon name="link" size={13} /></a
+                >
+              {/if}
+            </span>
+          </div>
+        {:else}
+          <p class="empty-row muted">
+            {parts.length === 0 ? "Brak części w tym regionie." : "Brak części z tym statusem."}
+          </p>
+        {/each}
+      </div>
+    {:else}
+      <div class="board">
+        {#each PART_STATUSES as s (s.key)}
+          {@const col = sorted.filter((p) => partStatus(p) === s.key)}
+          <section
+            class="column"
+            class:drop={dropTarget === s.key && dragging}
+            role="list"
+            aria-label={s.label}
+            ondragover={(e) => {
+              e.preventDefault();
+              dropTarget = s.key;
+            }}
+            ondragleave={(e) => {
+              if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) dropTarget = null;
+            }}
+            ondrop={(e) => {
+              e.preventDefault();
+              drop(s.key);
+            }}
+          >
+            <header class="col-head">
+              <span class="status-dot {s.key}"></span>
+              <span class="col-title">{s.label}</span>
+              <span class="num faint">{col.length}</span>
+            </header>
+            <div class="cards">
+              {#each col as p (p.path)}
+                {@const t = total(p)}
+                <div
+                  class="part-card"
+                  class:selected={p.path === selectedPath}
+                  class:dragging={dragging === p.path}
+                  role="listitem"
+                  draggable="true"
+                  ondragstart={(e) => {
+                    dragging = p.path;
+                    e.dataTransfer?.setData("text/plain", p.path);
+                  }}
+                  ondragend={() => {
+                    dragging = null;
+                    dropTarget = null;
+                  }}
+                >
+                  <button class="card-btn" onclick={() => open(p)}>
+                    <span class="name-title">{p.title}</span>
+                    <span class="card-meta">
+                      {#if t !== null}<span class="num">{formatMoney(t)}</span>{/if}
+                      {#if quantity(p) > 1}<span class="num">× {quantity(p)}</span>{/if}
+                      {#if fieldStr(p, "shop")}<span>{fieldStr(p, "shop")}</span>{/if}
+                    </span>
+                  </button>
+                </div>
+              {/each}
+            </div>
+          </section>
+        {/each}
+      </div>
+    {/if}
+  </div>
+
+  {#if selected}
+    <aside class="card side">
+      <PartDetail
+        part={selected}
+        autofocus={focusNew}
+        {expanded}
+        ontoggleexpand={() => (expanded = !expanded)}
+        onsave={(patch) => save(selected.path, patch)}
+        onremove={() => remove(selected.path)}
+        onclose={() => (selectedPath = null)}
+      />
+    </aside>
+  {/if}
+</div>
+
+<style>
+  .parts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .parts.with-detail {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+
+  .parts.expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .parts.expanded .main-col {
+    display: none;
+  }
+
+  .main-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .toolbar .new {
+    margin-left: auto;
+  }
+
+  .segmented {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--metal-border);
+    border-radius: 8px;
+    background: var(--metal);
+    box-shadow: var(--metal-highlight);
+  }
+
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .seg.active {
+    background: var(--surface);
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-raised);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* Podsumowanie */
+
+  .sums {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .sum {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 18px;
+    border-right: 1px solid var(--line);
+  }
+
+  .sum-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--faint);
+  }
+
+  .sum-value {
+    font-size: 18px;
+    font-weight: 650;
+  }
+
+  .sum.warn {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    border-right: none;
+    color: #8a5a14;
+  }
+
+  /* Filtry */
+
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .chip .num {
+    color: var(--faint);
+  }
+
+  .chip:hover {
+    color: var(--text);
+  }
+
+  .chip.active {
+    border-color: var(--metal-border);
+    background: var(--metal);
+    box-shadow: var(--metal-highlight);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* Tabela */
+
+  .table {
+    overflow-x: auto;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(180px, 2.4fr) 120px 56px 100px 110px minmax(100px, 1fr);
+    align-items: center;
+    gap: 10px;
+    min-width: 680px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .row:last-child {
+    border-bottom: none;
+  }
+
+  .row.head {
+    padding: 7px 14px;
+    background: var(--metal);
+    box-shadow: var(--metal-highlight);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--metal-ink);
+  }
+
+  .row:not(.head) {
+    cursor: pointer;
+  }
+
+  .row:not(.head):hover {
+    background: var(--surface-sunken);
+  }
+
+  .row.selected {
+    background: var(--accent-soft);
+  }
+
+  .row.out .name-title {
+    color: var(--faint);
+    text-decoration: line-through;
+  }
+
+  .r {
+    text-align: right;
+  }
+
+  .strong {
+    font-weight: 650;
+  }
+
+  .name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .name-title {
+    font-weight: 550;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .name-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+  }
+
+  .shop {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--muted);
+  }
+
+  .shop-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shop a {
+    display: inline-flex;
+    color: var(--accent);
+  }
+
+  .empty-row {
+    margin: 0;
+    padding: 14px;
+  }
+
+  /* Tablica */
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(150px, 1fr));
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .column {
+    display: flex;
+    flex-direction: column;
+    min-height: 200px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, 0.45);
+  }
+
+  .column.drop {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .col-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--metal);
+    box-shadow: var(--metal-highlight);
+    border-radius: var(--radius) var(--radius) 0 0;
+    font-size: 12.5px;
+  }
+
+  .col-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+    color: var(--metal-ink);
+  }
+
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .part-card {
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+
+  .part-card:hover {
+    border-color: var(--metal-border);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .part-card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+
+  .part-card.dragging {
+    opacity: 0.45;
+  }
+
+  .card-btn {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 100%;
+    padding: 9px 10px;
+    border: none;
+    background: none;
+    text-align: left;
+    cursor: grab;
+  }
+
+  .card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+
+  .card-meta:empty {
+    display: none;
+  }
+
+  .empty {
+    padding: 40px 0;
+    text-align: center;
+  }
+
+  .alert {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid #e7c6c6;
+    border-radius: var(--radius);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .side {
+    position: sticky;
+    top: 0;
+    height: calc(100vh - 52px - 40px - 60px);
+    min-height: 460px;
+    overflow-y: auto;
+  }
+</style>

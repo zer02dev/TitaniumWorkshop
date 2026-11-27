@@ -42,6 +42,22 @@ decision: '[[turbo-zamiast-kompresora]]'   # założenie typu decyzja
 
 Zadania utworzone z planu mają pole `plan: '[[slug-planu]]'`.
 
+## Części (`parts/`)
+
+Pola części (wszystkie opcjonalne):
+
+```yaml
+manufacturer: Garrett         # producent
+part_number: 836026-5001S     # numer katalogowy
+shop: Turbo-Tec               # sklep / dostawca
+link: https://...             # strona produktu
+price: 9000                   # cena za sztukę w zł
+quantity: 1                   # ilość (domyślnie 1)
+ordered: 2026-11-20           # data zamówienia
+```
+
+Kwota części = `price × quantity`. Części ze statusem `zwrot` i `do-sprzedazy` nie wliczają się do kosztów budowy.
+
 ## Statusy
 
 | Typ | Statusy |

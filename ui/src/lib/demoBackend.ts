@@ -144,7 +144,35 @@ let objects: ObjectData[] = [
     {},
     "\nPorównanie opcji do celu **300 KM**.\n\n- GT2860RS: szybka reakcja, wystarczy do ~320 KM\n- GT3076R: więcej mocy, większy lag\n\nWybór: [[turbo-gt2860|Turbosprężarka Garrett GT2860RS]].\n",
   ),
-  obj("part", "silnik", "turbo-gt2860", "Turbosprężarka Garrett GT2860RS", "zamowiona"),
+  obj("part", "silnik", "turbo-gt2860", "Turbosprężarka Garrett GT2860RS", "zamowiona", {
+    manufacturer: "Garrett",
+    part_number: "836026-5001S",
+    shop: "Turbo-Tec",
+    link: "https://example.com/gt2860rs",
+    price: 9000,
+    quantity: 1,
+    ordered: "2026-11-20",
+  }),
+  obj("part", "silnik", "kolektor-wydechowy", "Kolektor wydechowy T25 (top mount)", "dostarczona", {
+    manufacturer: "Wiseguy",
+    shop: "Allegro",
+    price: 1800,
+    quantity: 1,
+    ordered: "2026-11-10",
+  }),
+  obj("part", "silnik", "wtryskiwacze-440", "Wtryskiwacze 440 cc", "planowana", {
+    manufacturer: "Bosch",
+    part_number: "0 280 155 968",
+    price: 210,
+    quantity: 6,
+  }),
+  obj("part", "silnik", "uszczelka-mls", "Uszczelka pod głowicę MLS", "planowana", {
+    manufacturer: "Cometic",
+    shop: "Kuhn Motorsport",
+  }),
+  obj("part", "silnik", "stary-kolektor", "Oryginalny kolektor wydechowy", "do-sprzedazy", {
+    price: 300,
+  }),
   obj("spec", "silnik", "olej", "Olej silnikowy", null),
   obj(
     "task",
@@ -153,7 +181,12 @@ let objects: ObjectData[] = [
     "Wymiana amortyzatorów na gwintowane",
     "do-zrobienia",
   ),
-  obj("part", "zawieszenie", "gwint", "Zawieszenie gwintowane", "planowana"),
+  obj("part", "zawieszenie", "gwint", "Zawieszenie gwintowane", "planowana", {
+    manufacturer: "BC Racing",
+    part_number: "BR-RA",
+    price: 4500,
+    quantity: 1,
+  }),
 ];
 
 const toRef = (o: ObjectData): ObjectRef => ({

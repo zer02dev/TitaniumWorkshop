@@ -1,0 +1,460 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import type { ObjectData, ObjectPatch } from "./api";
+  import Backlinks from "./Backlinks.svelte";
+  import Icon from "./Icon.svelte";
+  import RichText from "./RichText.svelte";
+  import { PART_STATUSES, fieldStr, partStatus, quantity, total, unitPrice } from "./parts";
+  import { formatMoney, toNumber } from "./plans";
+
+  let {
+    part,
+    autofocus = false,
+    expanded = false,
+    ontoggleexpand,
+    onsave,
+    onremove,
+    onclose,
+  }: {
+    part: ObjectData;
+    autofocus?: boolean;
+    expanded?: boolean;
+    ontoggleexpand: () => void;
+    onsave: (patch: ObjectPatch) => void;
+    onremove: () => void;
+    onclose: () => void;
+  } = $props();
+
+  // Pola tekstowe edytowane w formularzu: klucz w pliku → etykieta.
+  const TEXT_FIELDS = [
+    { key: "manufacturer", label: "Producent", placeholder: "np. Garrett" },
+    { key: "part_number", label: "Nr katalogowy", placeholder: "np. 836026-5001S" },
+    { key: "shop", label: "Sklep / dostawca", placeholder: "np. Turbo-Tec" },
+  ] as const;
+
+  let title = $state("");
+  let text = $state<Record<string, string>>({});
+  let link = $state("");
+  let price = $state("");
+  let qty = $state("");
+  let ordered = $state("");
+  let confirmDelete = $state(false);
+  let titleInput: HTMLInputElement | undefined = $state();
+
+  let syncedKey = "";
+  $effect(() => {
+    const key = JSON.stringify([part.id, part.title, part.fields]);
+    if (key === syncedKey) return;
+    const samePart = syncedKey.startsWith(`["${part.id}"`);
+    syncedKey = key;
+    title = part.title;
+    text = Object.fromEntries(TEXT_FIELDS.map((f) => [f.key, fieldStr(part, f.key)]));
+    link = fieldStr(part, "link");
+    price = unitPrice(part)?.toString() ?? "";
+    qty = part.fields.quantity !== undefined ? String(quantity(part)) : "";
+    ordered = fieldStr(part, "ordered").slice(0, 10);
+    if (!samePart) confirmDelete = false;
+  });
+
+  $effect(() => {
+    const input = titleInput;
+    if (autofocus && input) {
+      tick().then(() => {
+        input.focus();
+        input.select();
+      });
+    }
+  });
+
+  const status = $derived(partStatus(part));
+  const sum = $derived(total(part));
+
+  function saveTitle() {
+    const t = title.trim();
+    if (!t) {
+      title = part.title;
+      return;
+    }
+    if (t !== part.title) onsave({ title: t });
+  }
+
+  /** Zapisuje pole tylko, gdy wartość się zmieniła; pusta wartość usuwa pole. */
+  function saveField(key: string, value: unknown) {
+    const before = part.fields[key] ?? null;
+    const after = value === "" || value === null ? null : value;
+    if (String(before ?? "") !== String(after ?? "")) onsave({ fields: { [key]: after } });
+  }
+
+  function saveStatus(next: string) {
+    if (next === status) return;
+    const patch: ObjectPatch = { status: next };
+    // Pierwsze oznaczenie jako zamówiona: zapisujemy datę zamówienia.
+    if (next === "zamowiona" && !fieldStr(part, "ordered")) {
+      patch.fields = { ordered: new Date().toISOString().slice(0, 10) };
+    }
+    onsave(patch);
+  }
+</script>
+
+<div class="detail" class:expanded>
+  <div class="head">
+    <span class="tag">Część</span>
+    <span class="head-actions">
+      <button class="icon-btn" onclick={ontoggleexpand} title={expanded ? "Zwiń panel" : "Rozszerz panel"}>
+        <Icon name={expanded ? "collapse" : "expand"} size={15} />
+      </button>
+      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+    </span>
+  </div>
+
+  <input
+    class="title"
+    bind:this={titleInput}
+    bind:value={title}
+    onblur={saveTitle}
+    onkeydown={(e) => {
+      if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+      if (e.key === "Escape") {
+        title = part.title;
+        (e.currentTarget as HTMLInputElement).blur();
+      }
+    }}
+  />
+
+  <div class="body-area">
+    <div class="meta-col">
+      <div class="field">
+        <span class="label">Status</span>
+        <div class="status-group">
+          {#each PART_STATUSES as s (s.key)}
+            <button class="status-opt" class:active={status === s.key} onclick={() => saveStatus(s.key)}>
+              <span class="status-dot {s.key}"></span>
+              {s.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label">Cena</span>
+        <div class="grid3">
+          <label class="mini">
+            <span class="small muted">Za sztukę</span>
+            <span class="money">
+              <input
+                class="input num"
+                inputmode="decimal"
+                bind:value={price}
+                onblur={() => saveField("price", toNumber(price))}
+                placeholder="0"
+              />
+              <span class="unit">zł</span>
+            </span>
+          </label>
+          <label class="mini">
+            <span class="small muted">Ilość</span>
+            <input
+              class="input num"
+              inputmode="numeric"
+              bind:value={qty}
+              onblur={() => {
+                const n = toNumber(qty);
+                saveField("quantity", n !== null && n > 0 ? n : null);
+              }}
+              placeholder="1"
+            />
+          </label>
+          <div class="mini">
+            <span class="small muted">Razem</span>
+            <span class="sum num">{sum === null ? "–" : formatMoney(sum)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label">Dane części</span>
+        <div class="props">
+          {#each TEXT_FIELDS as f (f.key)}
+            <label class="prop">
+              <span class="small muted">{f.label}</span>
+              <input
+                class="input"
+                bind:value={text[f.key]}
+                onblur={() => saveField(f.key, (text[f.key] ?? "").trim())}
+                placeholder={f.placeholder}
+              />
+            </label>
+          {/each}
+          <label class="prop">
+            <span class="small muted">Link</span>
+            <span class="link-row">
+              <input class="input" bind:value={link} onblur={() => saveField("link", link.trim())} placeholder="https://" />
+              {#if /^https?:\/\//.test(link)}
+                <a class="icon-btn" href={link} target="_blank" rel="noreferrer" title="Otwórz w przeglądarce">
+                  <Icon name="link" size={14} />
+                </a>
+              {/if}
+            </span>
+          </label>
+          <label class="prop">
+            <span class="small muted">Data zamówienia</span>
+            <input class="input" type="date" bind:value={ordered} onchange={() => saveField("ordered", ordered)} />
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="field grow">
+      <span class="label">Notatka</span>
+      {#key part.id}
+        <RichText
+          value={part.body.trim()}
+          placeholder="Uwagi, wymiary, zamienniki… wpisz [[ żeby podlinkować"
+          onchange={(md) => onsave({ body: `\n${md.trim()}\n` })}
+        />
+      {/key}
+    </div>
+  </div>
+
+  <Backlinks slug={part.slug} />
+
+  <div class="footer">
+    <code class="path faint" title={part.path}>{part.path}</code>
+    {#if confirmDelete}
+      <span class="confirm">
+        <button class="btn danger" onclick={onremove}>Usuń</button>
+        <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+      </span>
+    {:else}
+      <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+        <Icon name="trash" size={15} />
+      </button>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .detail {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 16px;
+  }
+
+  .detail.expanded {
+    height: 100%;
+    padding: 18px 24px;
+  }
+
+  .head,
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .head-actions {
+    display: flex;
+    gap: 2px;
+  }
+
+  .footer {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .icon-btn:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-sunken);
+    color: var(--text);
+  }
+
+  a.icon-btn {
+    color: var(--accent);
+  }
+
+  .title {
+    width: 100%;
+    padding: 4px 6px;
+    margin: -4px -6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    font-size: 17px;
+    font-weight: 650;
+  }
+
+  .expanded .title {
+    font-size: 20px;
+  }
+
+  .title:hover {
+    border-color: var(--line);
+  }
+
+  .title:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .body-area,
+  .meta-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .expanded .body-area {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .expanded .meta-col {
+    padding-right: 28px;
+    border-right: 1px solid var(--line);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field.grow {
+    min-height: 180px;
+  }
+
+  .expanded .field.grow {
+    min-height: 0;
+  }
+
+  .label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--faint);
+  }
+
+  .status-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+
+  .status-opt {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--muted);
+    text-align: left;
+  }
+
+  .status-opt:hover {
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+
+  .status-opt.active {
+    border-color: var(--metal-border);
+    background: var(--metal);
+    box-shadow: var(--metal-highlight);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .grid3 {
+    display: grid;
+    grid-template-columns: 1.3fr 0.7fr 1fr;
+    gap: 8px;
+  }
+
+  .mini {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .money {
+    position: relative;
+    display: flex;
+  }
+
+  .money .input {
+    padding-right: 26px;
+  }
+
+  .input.num {
+    text-align: right;
+  }
+
+  .unit {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--faint);
+    font-size: 12px;
+  }
+
+  .sum {
+    padding: 6px 0;
+    font-size: 15px;
+    font-weight: 650;
+    text-align: right;
+  }
+
+  .props {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .prop {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .link-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+
+  .confirm {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+</style>

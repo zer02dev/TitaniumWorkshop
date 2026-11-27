@@ -12,6 +12,7 @@
   import TasksView from "./lib/TasksView.svelte";
   import NotesView from "./lib/NotesView.svelte";
   import PlansView from "./lib/PlansView.svelte";
+  import PartsView from "./lib/PartsView.svelte";
   import { plural } from "./lib/text";
   import { setLinkContext } from "./lib/links";
   import { fold, type LinkItem } from "./lib/wikilink";
@@ -129,7 +130,7 @@
   function openRef(ref: ObjectRef) {
     if (ref.region) {
       selectedRegion = ref.region;
-      const withView: ObjectType[] = ["task", "note", "plan"];
+      const withView: ObjectType[] = ["task", "note", "plan", "part"];
       activeModule = withView.includes(ref.object_type) ? ref.object_type : "panel";
     } else {
       selectRegion(null);
@@ -327,6 +328,8 @@
           <NotesView project={project.slug} region={region.slug} {version} {focus} />
         {:else if region && activeModule === "plan"}
           <PlansView project={project.slug} region={region.slug} {version} {focus} />
+        {:else if region && activeModule === "part"}
+          <PartsView project={project.slug} region={region.slug} {version} {focus} />
         {:else if region && activeModule !== "panel"}
           {@const m = MODULES.find((x) => x.key === activeModule)}
           <div class="card placeholder">

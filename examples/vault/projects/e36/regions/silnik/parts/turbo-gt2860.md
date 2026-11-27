@@ -5,6 +5,12 @@ title: Turbosprężarka Garrett GT2860RS
 status: zamowiona
 project: e36
 region: silnik
+manufacturer: Garrett
+part_number: 836026-5001S
+shop: Turbo-Tec
 price: 9000
-currency: PLN
+quantity: 1
+ordered: 2026-11-20
 ---
+
+Wersja z łożyskami kulkowymi (ball bearing).

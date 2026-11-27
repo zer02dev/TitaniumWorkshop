@@ -161,6 +161,27 @@ code {
   background: #c9b3b3;
 }
 
+/* Statusy części */
+.status-dot.zamowiona {
+  background: var(--accent);
+}
+
+.status-dot.dostarczona {
+  background: #c08a2e;
+}
+
+.status-dot.zamontowana {
+  background: #4c8a5f;
+}
+
+.status-dot.zwrot {
+  background: #a33a3a;
+}
+
+.status-dot.do-sprzedazy {
+  background: #8a7aa6;
+}
+
 .input {
   width: 100%;
   padding: 6px 9px;
