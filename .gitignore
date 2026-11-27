@@ -1,0 +1,23 @@
+# Rust
+/target/
+
+# Tauri (generowane)
+/app/gen/
+
+# Front
+/node_modules/
+/dist/
+
+# System / edytory
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Sekrety
+.env
+.env.*
+
+# Claude Code (lokalne ustawienia)
+.claude/settings.local.json

@@ -1,0 +1,20 @@
+[package]
+name = "titanium-workshop"
+description = "TitaniumWorkshop: aplikacja desktopowa"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+# Osobna nazwa lib, żeby nie kolidowała z binarką na Windowsie.
+name = "titanium_workshop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde.workspace = true
+titanium-core = { path = "../crates/core" }

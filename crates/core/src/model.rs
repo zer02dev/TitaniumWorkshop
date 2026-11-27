@@ -1,0 +1,109 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+/// Typ obiektu, zapisywany w polu `type` frontmattera.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ObjectType {
+    Project,
+    Region,
+    Assumption,
+    Plan,
+    Task,
+    Note,
+    Part,
+    Spec,
+    Log,
+    Expense,
+    Contact,
+}
+
+impl ObjectType {
+    /// Nazwa podfolderu, w którym trzymamy obiekty tego typu.
+    /// Projekt i region to pliki `project.md` / `region.md`, nie mają folderu.
+    pub fn folder(self) -> Option<&'static str> {
+        use ObjectType::*;
+        match self {
+            Project | Region => None,
+            Assumption => Some("assumptions"),
+            Plan => Some("plans"),
+            Task => Some("tasks"),
+            Note => Some("notes"),
+            Part => Some("parts"),
+            Spec => Some("specs"),
+            Log => Some("log"),
+            Expense => Some("expenses"),
+            Contact => Some("contacts"),
+        }
+    }
+}
+
+/// Frontmatter obiektu.
+///
+/// Znane pola są typowane; wszystkie pozostałe trafiają do `extra`
+/// i są zachowywane przy zapisie (nie kasujemy tego, co dopisał
+/// człowiek albo AI).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Meta {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub object_type: ObjectType,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    /// Dodatkowe regiony (region główny wynika z folderu / pola `region`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regions: Vec<String>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_yaml::Value>,
+}
+
+/// Obiekt wczytany z pliku.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Object {
+    pub meta: Meta,
+    /// Treść Markdown pod frontmatterem.
+    pub body: String,
+    /// Ścieżka względna wobec katalogu głównego vaulta.
+    pub path: PathBuf,
+}
+
+/// Lekka referencja do obiektu, wysyłana do UI.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ObjectRef {
+    pub id: String,
+    pub object_type: ObjectType,
+    pub title: String,
+    pub status: Option<String>,
+    /// Podtyp z pola `kind` (np. rodzaj założenia: cel, decyzja…).
+    pub kind: Option<String>,
+    pub path: String,
+}
+
+impl Object {
+    pub fn to_ref(&self) -> ObjectRef {
+        ObjectRef {
+            id: self.meta.id.clone(),
+            object_type: self.meta.object_type,
+            title: self.meta.title.clone(),
+            status: self.meta.status.clone(),
+            kind: self
+                .meta
+                .extra
+                .get("kind")
+                .and_then(|v| v.as_str())
+                .map(str::to_string),
+            path: self.path.to_string_lossy().replace('\\', "/"),
+        }
+    }
+}
+
+/// Nowy, stały identyfikator obiektu (ULID).
+pub fn new_id() -> String {
+    ulid::Ulid::new().to_string()
+}

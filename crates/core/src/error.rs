@@ -1,0 +1,27 @@
+use std::path::PathBuf;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("plik nie zaczyna się od frontmattera YAML (---)")]
+    MissingFrontmatter,
+
+    #[error("błąd YAML: {0}")]
+    Yaml(#[from] serde_yaml::Error),
+
+    #[error("błąd odczytu vault.toml: {0}")]
+    TomlDe(#[from] toml::de::Error),
+
+    #[error("błąd zapisu vault.toml: {0}")]
+    TomlSer(#[from] toml::ser::Error),
+
+    #[error("błąd I/O: {0}")]
+    Io(#[from] std::io::Error),
+
+    #[error("to nie jest vault TitaniumWorkshop (brak .titanium/vault.toml): {}", .0.display())]
+    NotAVault(PathBuf),
+
+    #[error("vault już istnieje: {}", .0.display())]
+    VaultExists(PathBuf),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;

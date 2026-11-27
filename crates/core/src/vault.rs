@@ -1,0 +1,338 @@
+//! Vault: folder z danymi użytkownika.
+//!
+//! ```text
+//! <vault>/
+//! ├── .titanium/vault.toml
+//! ├── AGENTS.md
+//! ├── inbox/
+//! └── projects/<projekt>/
+//!     ├── project.md
+//!     ├── assumptions/
+//!     └── regions/<region>/
+//!         ├── region.md
+//!         └── assumptions/ plans/ tasks/ notes/ parts/ ...
+//! ```
+//!
+//! Pliki są źródłem prawdy. Indeks (SQLite) będzie trzymany poza vaultem.
+
+use crate::error::{Error, Result};
+use crate::frontmatter;
+use crate::model::{new_id, Object, ObjectRef, ObjectType};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use walkdir::WalkDir;
+
+pub const DEFAULT_REGIONS: &[&str] = &[
+    "silnik",
+    "naped",
+    "zawieszenie",
+    "hamulce",
+    "elektryka",
+    "nadwozie",
+    "wnetrze",
+    "ogolne",
+];
+
+const SCHEMA_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VaultConfig {
+    pub id: String,
+    pub schema: u32,
+    #[serde(default = "default_regions")]
+    pub default_regions: Vec<String>,
+}
+
+fn default_regions() -> Vec<String> {
+    DEFAULT_REGIONS.iter().map(|s| s.to_string()).collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ScanError {
+    pub path: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ScanReport {
+    pub objects: Vec<Object>,
+    pub errors: Vec<ScanError>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct VaultSummary {
+    pub id: String,
+    pub root: String,
+    pub projects: Vec<ProjectSummary>,
+    pub errors: Vec<ScanError>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectSummary {
+    pub slug: String,
+    pub title: String,
+    pub status: Option<String>,
+    pub assumptions: Vec<ObjectRef>,
+    pub regions: Vec<RegionSummary>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RegionSummary {
+    pub slug: String,
+    pub title: String,
+    pub assumptions: Vec<ObjectRef>,
+    /// Liczba obiektów każdego typu w regionie (bez założeń).
+    pub counts: BTreeMap<ObjectType, usize>,
+}
+
+pub struct Vault {
+    root: PathBuf,
+    config: VaultConfig,
+}
+
+impl Vault {
+    fn config_path(root: &Path) -> PathBuf {
+        root.join(".titanium").join("vault.toml")
+    }
+
+    /// Otwiera istniejący vault.
+    pub fn open(root: impl AsRef<Path>) -> Result<Self> {
+        let root = root.as_ref().to_path_buf();
+        let cfg_path = Self::config_path(&root);
+        if !cfg_path.is_file() {
+            return Err(Error::NotAVault(root));
+        }
+        let config: VaultConfig = toml::from_str(&fs::read_to_string(cfg_path)?)?;
+        Ok(Self { root, config })
+    }
+
+    /// Tworzy nowy, pusty vault.
+    pub fn init(root: impl AsRef<Path>) -> Result<Self> {
+        let root = root.as_ref().to_path_buf();
+        let cfg_path = Self::config_path(&root);
+        if cfg_path.exists() {
+            return Err(Error::VaultExists(root));
+        }
+        fs::create_dir_all(root.join(".titanium"))?;
+        fs::create_dir_all(root.join("projects"))?;
+        fs::create_dir_all(root.join("inbox"))?;
+        let config = VaultConfig {
+            id: new_id(),
+            schema: SCHEMA_VERSION,
+            default_regions: default_regions(),
+        };
+        fs::write(&cfg_path, toml::to_string(&config)?)?;
+        Ok(Self { root, config })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn config(&self) -> &VaultConfig {
+        &self.config
+    }
+
+    /// Wczytuje wszystkie obiekty z `projects/`. Błędne pliki nie przerywają
+    /// skanowania: trafiają do `errors`.
+    pub fn scan(&self) -> Result<ScanReport> {
+        let mut report = ScanReport::default();
+        let projects_dir = self.root.join("projects");
+        if !projects_dir.is_dir() {
+            return Ok(report);
+        }
+
+        for entry in WalkDir::new(&projects_dir)
+            .follow_links(false)
+            .into_iter()
+            .filter_entry(|e| !is_hidden(e.file_name()))
+            .filter_map(|e| e.ok())
+        {
+            let path = entry.path();
+            if !entry.file_type().is_file() || path.extension().and_then(|e| e.to_str()) != Some("md")
+            {
+                continue;
+            }
+            let rel = path.strip_prefix(&self.root).unwrap_or(path).to_path_buf();
+            let rel_str = rel.to_string_lossy().replace('\\', "/");
+
+            match fs::read_to_string(path)
+                .map_err(Error::from)
+                .and_then(|src| frontmatter::parse(&src))
+            {
+                Ok((meta, body)) => report.objects.push(Object { meta, body, path: rel }),
+                Err(e) => report.errors.push(ScanError {
+                    path: rel_str,
+                    message: e.to_string(),
+                }),
+            }
+        }
+        Ok(report)
+    }
+
+    /// Podsumowanie vaulta dla UI: projekty, regiony, założenia, liczniki.
+    pub fn summary(&self) -> Result<VaultSummary> {
+        let report = self.scan()?;
+        let mut projects: BTreeMap<String, ProjectAcc> = BTreeMap::new();
+
+        for obj in &report.objects {
+            let parts: Vec<String> = obj
+                .path
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            let p: Vec<&str> = parts.iter().map(String::as_str).collect();
+
+            match p.as_slice() {
+                ["projects", proj, "project.md"] => {
+                    let acc = project_entry(&mut projects, proj);
+                    acc.title = obj.meta.title.clone();
+                    acc.status = obj.meta.status.clone();
+                }
+                ["projects", proj, "assumptions", _] => {
+                    project_entry(&mut projects, proj)
+                        .assumptions
+                        .push(obj.to_ref());
+                }
+                ["projects", proj, "regions", reg, "region.md"] => {
+                    let r = region_entry(project_entry(&mut projects, proj), reg);
+                    r.title = obj.meta.title.clone();
+                }
+                ["projects", proj, "regions", reg, _folder, _file] => {
+                    let r = region_entry(project_entry(&mut projects, proj), reg);
+                    if obj.meta.object_type == ObjectType::Assumption {
+                        r.assumptions.push(obj.to_ref());
+                    } else {
+                        *r.counts.entry(obj.meta.object_type).or_insert(0) += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let order = &self.config.default_regions;
+        let projects = projects
+            .into_iter()
+            .map(|(slug, acc)| {
+                let mut regions: Vec<RegionSummary> = acc.regions.into_values().collect();
+                regions.sort_by_key(|r| {
+                    (
+                        order.iter().position(|o| o == &r.slug).unwrap_or(usize::MAX),
+                        r.slug.clone(),
+                    )
+                });
+                ProjectSummary {
+                    slug,
+                    title: acc.title,
+                    status: acc.status,
+                    assumptions: acc.assumptions,
+                    regions,
+                }
+            })
+            .collect();
+
+        Ok(VaultSummary {
+            id: self.config.id.clone(),
+            root: self.root.to_string_lossy().into_owned(),
+            projects,
+            errors: report.errors,
+        })
+    }
+}
+
+struct ProjectAcc {
+    title: String,
+    status: Option<String>,
+    assumptions: Vec<ObjectRef>,
+    regions: BTreeMap<String, RegionSummary>,
+}
+
+fn project_entry<'a>(map: &'a mut BTreeMap<String, ProjectAcc>, slug: &str) -> &'a mut ProjectAcc {
+    map.entry(slug.to_string()).or_insert_with(|| ProjectAcc {
+        title: slug.to_string(),
+        status: None,
+        assumptions: Vec::new(),
+        regions: BTreeMap::new(),
+    })
+}
+
+fn region_entry<'a>(project: &'a mut ProjectAcc, slug: &str) -> &'a mut RegionSummary {
+    project
+        .regions
+        .entry(slug.to_string())
+        .or_insert_with(|| RegionSummary {
+            slug: slug.to_string(),
+            title: slug.to_string(),
+            assumptions: Vec::new(),
+            counts: BTreeMap::new(),
+        })
+}
+
+fn is_hidden(name: &std::ffi::OsStr) -> bool {
+    name.to_str().map(|s| s.starts_with('.')).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn example_vault() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/vault")
+    }
+
+    #[test]
+    fn opens_example_vault() {
+        let vault = Vault::open(example_vault()).unwrap();
+        assert_eq!(vault.config().schema, 1);
+    }
+
+    #[test]
+    fn example_vault_has_no_errors() {
+        let report = Vault::open(example_vault()).unwrap().scan().unwrap();
+        assert!(report.errors.is_empty(), "błędy: {:?}", report.errors);
+        assert!(!report.objects.is_empty());
+    }
+
+    #[test]
+    fn summary_groups_by_project_and_region() {
+        let summary = Vault::open(example_vault()).unwrap().summary().unwrap();
+        let e36 = summary.projects.iter().find(|p| p.slug == "e36").unwrap();
+        assert_eq!(e36.title, "BMW E36 328i Turbo");
+        assert_eq!(e36.assumptions.len(), 2);
+
+        // Kolejność regionów zgodna z vault.toml: silnik przed zawieszeniem.
+        let slugs: Vec<&str> = e36.regions.iter().map(|r| r.slug.as_str()).collect();
+        assert_eq!(slugs, ["silnik", "zawieszenie"]);
+
+        let silnik = &e36.regions[0];
+        assert_eq!(silnik.title, "Silnik");
+        assert_eq!(silnik.assumptions.len(), 1);
+        assert_eq!(silnik.assumptions[0].kind.as_deref(), Some("decyzja"));
+        assert_eq!(silnik.counts.get(&ObjectType::Task), Some(&2));
+        assert_eq!(silnik.counts.get(&ObjectType::Region), None);
+
+        // Serializacja do JSON (dla UI) działa.
+        serde_json::to_string(&summary).unwrap();
+    }
+
+    #[test]
+    fn init_creates_openable_vault() {
+        let dir = std::env::temp_dir().join(format!("titanium-test-{}", new_id()));
+        Vault::init(&dir).unwrap();
+        assert!(matches!(Vault::init(&dir), Err(Error::VaultExists(_))));
+        let vault = Vault::open(&dir).unwrap();
+        assert_eq!(vault.config().default_regions.len(), DEFAULT_REGIONS.len());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn missing_config_is_not_a_vault() {
+        let dir = std::env::temp_dir();
+        assert!(matches!(
+            Vault::open(dir.join("na-pewno-nie-istnieje")),
+            Err(Error::NotAVault(_))
+        ));
+    }
+}
