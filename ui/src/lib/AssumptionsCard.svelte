@@ -26,6 +26,8 @@
   let openPath = $state<string | null>(null);
   let focusNew = $state(false);
   let pendingFocus: string | null = null;
+  /** Świeżo zapisana nowa wersja: chwilowe podświetlenie na liście. */
+  let justChanged = $state<string | null>(null);
 
   const active = $derived(sortAssumptions(items.filter(isActive)));
   const inactive = $derived(sortAssumptions(items.filter((a) => !isActive(a))));
@@ -95,16 +97,27 @@
     if (a) items = items.map((x) => (x.path === path ? a : x));
   }
 
-  /** Nowa wersja: kopiuje rodzaj i limit, wskazuje na starą; stara → "zmienione". */
-  async function supersede(old: ObjectData) {
-    const fields: Record<string, unknown> = { kind: kindOf(old), supersedes: `[[${old.slug}]]` };
-    if (old.fields.budget !== undefined) fields.budget = old.fields.budget;
-    const next = await createAssumption(old.title, fields);
-    if (!next) return;
-    const prev = await run(() => backend.update(old.path, { status: "zmienione" }));
-    items = upsert(prev ? items.map((x) => (x.path === old.path ? prev : x)) : items, next);
-    focusNew = true;
-    openPath = next.path;
+  let superseding = false;
+
+  /** Nowa wersja: nowe brzmienie (i limit), wskazuje na starą; stara → "zmienione".
+   *  Po zapisie panel się zamyka; podwójne kliknięcie nie tworzy dwóch wersji. */
+  async function supersede(old: ObjectData, changes: { title: string; budget: number | null }) {
+    if (superseding || !isActive(old)) return;
+    superseding = true;
+    try {
+      const fields: Record<string, unknown> = { kind: kindOf(old), supersedes: `[[${old.slug}]]` };
+      const budget = changes.budget ?? (old.fields.budget !== undefined ? old.fields.budget : null);
+      if (budget !== null) fields.budget = budget;
+      const next = await createAssumption(changes.title, fields);
+      if (!next) return;
+      const prev = await run(() => backend.update(old.path, { status: "zmienione" }));
+      items = upsert(prev ? items.map((x) => (x.path === old.path ? prev : x)) : items, next);
+      openPath = null;
+      justChanged = next.path;
+      setTimeout(() => (justChanged = null), 2500);
+    } finally {
+      superseding = false;
+    }
   }
 
   async function remove(path: string) {
@@ -128,7 +141,7 @@
 
   {#each active as a (a.path)}
     {@const b = budgetOf(a)}
-    <button class="assumption" onclick={() => ((focusNew = false), (openPath = a.path))}>
+    <button class="assumption" class:fresh={justChanged === a.path} onclick={() => ((focusNew = false), (openPath = a.path))}>
       <span class="kind"><span class="tag">{KIND_LABELS[kindOf(a)] ?? kindOf(a)}</span></span>
       <span class="title">{a.title}</span>
       {#if b !== null}<span class="meta small num">limit {formatMoney(b)}</span>{/if}
@@ -162,7 +175,7 @@
     supersededTitle={items.find((a) => a.slug === sup)?.title ?? null}
     autofocus={focusNew}
     onsave={(patch) => save(opened.path, patch)}
-    onsupersede={() => supersede(opened)}
+    onsupersede={(changes) => supersede(opened, changes)}
     onremove={() => remove(opened.path)}
     onclose={() => (openPath = null)}
   />
@@ -207,6 +220,11 @@
 
   .assumption:hover {
     background: var(--surface-sunken);
+  }
+
+  .assumption.fresh {
+    background: #eef6f0;
+    transition: background 0.6s;
   }
 
   .assumption .title {

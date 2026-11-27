@@ -24,7 +24,8 @@
     autofocus?: boolean;
     onsave: (patch: ObjectPatch) => void;
     /** Nowa wersja założenia: stare dostaje status "zmienione". */
-    onsupersede: () => void;
+    /** Nowa wersja założenia (stare dostaje status "zmienione"). */
+    onsupersede: (changes: { title: string; budget: number | null }) => Promise<void>;
     onremove: () => void;
     onclose: () => void;
   } = $props();
@@ -35,6 +36,11 @@
   let budget = $state("");
   let decided = $state("");
   let confirmDelete = $state(false);
+  // "Zmień założenie": formularz nowej wersji
+  let revising = $state(false);
+  let revTitle = $state("");
+  let revBudget = $state("");
+  let revSaving = $state(false);
   let titleInput: HTMLInputElement | undefined = $state();
 
   let syncedKey = "";
@@ -46,7 +52,10 @@
     title = assumption.title;
     budget = toNumber(assumption.fields.budget)?.toString() ?? "";
     decided = typeof assumption.fields.decided === "string" ? assumption.fields.decided.slice(0, 10) : "";
-    if (!same) confirmDelete = false;
+    if (!same) {
+      confirmDelete = false;
+      revising = false;
+    }
   });
 
   $effect(() => {
@@ -64,6 +73,32 @@
   const supersedes = $derived(
     linkSlug(typeof assumption.fields.supersedes === "string" ? assumption.fields.supersedes : null),
   );
+
+  function startRevision() {
+    revTitle = assumption.title;
+    revBudget = toNumber(assumption.fields.budget)?.toString() ?? "";
+    revising = true;
+  }
+
+  const revBudgetValue = $derived.by(() => {
+    const n = toNumber(revBudget);
+    return n !== null && n > 0 ? n : null;
+  });
+  /** Nowa wersja ma sens tylko, gdy coś się zmieniło. */
+  const revChanged = $derived(
+    !!revTitle.trim() &&
+      (revTitle.trim() !== assumption.title || revBudgetValue !== toNumber(assumption.fields.budget)),
+  );
+
+  async function saveRevision() {
+    if (!revChanged || revSaving) return;
+    revSaving = true;
+    try {
+      await onsupersede({ title: revTitle.trim(), budget: revBudgetValue });
+    } finally {
+      revSaving = false;
+    }
+  }
 
   function saveTitle() {
     const t = title.trim();
@@ -110,6 +145,45 @@
         }
       }}
     />
+
+    {#if revising}
+      <form
+        class="revision"
+        onsubmit={(e) => {
+          e.preventDefault();
+          saveRevision();
+        }}
+      >
+        <div class="rev-head">
+          <Icon name="restore" size={14} />
+          <span>Nowa wersja założenia</span>
+        </div>
+        <p class="small muted">
+          Obecne założenie zostanie zachowane w historii ze statusem „Zmienione”, a nowa wersja będzie na nie wskazywać.
+        </p>
+        <label class="field">
+          <span class="small muted">Nowe brzmienie</span>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="input" bind:value={revTitle} autofocus />
+        </label>
+        {#if kind === "ograniczenie"}
+          <label class="field">
+            <span class="small muted">Nowy limit budżetu (opcjonalnie)</span>
+            <span class="money">
+              <input class="input num" inputmode="decimal" bind:value={revBudget} placeholder="np. 18000" />
+              <span class="unit">zł</span>
+            </span>
+          </label>
+        {/if}
+        <div class="rev-actions">
+          {#if !revChanged}<span class="small faint">Zmień brzmienie albo limit, żeby zapisać.</span>{/if}
+          <button type="button" class="btn" onclick={() => (revising = false)}>Anuluj</button>
+          <button type="submit" class="btn primary" disabled={!revChanged || revSaving}>
+            {revSaving ? "Zapisywanie…" : "Zapisz nową wersję"}
+          </button>
+        </div>
+      </form>
+    {/if}
 
     <div class="field">
       <span class="label">Rodzaj</span>
@@ -172,9 +246,10 @@
 
     <Backlinks slug={assumption.slug} />
 
+
     <div class="footer">
-      {#if status === "aktywne"}
-        <button class="btn" onclick={onsupersede} title="Tworzy nową wersję, a ta dostaje status Zmienione">
+      {#if status === "aktywne" && !revising}
+        <button class="btn" onclick={startRevision} title="Zapisuje nową wersję; ta zostaje w historii jako Zmienione">
           <Icon name="restore" size={13} /> Zmień założenie
         </button>
       {:else}
@@ -372,5 +447,39 @@
   .confirm {
     display: flex;
     gap: 6px;
+  }
+
+  .revision {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--metal-border);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    background: var(--surface-sunken);
+  }
+
+  .revision p {
+    margin: 0;
+  }
+
+  .rev-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 650;
+    color: var(--metal-ink);
+  }
+
+  .rev-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .rev-actions .faint {
+    margin-right: auto;
   }
 </style>
