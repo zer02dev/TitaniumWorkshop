@@ -88,6 +88,34 @@ fn update_object(state: State<'_, AppState>, path: String, patch: ObjectPatch) -
     with_vault(&state, |v| Ok(v.update_object(&path, patch)?.to_data()))
 }
 
+/// Obiekty danego typu na poziomie projektu (np. założenia całego projektu).
+#[tauri::command]
+fn list_project_level(
+    state: State<'_, AppState>,
+    project: String,
+    object_type: ObjectType,
+) -> CmdResult<Vec<ObjectData>> {
+    with_vault(&state, |v| {
+        Ok(v.list_project_objects(&project, object_type)?
+            .iter()
+            .map(|o| o.to_data())
+            .collect())
+    })
+}
+
+#[tauri::command]
+fn create_project_level(
+    state: State<'_, AppState>,
+    project: String,
+    object_type: ObjectType,
+    title: String,
+    status: Option<String>,
+) -> CmdResult<ObjectData> {
+    with_vault(&state, |v| {
+        Ok(v.create_project_object(&project, object_type, &title, status)?.to_data())
+    })
+}
+
 /// Wszystkie obiekty projektu: do podpowiedzi linków `[[...]]` i nawigacji.
 #[tauri::command]
 fn project_objects(state: State<'_, AppState>, project: String) -> CmdResult<Vec<ObjectRef>> {
@@ -185,6 +213,8 @@ pub fn run() {
             update_object,
             delete_object,
             project_objects,
+            list_project_level,
+            create_project_level,
             backlinks,
             save_attachment,
             read_file,

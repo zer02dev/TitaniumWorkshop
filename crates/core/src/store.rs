@@ -48,22 +48,30 @@ impl Vault {
         region: &str,
         object_type: ObjectType,
     ) -> Result<Vec<Object>> {
-        let dir = self.type_dir(project, region, object_type)?;
-        let Ok(entries) = fs::read_dir(self.root().join(&dir)) else {
-            return Ok(Vec::new());
-        };
+        let dir = self.type_dir(project, Some(region), object_type)?;
+        Ok(self.list_in(&dir))
+    }
 
+    /// Obiekty danego typu na poziomie całego projektu (np. `projects/e36/assumptions/`).
+    pub fn list_project_objects(&self, project: &str, object_type: ObjectType) -> Result<Vec<Object>> {
+        let dir = self.type_dir(project, None, object_type)?;
+        Ok(self.list_in(&dir))
+    }
+
+    fn list_in(&self, dir: &str) -> Vec<Object> {
+        let Ok(entries) = fs::read_dir(self.root().join(dir)) else {
+            return Vec::new();
+        };
         let mut names: Vec<String> = entries
             .filter_map(|e| e.ok())
             .filter_map(|e| e.file_name().into_string().ok())
             .filter(|n| n.ends_with(".md") && !n.starts_with('.'))
             .collect();
         names.sort();
-
-        Ok(names
+        names
             .iter()
             .filter_map(|n| self.read_object(&format!("{dir}/{n}")).ok())
-            .collect())
+            .collect()
     }
 
     /// Tworzy nowy obiekt w regionie i zapisuje go na dysk.
@@ -71,6 +79,28 @@ impl Vault {
         &self,
         project: &str,
         region: &str,
+        object_type: ObjectType,
+        title: &str,
+        status: Option<String>,
+    ) -> Result<Object> {
+        self.create_in(project, Some(region), object_type, title, status)
+    }
+
+    /// Tworzy obiekt na poziomie całego projektu (np. założenie projektu).
+    pub fn create_project_object(
+        &self,
+        project: &str,
+        object_type: ObjectType,
+        title: &str,
+        status: Option<String>,
+    ) -> Result<Object> {
+        self.create_in(project, None, object_type, title, status)
+    }
+
+    fn create_in(
+        &self,
+        project: &str,
+        region: Option<&str>,
         object_type: ObjectType,
         title: &str,
         status: Option<String>,
@@ -99,7 +129,7 @@ impl Vault {
                 title,
                 status: status.filter(|s| !s.is_empty()),
                 project: Some(project.to_string()),
-                region: Some(region.to_string()),
+                region: region.map(str::to_string),
                 regions: Vec::new(),
                 extra,
             },
@@ -182,13 +212,19 @@ impl Vault {
     }
 
     /// Folder obiektów danego typu w regionie (ścieżka względna).
-    fn type_dir(&self, project: &str, region: &str, object_type: ObjectType) -> Result<String> {
+    /// Folder obiektów danego typu: w regionie albo (gdy `region` = None) w projekcie.
+    fn type_dir(&self, project: &str, region: Option<&str>, object_type: ObjectType) -> Result<String> {
         check_segment(project)?;
-        check_segment(region)?;
         let folder = object_type.folder().ok_or_else(|| {
             Error::InvalidInput(format!("typ {object_type:?} nie ma własnego folderu"))
         })?;
-        Ok(format!("projects/{project}/regions/{region}/{folder}"))
+        match region {
+            Some(region) => {
+                check_segment(region)?;
+                Ok(format!("projects/{project}/regions/{region}/{folder}"))
+            }
+            None => Ok(format!("projects/{project}/{folder}")),
+        }
     }
 }
 
@@ -412,6 +448,20 @@ mod tests {
             .vault
             .create_object("e36", "silnik", ObjectType::Project, "X", None)
             .is_err());
+    }
+
+    #[test]
+    fn project_level_objects() {
+        let t = temp_vault();
+        let a = t
+            .vault
+            .create_project_object("e36", ObjectType::Assumption, "Budżet 40 000 zł", Some("aktywne".into()))
+            .unwrap();
+        assert_eq!(a.path, PathBuf::from("projects/e36/assumptions/budzet-40-000-zl.md"));
+        assert_eq!(a.meta.region, None);
+        let list = t.vault.list_project_objects("e36", ObjectType::Assumption).unwrap();
+        assert_eq!(list.len(), 1);
+        assert!(t.vault.list_project_objects("..", ObjectType::Assumption).is_err());
     }
 
     #[test]

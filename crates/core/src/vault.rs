@@ -308,8 +308,9 @@ mod tests {
 
         let silnik = &e36.regions[0];
         assert_eq!(silnik.title, "Silnik");
-        assert_eq!(silnik.assumptions.len(), 1);
-        assert_eq!(silnik.assumptions[0].kind.as_deref(), Some("decyzja"));
+        assert_eq!(silnik.assumptions.len(), 2);
+        let kinds: Vec<_> = silnik.assumptions.iter().filter_map(|a| a.kind.as_deref()).collect();
+        assert!(kinds.contains(&"decyzja") && kinds.contains(&"ograniczenie"), "{kinds:?}");
         assert_eq!(silnik.counts.get(&ObjectType::Task), Some(&3));
         assert_eq!(silnik.counts.get(&ObjectType::Region), None);
 

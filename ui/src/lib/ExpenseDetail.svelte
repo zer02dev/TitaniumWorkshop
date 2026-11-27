@@ -1,0 +1,313 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import type { ObjectData, ObjectPatch } from "./api";
+  import Backlinks from "./Backlinks.svelte";
+  import Icon from "./Icon.svelte";
+  import RichText from "./RichText.svelte";
+  import { EXPENSE_CATEGORIES, amount, expenseCategory } from "./budget";
+  import { toNumber } from "./plans";
+
+  let {
+    expense,
+    autofocus = false,
+    onsave,
+    onremove,
+    onclose,
+  }: {
+    expense: ObjectData;
+    autofocus?: boolean;
+    onsave: (patch: ObjectPatch) => void;
+    onremove: () => void;
+    onclose: () => void;
+  } = $props();
+
+  let title = $state("");
+  let value = $state("");
+  let date = $state("");
+  let vendor = $state("");
+  let confirmDelete = $state(false);
+  let titleInput: HTMLInputElement | undefined = $state();
+
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+  let syncedKey = "";
+  $effect(() => {
+    const key = JSON.stringify([expense.id, expense.title, expense.fields]);
+    if (key === syncedKey) return;
+    const same = syncedKey.startsWith(`["${expense.id}"`);
+    syncedKey = key;
+    title = expense.title;
+    value = amount(expense)?.toString() ?? "";
+    date = str(expense.fields.date).slice(0, 10);
+    vendor = str(expense.fields.vendor);
+    if (!same) confirmDelete = false;
+  });
+
+  $effect(() => {
+    const input = titleInput;
+    if (autofocus && input) {
+      tick().then(() => {
+        input.focus();
+        input.select();
+      });
+    }
+  });
+
+  const cat = $derived(expenseCategory(expense));
+
+  function saveTitle() {
+    const t = title.trim();
+    if (!t) {
+      title = expense.title;
+      return;
+    }
+    if (t !== expense.title) onsave({ title: t });
+  }
+
+  function saveField(key: string, next: unknown) {
+    const before = expense.fields[key] ?? null;
+    const after = next === "" || next === null ? null : next;
+    if (String(before ?? "") !== String(after ?? "")) onsave({ fields: { [key]: after } });
+  }
+</script>
+
+<div class="detail">
+  <div class="head">
+    <span class="tag">Wydatek</span>
+    <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+  </div>
+
+  <input
+    class="title"
+    bind:this={titleInput}
+    bind:value={title}
+    onblur={saveTitle}
+    onkeydown={(e) => {
+      if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+      if (e.key === "Escape") {
+        title = expense.title;
+        (e.currentTarget as HTMLInputElement).blur();
+      }
+    }}
+  />
+
+  <div class="grid2">
+    <label class="mini">
+      <span class="small muted">Kwota</span>
+      <span class="money">
+        <input
+          class="input num big"
+          inputmode="decimal"
+          bind:value
+          onblur={() => saveField("amount", toNumber(value))}
+          placeholder="0"
+        />
+        <span class="unit">zł</span>
+      </span>
+    </label>
+    <label class="mini">
+      <span class="small muted">Data</span>
+      <input class="input" type="date" bind:value={date} onchange={() => saveField("date", date)} />
+    </label>
+  </div>
+
+  <label class="mini">
+    <span class="small muted">Komu / gdzie</span>
+    <input class="input" bind:value={vendor} onblur={() => saveField("vendor", vendor.trim())} placeholder="np. Hamownia, Castorama" />
+  </label>
+
+  <div class="field">
+    <span class="label">Kategoria</span>
+    <div class="cats">
+      {#each EXPENSE_CATEGORIES as c (c.key)}
+        <button class="cat" class:active={cat.key === c.key} onclick={() => cat.key !== c.key && onsave({ fields: { category: c.key } })}>
+          {c.label}
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <div class="field grow">
+    <span class="label">Notatka i paragon</span>
+    {#key expense.id}
+      <RichText
+        value={expense.body.trim()}
+        placeholder="Szczegóły; zdjęcie paragonu: przycisk zdjęcia w pasku, wklej albo przeciągnij"
+        onchange={(md) => onsave({ body: `\n${md.trim()}\n` })}
+      />
+    {/key}
+  </div>
+
+  <Backlinks slug={expense.slug} />
+
+  <div class="footer">
+    <code class="path faint" title={expense.path}>{expense.path}</code>
+    {#if confirmDelete}
+      <span class="confirm">
+        <button class="btn danger" onclick={onremove}>Usuń</button>
+        <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+      </span>
+    {:else}
+      <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+        <Icon name="trash" size={15} />
+      </button>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .detail {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 16px;
+  }
+
+  .head,
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .footer {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .icon-btn:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-sunken);
+    color: var(--text);
+  }
+
+  .title {
+    width: 100%;
+    padding: 4px 6px;
+    margin: -4px -6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    font-size: 17px;
+    font-weight: 650;
+  }
+
+  .title:hover {
+    border-color: var(--line);
+  }
+
+  .title:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .grid2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .mini {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .money {
+    position: relative;
+    display: flex;
+  }
+
+  .money .input {
+    padding-right: 26px;
+    text-align: right;
+  }
+
+  .big {
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  .unit {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--faint);
+    font-size: 12px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field.grow {
+    min-height: 200px;
+  }
+
+  .label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--faint);
+  }
+
+  .cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .cat {
+    padding: 4px 9px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .cat:hover {
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+
+  .cat.active {
+    border-color: var(--metal-border);
+    background: var(--metal);
+    box-shadow: var(--metal-highlight);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+
+  .confirm {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+</style>

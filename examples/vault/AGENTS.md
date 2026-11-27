@@ -74,6 +74,25 @@ items:
 
 Prostszy zapis z jedną wartością też jest poprawny: `value: 6,5 l 5W-40`.
 
+## Wydatki (`expenses/`)
+
+Wydatki inne niż części (usługi, narzędzia, chemia, transport, opłaty):
+
+```yaml
+amount: 350          # kwota w zł
+date: 2026-11-05
+category: uslugi     # uslugi | narzedzia | chemia | eksploatacja | transport | oplaty | inne
+vendor: Dyno Garage  # komu zapłacono (opcjonalnie)
+```
+
+Zdjęcie paragonu wstawia się do treści jak każde zdjęcie (`![[...]]`).
+
+## Limity budżetu
+
+Limit to założenie typu `ograniczenie` z polem `budget` (zł), np. `budget: 15000`:
+w `projects/<projekt>/assumptions/` dla całego projektu albo w `assumptions/` regionu.
+Koszty liczone do limitu = wydatki + części ze statusem `zamowiona`, `dostarczona`, `zamontowana`.
+
 ## Dziennik (`log/`)
 
 Wpis dziennika to jeden dzień pracy:

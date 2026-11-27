@@ -58,7 +58,39 @@ function obj(
 }
 
 let objects: ObjectData[] = [
-  obj("assumption", null, "budzet", "Budżet całkowity 40 000 zł", "aktywne", { kind: "ograniczenie" }),
+  obj("assumption", null, "budzet", "Budżet całkowity 40 000 zł", "aktywne", { kind: "ograniczenie", budget: 40000 }),
+  obj("assumption", "silnik", "budzet-silnika", "Budżet silnika 15 000 zł", "aktywne", {
+    kind: "ograniczenie",
+    budget: 15000,
+  }),
+  obj("expense", "silnik", "hamownia-przed", "Hamownia: pomiar przed przebudową", null, {
+    amount: 350,
+    date: "2026-11-05",
+    category: "uslugi",
+    vendor: "Dyno Garage",
+  }),
+  obj("expense", "silnik", "klucz-dynamometryczny", "Klucz dynamometryczny 20–200 Nm", null, {
+    amount: 280,
+    date: "2026-11-08",
+    category: "narzedzia",
+    vendor: "Castorama",
+  }),
+  obj("expense", "silnik", "wysylka-turbo", "Wysyłka turbo", null, {
+    amount: 60,
+    date: "2026-11-21",
+    category: "transport",
+  }),
+  obj("expense", "silnik", "olej-i-filtr", "Olej 5W-40 i filtr", null, {
+    amount: 260,
+    date: "2026-11-27",
+    category: "chemia",
+  }),
+  obj("expense", "zawieszenie", "geometria-kol", "Geometria kół", null, {
+    amount: 200,
+    date: "2026-11-15",
+    category: "uslugi",
+    vendor: "Serwis opon",
+  }),
   obj("assumption", null, "cel-moc", "300 KM na kołach", "aktywne", { kind: "cel" }),
   obj("assumption", "silnik", "turbo-zamiast-kompresora", "Turbo zamiast kompresora", "aktywne", {
     kind: "decyzja",
@@ -360,6 +392,25 @@ export const demoBackend: Backend = {
   async remove(path) {
     objects = objects.filter((o) => o.path !== path);
     changed();
+  },
+  async listProject(project, objectType) {
+    return clone(
+      objects
+        .filter((o) => o.project === project && o.region === null && o.object_type === objectType)
+        .sort((a, b) => a.path.localeCompare(b.path)),
+    );
+  },
+  async createProject(project, objectType, title, status) {
+    const t = title.trim() || "Bez tytułu";
+    const base = slugify(t);
+    let slug = base;
+    for (let n = 2; objects.some((o) => o.project === project && o.slug === slug); n++) slug = `${base}-${n}`;
+    const now = new Date().toISOString().slice(0, 19) + "Z";
+    const o = obj(objectType, null, slug, t, status ?? null, { created: now, updated: now });
+    o.project = project;
+    objects.push(o);
+    changed();
+    return clone(o);
   },
   async projectObjects(project) {
     return objects.filter((o) => o.project === project).map(toRef);

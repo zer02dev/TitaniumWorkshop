@@ -97,6 +97,9 @@ export interface Backend {
   ): Promise<ObjectData>;
   update(path: string, patch: ObjectPatch): Promise<ObjectData>;
   remove(path: string): Promise<void>;
+  /** Obiekty na poziomie projektu (poza regionami), np. założenia projektu. */
+  listProject(project: string, objectType: ObjectType): Promise<ObjectData[]>;
+  createProject(project: string, objectType: ObjectType, title: string, status?: string): Promise<ObjectData>;
   /** Wszystkie obiekty projektu (do linków i nawigacji). */
   projectObjects(project: string): Promise<ObjectRef[]>;
   /** Obiekty linkujące do `slug`. */
@@ -120,6 +123,9 @@ const tauriBackend: Backend = {
   update: (path, patch) => invoke("update_object", { path, patch }),
   remove: (path) => invoke("delete_object", { path }),
   projectObjects: (project) => invoke("project_objects", { project }),
+  listProject: (project, objectType) => invoke("list_project_level", { project, objectType }),
+  createProject: (project, objectType, title, status) =>
+    invoke("create_project_level", { project, objectType, title, status: status ?? null }),
   backlinks: (project, slug) => invoke("backlinks", { project, slug }),
   saveAttachment: async (project, region, file) =>
     invoke<string>("save_attachment", new Uint8Array(await file.arrayBuffer()), {

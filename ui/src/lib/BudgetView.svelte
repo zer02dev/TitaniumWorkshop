@@ -1,0 +1,546 @@
+<script lang="ts">
+  import { backend, type ObjectData, type ObjectPatch, type ObjectRef } from "./api";
+  import ExpenseDetail from "./ExpenseDetail.svelte";
+  import Icon from "./Icon.svelte";
+  import LimitBar from "./LimitBar.svelte";
+  import { getLinkContext } from "./links";
+  import { EXPENSE_CATEGORIES, budgetTotals, findLimit, ledger } from "./budget";
+  import { formatMoney, toNumber } from "./plans";
+  import { today } from "./log";
+  import { plural, upsert } from "./text";
+
+  let {
+    project,
+    region,
+    regionTitle,
+    version,
+    focus = null,
+  }: {
+    project: string;
+    region: string;
+    regionTitle: string;
+    version: number;
+    focus?: { path: string; n: number } | null;
+  } = $props();
+
+  const links = getLinkContext();
+
+  let expenses = $state<ObjectData[]>([]);
+  let parts = $state<ObjectData[]>([]);
+  let assumptions = $state<ObjectData[]>([]);
+  let loaded = $state(false);
+  let error = $state<string | null>(null);
+  let selectedPath = $state<string | null>(null);
+  let focusNew = $state(false);
+  let pendingFocus: string | null = null;
+
+  // Szybkie dodawanie wydatku
+  let newTitle = $state("");
+  let newAmount = $state("");
+  let newCategory = $state("uslugi");
+  let newDate = $state(today());
+
+  const selected = $derived(expenses.find((e) => e.path === selectedPath) ?? null);
+  const totals = $derived(budgetTotals(expenses, parts));
+  const rows = $derived(ledger(expenses, parts));
+  const limit = $derived(findLimit(assumptions));
+  const maxCat = $derived(Math.max(1, ...totals.byCategory.map((c) => c.value)));
+
+  let lastRegion = "";
+  $effect(() => {
+    const key = `${project}/${region}`;
+    if (key !== lastRegion) {
+      lastRegion = key;
+      selectedPath = null;
+      loaded = false;
+    }
+  });
+
+  $effect(() => {
+    void version;
+    load(project, region);
+  });
+
+  $effect(() => {
+    if (focus) {
+      pendingFocus = focus.path;
+      applyFocus();
+    }
+  });
+
+  function applyFocus() {
+    if (pendingFocus && expenses.some((e) => e.path === pendingFocus)) {
+      focusNew = false;
+      selectedPath = pendingFocus;
+      pendingFocus = null;
+    }
+  }
+
+  async function load(p: string, r: string) {
+    try {
+      const [ex, pa, as] = await Promise.all([
+        backend.list(p, r, "expense"),
+        backend.list(p, r, "part"),
+        backend.list(p, r, "assumption"),
+      ]);
+      if (p !== project || r !== region) return;
+      expenses = ex;
+      parts = pa;
+      assumptions = as;
+      loaded = true;
+      applyFocus();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    error = null;
+    try {
+      return await fn();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function add() {
+    const title = newTitle.trim();
+    if (!title) return;
+    const value = toNumber(newAmount);
+    const created = await run(async () => {
+      const e = await backend.create(project, region, "expense", title);
+      return backend.update(e.path, {
+        fields: { amount: value, date: newDate || today(), category: newCategory },
+      });
+    });
+    if (!created) return;
+    expenses = upsert(expenses, created);
+    newTitle = "";
+    newAmount = "";
+    newDate = today();
+  }
+
+  async function save(path: string, patch: ObjectPatch) {
+    const e = await run(() => backend.update(path, patch));
+    if (e) expenses = expenses.map((x) => (x.path === path ? e : x));
+  }
+
+  async function remove(path: string) {
+    await run(() => backend.remove(path));
+    expenses = expenses.filter((x) => x.path !== path);
+    if (selectedPath === path) selectedPath = null;
+  }
+
+  /** Limit regionu zapisujemy jako założenie "ograniczenie" z polem budget. */
+  async function setLimit(value: number) {
+    const title = `Budżet regionu ${regionTitle}: ${formatMoney(value)}`;
+    await run(async () => {
+      if (limit) {
+        const t = limit.obj.title.startsWith("Budżet") ? title : undefined;
+        await backend.update(limit.obj.path, { title: t, fields: { budget: value } });
+      } else {
+        const a = await backend.create(project, region, "assumption", title, "aktywne");
+        await backend.update(a.path, { fields: { kind: "ograniczenie", budget: value } });
+      }
+    });
+    await load(project, region);
+  }
+
+  const asRef = (o: ObjectData): ObjectRef => ({
+    id: o.id,
+    object_type: o.object_type,
+    title: o.title,
+    status: o.status,
+    kind: null,
+    region: o.region ?? region,
+    slug: o.slug,
+    path: o.path,
+  });
+
+  function shortDate(iso: string): string {
+    if (!iso) return "–";
+    const [y, m, d] = iso.split("-");
+    return `${d}.${m}.${y}`;
+  }
+</script>
+
+<div class="budget" class:with-detail={selected}>
+  <div class="main-col">
+    <!-- Podsumowanie -->
+    <div class="card summary">
+      <div class="numbers">
+        <div class="num-block">
+          <span class="lbl">Wydane</span>
+          <span class="val num">{formatMoney(totals.spent) || "0 zł"}</span>
+          <span class="sub small muted">
+            części {formatMoney(totals.partsSpent) || "0 zł"} · inne {formatMoney(totals.expenses) || "0 zł"}
+          </span>
+        </div>
+        <div class="num-block">
+          <span class="lbl">Części do kupienia</span>
+          <span class="val num muted">{formatMoney(totals.toBuy) || "0 zł"}</span>
+        </div>
+        <div class="num-block">
+          <span class="lbl">Razem z planowanymi</span>
+          <span class="val num">{formatMoney(totals.forecast) || "0 zł"}</span>
+        </div>
+      </div>
+      <div class="limit-box">
+        <LimitBar
+          spent={totals.spent}
+          toBuy={totals.toBuy}
+          limit={limit?.value ?? null}
+          label="Limit regionu"
+          onsetlimit={setLimit}
+        />
+      </div>
+    </div>
+
+    <!-- Szybki wydatek -->
+    <form
+      class="card quick"
+      onsubmit={(e) => {
+        e.preventDefault();
+        add();
+      }}
+    >
+      <span class="metal-badge"><Icon name="expense" size={15} /></span>
+      <input class="input q-title" bind:value={newTitle} placeholder="Nowy wydatek, np. Hamownia, klucz dynamometryczny" />
+      <span class="money">
+        <input class="input num" inputmode="decimal" bind:value={newAmount} placeholder="0" />
+        <span class="unit">zł</span>
+      </span>
+      <select class="input q-cat" bind:value={newCategory}>
+        {#each EXPENSE_CATEGORIES as c (c.key)}<option value={c.key}>{c.label}</option>{/each}
+      </select>
+      <input class="input q-date" type="date" bind:value={newDate} />
+      <button class="btn primary" type="submit" disabled={!newTitle.trim()}><Icon name="plus" size={14} /> Dodaj</button>
+    </form>
+
+    {#if error}
+      <div class="alert small"><Icon name="warning" size={14} /> {error}</div>
+    {/if}
+
+    {#if !loaded}
+      <div class="empty muted">Wczytywanie…</div>
+    {:else}
+      <div class="columns">
+        <!-- Lista: wydatki + opłacone części -->
+        <section class="card ledger">
+          <div class="card-header">
+            <Icon name="list" size={14} /> Historia wydatków
+            <span class="count num">{rows.length}</span>
+          </div>
+          {#each rows as r (r.obj.path)}
+            <div
+              class="row"
+              class:selected={r.obj.path === selectedPath}
+              role="button"
+              tabindex="0"
+              onclick={() => {
+                if (r.kind === "expense") {
+                  focusNew = false;
+                  selectedPath = r.obj.path;
+                } else {
+                  links?.openRef(asRef(r.obj));
+                }
+              }}
+              onkeydown={(e) => e.key === "Enter" && (r.kind === "expense" ? (selectedPath = r.obj.path) : links?.openRef(asRef(r.obj)))}
+            >
+              <span class="date num small muted">{shortDate(r.date)}</span>
+              <span class="name">
+                <span class="name-title">{r.title}</span>
+                <span class="name-sub">
+                  {#if r.kind === "part"}<Icon name="part" size={11} />{/if}
+                  {r.category}{#if r.vendor}&nbsp;· {r.vendor}{/if}
+                </span>
+              </span>
+              <span class="amount num">{r.amount === null ? "–" : formatMoney(r.amount)}</span>
+            </div>
+          {:else}
+            <p class="empty-row muted">Brak wydatków. Dodaj pierwszy powyżej albo oznacz części jako zamówione.</p>
+          {/each}
+        </section>
+
+        <!-- Podział na kategorie -->
+        <section class="card cats">
+          <div class="card-header"><Icon name="panel" size={14} /> Na co idą pieniądze</div>
+          <div class="cat-list">
+            {#each totals.byCategory as c (c.label)}
+              <div class="cat">
+                <div class="cat-top">
+                  <span>{c.label}</span>
+                  <span class="num strong">{formatMoney(c.value)}</span>
+                </div>
+                <div class="cat-bar"><span style:width="{(c.value / maxCat) * 100}%"></span></div>
+              </div>
+            {:else}
+              <p class="small muted">Pojawi się, gdy dodasz wydatki.</p>
+            {/each}
+          </div>
+          <p class="small faint note">
+            {expenses.length}
+            {plural(expenses.length, "wydatek", "wydatki", "wydatków")} · części liczone, gdy są zamówione, dostarczone albo zamontowane
+          </p>
+        </section>
+      </div>
+    {/if}
+  </div>
+
+  {#if selected}
+    <aside class="card side">
+      <ExpenseDetail
+        expense={selected}
+        autofocus={focusNew}
+        onsave={(patch) => save(selected.path, patch)}
+        onremove={() => remove(selected.path)}
+        onclose={() => (selectedPath = null)}
+      />
+    </aside>
+  {/if}
+</div>
+
+<style>
+  .budget {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .budget.with-detail {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+
+  @media (max-width: 1080px) {
+    .budget.with-detail {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .budget.with-detail .main-col {
+      display: none;
+    }
+  }
+
+  .main-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  /* Podsumowanie */
+
+  .summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
+    gap: 0;
+  }
+
+  .numbers {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .num-block {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 18px;
+    border-right: 1px solid var(--line);
+  }
+
+  .lbl {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--faint);
+  }
+
+  .val {
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .val.muted {
+    color: var(--muted);
+  }
+
+  .limit-box {
+    padding: 10px 16px;
+    background: var(--surface-sunken);
+    border-radius: 0 var(--radius) var(--radius) 0;
+  }
+
+  /* Szybki wydatek */
+
+  .quick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .q-title {
+    flex: 1;
+    min-width: 200px;
+  }
+
+  .money {
+    position: relative;
+    display: flex;
+    width: 110px;
+  }
+
+  .money .input {
+    padding-right: 26px;
+    text-align: right;
+  }
+
+  .unit {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--faint);
+    font-size: 12px;
+  }
+
+  .q-cat,
+  .q-date {
+    width: auto;
+  }
+
+  /* Kolumny */
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+
+  @media (max-width: 1180px) {
+    .columns,
+    .summary {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .limit-box {
+      border-radius: 0 0 var(--radius) var(--radius);
+    }
+  }
+
+  .ledger .row {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+  }
+
+  .ledger .row:last-child {
+    border-bottom: none;
+  }
+
+  .ledger .row:hover {
+    background: var(--surface-sunken);
+  }
+
+  .ledger .row.selected {
+    background: var(--accent-soft);
+  }
+
+  .name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .name-title {
+    font-weight: 550;
+    overflow-wrap: anywhere;
+  }
+
+  .name-sub {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .amount {
+    font-weight: 650;
+  }
+
+  .empty-row {
+    margin: 0;
+    padding: 14px;
+  }
+
+  .cat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px 4px;
+  }
+
+  .cat-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+
+  .strong {
+    font-weight: 650;
+  }
+
+  .cat-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--surface-sunken);
+    overflow: hidden;
+  }
+
+  .cat-bar span {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #8b96a1, #5f6b76);
+  }
+
+  .note {
+    margin: 0;
+    padding: 6px 14px 12px;
+  }
+
+  .empty {
+    padding: 40px 0;
+    text-align: center;
+  }
+
+  .alert {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid #e7c6c6;
+    border-radius: var(--radius);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .side {
+    position: sticky;
+    top: 0;
+    height: calc(100vh - 52px - 40px - 60px);
+    min-height: 460px;
+    overflow-y: auto;
+  }
+</style>
