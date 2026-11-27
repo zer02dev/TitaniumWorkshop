@@ -62,8 +62,49 @@ let objects: ObjectData[] = [
   obj("assumption", null, "cel-moc", "300 KM na kołach", "aktywne", { kind: "cel" }),
   obj("assumption", "silnik", "turbo-zamiast-kompresora", "Turbo zamiast kompresora", "aktywne", {
     kind: "decyzja",
+    plan: "[[turbo-vs-kompresor]]",
   }),
-  obj("plan", "silnik", "mapa-ecu", "Mapa ECU pod turbo", "research"),
+  obj(
+    "plan",
+    "silnik",
+    "mapa-ecu",
+    "Mapa ECU pod turbo",
+    "research",
+    {
+      cost_estimate: 4000,
+      time_estimate: "2 weekendy",
+      variants: [
+        { name: "Speeduino", cost: 1500, pros: "tani, open-source", cons: "dużo strojenia" },
+        { name: "MaxxECU Mini", cost: 6500, pros: "gotowe mapy, wsparcie", cons: "drogi" },
+        { name: "Przeróbka MS41", cost: 2500, pros: "oryginalna wiązka", cons: "ograniczenia przy doładowaniu" },
+      ],
+    },
+    "\nPotrzebne: sterowanie wtryskiwaczami 440 cc, czujnik MAP 3 bar.\n\n> [!question] Do sprawdzenia\n> Czy MS41 obsłuży czujnik MAP bez dodatkowej przejściówki?\n",
+  ),
+  obj(
+    "plan",
+    "silnik",
+    "turbo-vs-kompresor",
+    "Doładowanie: turbo czy kompresor",
+    "zaplanowane",
+    {
+      cost_estimate: 15000,
+      time_estimate: "miesiąc",
+      variants: [
+        { name: "Turbo GT2860RS", cost: 9000, pros: "moc, potencjał", cons: "lag, więcej roboty" },
+        { name: "Kompresor", cost: 13000, pros: "liniowa moc", cons: "drogi, mniejszy potencjał" },
+      ],
+      chosen: "Turbo GT2860RS",
+      decision: "[[turbo-zamiast-kompresora]]",
+      steps: [
+        { title: "Demontaż kolektora wydechowego", task: "[[demontaz-kolektora]]" },
+        { title: "Montaż turbo", task: "[[montaz-turbo]]" },
+        { title: "Strojenie na hamowni" },
+      ],
+    },
+    "\nCel: 300 KM przy budżecie silnika 15 000 zł.\n",
+  ),
+  obj("plan", "silnik", "lzejsze-kolo", "Lżejsze koło zamachowe", "pomysl"),
   obj(
     "task",
     "silnik",
@@ -79,7 +120,7 @@ let objects: ObjectData[] = [
     "montaz-turbo",
     "Montaż turbo",
     "w-trakcie",
-    { due: "2026-12-15" },
+    { due: "2026-12-15", plan: "[[turbo-vs-kompresor]]", parts: ["[[turbo-gt2860]]"] },
     "\n## Plan\n- [x] Zdjąć stary kolektor\n- [ ] Zamontować turbo\n- [ ] Podpiąć olej i wodę\n\nSprawdzić luz na wałku przed montażem.\n",
   ),
   obj("task", "silnik", "wymiana-uszczelki", "Wymiana uszczelki pod głowicą", "wstrzymane", {

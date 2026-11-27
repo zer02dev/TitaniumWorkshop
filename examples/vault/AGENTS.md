@@ -19,6 +19,29 @@ Ten folder to dane aplikacji TitaniumWorkshop. Każdy obiekt to plik Markdown z 
 - Linki do innych obiektów: `[[nazwa-pliku-bez-md]]`.
 - Nie edytuj folderu `.titanium/`.
 
+## Plany (`plans/`)
+
+Pola planu (wszystkie opcjonalne):
+
+```yaml
+cost_estimate: 15000          # szacowany koszt w zł
+time_estimate: miesiąc        # szacowany czas, tekst
+variants:                     # warianty do porównania
+  - name: Turbo GT2860RS
+    cost: 9000
+    pros: moc, potencjał
+    cons: lag
+    link: https://...
+chosen: Turbo GT2860RS        # nazwa wybranego wariantu
+steps:                        # kroki; `task` = link do utworzonego zadania
+  - title: Montaż turbo
+    task: '[[montaz-turbo]]'
+  - title: Strojenie na hamowni
+decision: '[[turbo-zamiast-kompresora]]'   # założenie typu decyzja
+```
+
+Zadania utworzone z planu mają pole `plan: '[[slug-planu]]'`.
+
 ## Statusy
 
 | Typ | Statusy |

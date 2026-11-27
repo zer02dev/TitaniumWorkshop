@@ -8,7 +8,7 @@ region: silnik
 due: 2026-12-15
 parts:
 - '[[turbo-gt2860]]'
-plan: '[[mapa-ecu]]'
+plan: '[[turbo-vs-kompresor]]'
 updated: 2026-11-27T05:49:45Z
 ---
 

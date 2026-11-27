@@ -245,6 +245,15 @@
     min-height: 0;
   }
 
+  /* Wąski panel: treść przewija się, zamiast ściskać się do wysokości panelu. */
+  .detail:not(.expanded) {
+    height: auto;
+  }
+
+  .detail:not(.expanded) .body-area {
+    flex: none;
+  }
+
   .expanded {
     padding: 18px 24px;
   }

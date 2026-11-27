@@ -116,6 +116,10 @@ mod tests {
 
         assert!(vault.backlinks("e36", "nie-istnieje").unwrap().is_empty());
 
+        // Linki zagnieżdżone w polach planu (steps: [{ task: "[[...]]" }]).
+        let refs = vault.backlinks("e36", "montaz-turbo").unwrap();
+        assert!(refs.iter().any(|r| r.slug == "turbo-vs-kompresor"), "{refs:?}");
+
         let all = vault.project_objects("e36").unwrap();
         assert!(all.iter().any(|o| o.slug() == "project"));
         assert!(vault.project_objects("..").is_err());

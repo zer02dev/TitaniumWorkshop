@@ -1,0 +1,146 @@
+// Logika planów: etapy, warianty do porównania, kroki zamieniane w zadania.
+//
+// Plan w pliku (frontmatter):
+//   status: research
+//   cost_estimate: 9000
+//   time_estimate: 2 weekendy
+//   variants:
+//     - { name: GT2860RS, cost: 9000, pros: "...", cons: "...", link: "https://..." }
+//   chosen: GT2860RS
+//   steps:
+//     - { title: Montaż turbo, task: "[[montaz-turbo]]" }
+//   decision: "[[turbo-zamiast-kompresora]]"
+// Treść pliku to notatka z researchu.
+import type { ObjectData } from "./api";
+
+export const PLAN_STATUSES = [
+  { key: "pomysl", label: "Pomysł" },
+  { key: "research", label: "Research" },
+  { key: "decyzja", label: "Decyzja" },
+  { key: "zaplanowane", label: "Zaplanowane" },
+  { key: "odrzucone", label: "Odrzucone" },
+] as const;
+
+export type PlanStatus = (typeof PLAN_STATUSES)[number]["key"];
+
+const KNOWN = new Set<string>(PLAN_STATUSES.map((s) => s.key));
+
+export function planStatus(p: ObjectData): PlanStatus {
+  return p.status && KNOWN.has(p.status) ? (p.status as PlanStatus) : "pomysl";
+}
+
+export function planStatusLabel(key: string | null): string {
+  return PLAN_STATUSES.find((s) => s.key === key)?.label ?? key ?? "Pomysł";
+}
+
+export interface Variant {
+  name: string;
+  cost: number | null;
+  pros: string;
+  cons: string;
+  link: string;
+}
+
+export interface Step {
+  title: string;
+  /** Link do utworzonego zadania: "[[slug]]". */
+  task: string | null;
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
+
+export function toNumber(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string") {
+    const n = Number(v.replace(/\s/g, "").replace(",", "."));
+    return v.trim() && Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+export function variants(p: ObjectData): Variant[] {
+  const raw = p.fields.variants;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((v) => v && typeof v === "object")
+    .map((v) => {
+      const o = v as Record<string, unknown>;
+      return {
+        name: str(o.name),
+        cost: toNumber(o.cost),
+        pros: str(o.pros),
+        cons: str(o.cons),
+        link: str(o.link),
+      };
+    });
+}
+
+/** Wariant do zapisu: puste pola pomijamy, żeby YAML był czytelny. */
+export function variantToField(v: Variant): Record<string, unknown> {
+  const out: Record<string, unknown> = { name: v.name.trim() };
+  if (v.cost !== null) out.cost = v.cost;
+  if (v.pros.trim()) out.pros = v.pros.trim();
+  if (v.cons.trim()) out.cons = v.cons.trim();
+  if (v.link.trim()) out.link = v.link.trim();
+  return out;
+}
+
+export function steps(p: ObjectData): Step[] {
+  const raw = p.fields.steps;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((s) => {
+      if (typeof s === "string") return { title: s, task: null };
+      if (s && typeof s === "object") {
+        const o = s as Record<string, unknown>;
+        return { title: str(o.title), task: str(o.task) || null };
+      }
+      return null;
+    })
+    .filter((s): s is Step => s !== null && s.title.trim() !== "");
+}
+
+export function stepToField(s: Step): Record<string, unknown> {
+  return s.task ? { title: s.title, task: s.task } : { title: s.title };
+}
+
+/** Slug z linku "[[slug]]" / "[[slug|Etykieta]]". */
+export function linkSlug(link: string | null | undefined): string | null {
+  const m = /^\s*\[\[([^\]|#]+)/.exec(link ?? "");
+  return m ? m[1].trim() : null;
+}
+
+export function chosen(p: ObjectData): string {
+  return str(p.fields.chosen);
+}
+
+export function costEstimate(p: ObjectData): number | null {
+  return toNumber(p.fields.cost_estimate);
+}
+
+const money = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 0 });
+
+export function formatMoney(n: number | null): string {
+  return n === null ? "" : `${money.format(n)} zł`;
+}
+
+/** Treść założenia typu "decyzja" na podstawie planu. */
+export function decisionBody(p: ObjectData): string {
+  const vs = variants(p);
+  const pick = chosen(p);
+  const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ") || "–";
+  const rows = vs
+    .map((v) => `| ${cell(v.name)} | ${cell(formatMoney(v.cost))} | ${cell(v.pros)} | ${cell(v.cons)} |`)
+    .join("\n");
+  const chosenVariant = vs.find((v) => v.name === pick);
+  return [
+    "",
+    "## Kontekst",
+    `Z planu [[${p.slug}|${p.title}]].`,
+    "",
+    ...(vs.length > 0 ? ["## Opcje", "| Opcja | Koszt | Plusy | Minusy |", "|---|---|---|---|", rows, ""] : []),
+    "## Wybór",
+    `**${pick}**${chosenVariant?.pros ? `: ${chosenVariant.pros}` : ""}`,
+    "",
+  ].join("\n");
+}

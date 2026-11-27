@@ -144,6 +144,23 @@ code {
   background: #4c8a5f;
 }
 
+/* Etapy planów */
+.status-dot.research {
+  background: var(--accent);
+}
+
+.status-dot.decyzja {
+  background: #c08a2e;
+}
+
+.status-dot.zaplanowane {
+  background: #4c8a5f;
+}
+
+.status-dot.odrzucone {
+  background: #c9b3b3;
+}
+
 .input {
   width: 100%;
   padding: 6px 9px;

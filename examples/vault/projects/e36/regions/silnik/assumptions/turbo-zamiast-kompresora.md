@@ -7,6 +7,7 @@ status: aktywne
 project: e36
 region: silnik
 decided: 2026-11-20
+plan: "[[turbo-vs-kompresor]]"
 ---
 
 ## Kontekst

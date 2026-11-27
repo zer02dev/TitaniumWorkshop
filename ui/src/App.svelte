@@ -11,6 +11,7 @@
   import type { IconName } from "./lib/icons";
   import TasksView from "./lib/TasksView.svelte";
   import NotesView from "./lib/NotesView.svelte";
+  import PlansView from "./lib/PlansView.svelte";
   import { plural } from "./lib/text";
   import { setLinkContext } from "./lib/links";
   import { fold, type LinkItem } from "./lib/wikilink";
@@ -128,7 +129,8 @@
   function openRef(ref: ObjectRef) {
     if (ref.region) {
       selectedRegion = ref.region;
-      activeModule = ref.object_type === "task" || ref.object_type === "note" ? ref.object_type : "panel";
+      const withView: ObjectType[] = ["task", "note", "plan"];
+      activeModule = withView.includes(ref.object_type) ? ref.object_type : "panel";
     } else {
       selectRegion(null);
     }
@@ -323,6 +325,8 @@
           <TasksView project={project.slug} region={region.slug} {version} {focus} />
         {:else if region && activeModule === "note"}
           <NotesView project={project.slug} region={region.slug} {version} {focus} />
+        {:else if region && activeModule === "plan"}
+          <PlansView project={project.slug} region={region.slug} {version} {focus} />
         {:else if region && activeModule !== "panel"}
           {@const m = MODULES.find((x) => x.key === activeModule)}
           <div class="card placeholder">

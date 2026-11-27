@@ -47,6 +47,10 @@
         .replace(/^((?:>\s*)+)\\\[!([\w-]+)\\\]/gm, "$1[!$2]")
         // Pojedyncza tylda (np. "~320 KM") nie wymaga ucieczki; "~~" (przekreślenie) zostaje.
         .replace(/(?<![~\\])\\~(?!~|\\~)/g, "~")
+        // Puste akapity edytor zapisuje jako "&nbsp;": w pliku to zbędny śmieć.
+        .replace(/^[ \t]*&nbsp;[ \t]*$/gm, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim()
         // Bez nadmiarowych pustych linii (np. po tabeli).
         .replace(/\n{3,}/g, "\n\n")
     );
