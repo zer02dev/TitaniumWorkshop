@@ -672,6 +672,12 @@
     gap: 16px;
   }
 
+  /* Elementy obszaru głównego nie mogą się kurczyć przy długiej treści
+     (wtedy pasek modułów się "zgniatał"); całość ma się przewijać. */
+  .content > :global(*) {
+    flex-shrink: 0;
+  }
+
   /* Przełącznik modułów */
 
   .segmented {
