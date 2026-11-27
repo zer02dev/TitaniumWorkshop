@@ -3,14 +3,18 @@ use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use titanium_core::{CanvasInfo, ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, Vault, VaultSummary};
 
-/// Otwarty vault + obserwator zmian w jego folderze.
-#[derive(Default)]
+mod vaults;
+
+use vaults::{VaultList, Vaults};
+
+/// Otwarty vault + obserwator zmian w jego folderze + lista znanych vaultów.
 struct AppState {
     vault: Mutex<Option<Vault>>,
     watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
+    vaults: Vaults,
 }
 
 type CmdResult<T> = Result<T, String>;
@@ -26,10 +30,65 @@ fn with_vault<T>(
 
 /// Otwiera vault, zaczyna obserwować jego folder i zwraca podsumowanie.
 /// Każda zmiana plików (z apki, iCloud, edytora, AI) wysyła do UI
-/// zdarzenie `vault-changed`.
+/// zdarzenie `vault-changed`. Vault trafia na listę znanych vaultów.
 #[tauri::command]
 fn open_vault(app: AppHandle, state: State<'_, AppState>, path: String) -> CmdResult<VaultSummary> {
     let vault = Vault::open(expand_home(&path)).map_err(|e| e.to_string())?;
+    activate(&app, &state, vault)
+}
+
+/// Tworzy nowy vault `<parent>/<name>` i od razu go otwiera.
+#[tauri::command]
+fn create_vault(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    parent: String,
+    name: String,
+) -> CmdResult<VaultSummary> {
+    let name = vaults::check_name(&name)?;
+    let parent = expand_home(&parent);
+    if !parent.is_dir() {
+        return Err("Wybrana lokalizacja nie istnieje".into());
+    }
+    let root = parent.join(name);
+    if root.exists() {
+        let empty = std::fs::read_dir(&root).map(|mut d| d.next().is_none()).unwrap_or(false);
+        if !empty {
+            return Err(format!("Folder „{name}” już istnieje w tej lokalizacji. Wybierz inną nazwę albo otwórz go jako istniejący vault."));
+        }
+    }
+    let vault = Vault::init(&root).map_err(|e| e.to_string())?;
+    activate(&app, &state, vault)
+}
+
+/// Znane vaulty i ostatnio otwarty.
+#[tauri::command]
+fn vault_list(state: State<'_, AppState>) -> VaultList {
+    state.vaults.list()
+}
+
+/// Usuwa vault z listy w aplikacji. Folder z danymi zostaje.
+#[tauri::command]
+fn forget_vault(state: State<'_, AppState>, path: String) -> CmdResult<()> {
+    state.vaults.forget(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn default_vault_location() -> Option<String> {
+    vaults::default_location()
+}
+
+/// Foldery w iCloud Drive: `{ path, name }`, gdzie `name` to nazwa w iCloud Drive
+/// (pusta dla samego iCloud Drive).
+#[tauri::command]
+fn icloud_dirs() -> Vec<serde_json::Value> {
+    vaults::icloud_dirs()
+        .into_iter()
+        .map(|(path, name)| serde_json::json!({ "path": path, "name": name }))
+        .collect()
+}
+
+fn activate(app: &AppHandle, state: &State<'_, AppState>, vault: Vault) -> CmdResult<VaultSummary> {
     let summary = vault.summary().map_err(|e| e.to_string())?;
 
     let handle = app.clone();
@@ -44,6 +103,8 @@ fn open_vault(app: AppHandle, state: State<'_, AppState>, path: String) -> CmdRe
         .watch(vault.root(), RecursiveMode::Recursive)
         .map_err(|e| e.to_string())?;
 
+    // Lista vaultów to wygoda: błąd zapisu nie blokuje otwarcia.
+    let _ = state.vaults.remember(vault.root());
     *state.watcher.lock().map_err(|_| "Błąd stanu aplikacji")? = Some(debouncer);
     *state.vault.lock().map_err(|_| "Błąd stanu aplikacji")? = Some(vault);
     Ok(summary)
@@ -244,18 +305,6 @@ fn delete_object(state: State<'_, AppState>, path: String) -> CmdResult<()> {
     with_vault(&state, |v| v.delete_object(&path))
 }
 
-/// Ścieżka do przykładowego vaulta z repo. Tylko w buildzie deweloperskim.
-#[tauri::command]
-fn example_vault_path() -> Option<String> {
-    if !cfg!(debug_assertions) {
-        return None;
-    }
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/vault");
-    p.canonicalize()
-        .ok()
-        .map(|p| p.to_string_lossy().into_owned())
-}
-
 fn expand_home(path: &str) -> PathBuf {
     let path = path.trim();
     if let Some(rest) = path.strip_prefix("~/") {
@@ -269,9 +318,23 @@ fn expand_home(path: &str) -> PathBuf {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(AppState::default())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let config_dir = app.path().app_config_dir()?;
+            app.manage(AppState {
+                vault: Mutex::new(None),
+                watcher: Mutex::new(None),
+                vaults: Vaults::new(config_dir),
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             open_vault,
+            create_vault,
+            vault_list,
+            forget_vault,
+            default_vault_location,
+            icloud_dirs,
             vault_summary,
             list_objects,
             create_object,
@@ -293,8 +356,7 @@ pub fn run() {
             delete_container,
             backlinks,
             save_attachment,
-            read_file,
-            example_vault_path
+            read_file
         ])
         .run(tauri::generate_context!())
         .expect("błąd podczas uruchamiania TitaniumWorkshop");

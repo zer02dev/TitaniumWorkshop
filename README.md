@@ -104,7 +104,9 @@ npm install
 npm run tauri dev
 ```
 
-In development the app opens the sample vault in `examples/vault`, an E36 turbo build with tasks, plans, parts, log entries, specs and a budget.
+On first launch the app asks for a name and a location for your vault, the folder that holds your data. iCloud Drive is suggested when it is available. The app remembers your vaults, so you can switch between them or add another one from the sidebar.
+
+To explore the app with sample data, choose "Open existing vault" and pick `examples/vault`: an E36 turbo build with tasks, plans, parts, log entries, specs and a budget. The Rust tests use the same folder as a fixture, so restore it with `git checkout examples/vault` after experimenting.
 
 ### Other commands
 

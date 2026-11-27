@@ -22,10 +22,12 @@
   import AssumptionsCard from "./lib/AssumptionsCard.svelte";
   import CanvasView from "./lib/CanvasView.svelte";
   import WelcomeScreen from "./lib/WelcomeScreen.svelte";
+  import VaultSetup from "./lib/VaultSetup.svelte";
+  import { inICloud, prettyPath, setICloudDirs, vaultError } from "./lib/vaults";
   import { plural } from "./lib/text";
   import { setLinkContext } from "./lib/links";
   import { fold, type LinkItem } from "./lib/wikilink";
-  import type { ObjectRef, SearchHit } from "./lib/api";
+  import type { KnownVault, ObjectRef, SearchHit } from "./lib/api";
 
   type ModuleKey = "panel" | ObjectType;
 
@@ -42,11 +44,17 @@
   ];
 
 
-  let path = $state("");
   let vault = $state<VaultSummary | null>(null);
   let error = $state<string | null>(null);
   let demo = $state(false);
-  let editingPath = $state(false);
+  /** Zapamiętane vaulty (przełącznik w pasku bocznym). */
+  let knownVaults = $state<KnownVault[]>([]);
+  /** Kreator vaulta: "first" na cały ekran (brak vaulta), "add" jako okno. */
+  let setup = $state<"first" | "add" | null>(null);
+  let setupNotice = $state<string | null>(null);
+  let switcherOpen = $state(false);
+  /** Start: zanim wiadomo, czy jest vault do otwarcia. */
+  let booting = $state(true);
   let selectedProject = $state<string | null>(null);
   let selectedRegion = $state<string | null>(null);
   let activeModule = $state<ModuleKey>("panel");
@@ -56,7 +64,7 @@
   const project = $derived(vault?.projects.find((p) => p.slug === selectedProject) ?? null);
   const region = $derived(project?.regions.find((r) => r.slug === selectedRegion) ?? null);
   const vaultName = $derived(
-    demo ? "Dane demo" : (vault?.root.split(/[\\/]/).filter(Boolean).pop() ?? "Brak vaulta"),
+    vault?.root.split(/[\\/]/).filter(Boolean).pop() ?? "Brak vaulta",
   );
 
   function regionTotal(r: RegionSummary): number {
@@ -168,15 +176,69 @@
     openRef(hit);
   }
 
-  async function load() {
-    error = null;
-    try {
-      show(await backend.openVault(path.trim()));
-      editingPath = false;
-      version++;
-    } catch (e) {
-      error = String(e);
+  /** Pokazuje świeżo otwarty vault (z kreatora, przełącznika albo przy starcie). */
+  async function entered(v: VaultSummary) {
+    if (vault?.root !== v.root) {
+      selectedProject = null;
+      selectRegion(null);
+      archiveOpen = false;
     }
+    error = null;
+    setup = null;
+    setupNotice = null;
+    switcherOpen = false;
+    show(v);
+    version++;
+    await loadVaultList();
+  }
+
+  async function loadVaultList() {
+    try {
+      knownVaults = (await backend.vaultList()).vaults;
+    } catch {
+      knownVaults = [];
+    }
+  }
+
+  async function switchVault(path: string) {
+    switcherOpen = false;
+    if (path === vault?.root) return;
+    try {
+      await entered(await backend.openVault(path));
+    } catch (e) {
+      error = vaultError(e);
+    }
+  }
+
+  async function openFolder() {
+    switcherOpen = false;
+    const picked = await backend.pickFolder("Wybierz folder vaulta");
+    if (!picked) return;
+    await switchVault(picked);
+  }
+
+  async function forgetVault(path: string) {
+    await backend.forgetVault(path);
+    await loadVaultList();
+  }
+
+  /** Przy starcie: ostatni vault albo kreator. */
+  async function boot() {
+    setICloudDirs(await backend.icloudDirs().catch(() => []));
+    const list = await backend.vaultList();
+    knownVaults = list.vaults;
+    const last = list.vaults.find((v) => v.path === list.last);
+    if (last?.available) {
+      try {
+        await entered(await backend.openVault(last.path));
+        return;
+      } catch (e) {
+        setupNotice = `Nie udało się otworzyć vaulta „${last.name}”: ${vaultError(e)}`;
+      }
+    } else if (last) {
+      setupNotice = `Nie znaleziono vaulta „${last.name}” (${prettyPath(last.path)}). Mógł zostać przeniesiony albo iCloud jeszcze go nie pobrał.`;
+    }
+    setup = "first";
   }
 
   async function refresh() {
@@ -273,17 +335,14 @@
         version++;
         refresh();
       });
-      if (backend.demo) {
-        demo = true;
-        await load();
-        return;
-      }
-      const example = await backend.exampleVaultPath();
-      if (example) {
-        path = example;
-        await load();
-      } else {
-        editingPath = true;
+      demo = backend.demo;
+      try {
+        await boot();
+      } catch (e) {
+        error = String(e);
+        setup = "first";
+      } finally {
+        booting = false;
       }
     })();
     return () => unlisten?.();
@@ -337,6 +396,20 @@
   />
 {/if}
 
+{#if setup === "first"}
+  <div class="setup-page">
+    <VaultSetup
+      mode="first"
+      known={knownVaults}
+      notice={setupNotice}
+      onopen={entered}
+      onforget={forgetVault}
+    />
+  </div>
+{:else if !booting}
+{#if setup === "add"}
+  <VaultSetup mode="add" onopen={entered} oncancel={() => (setup = null)} />
+{/if}
 <div class="shell">
   <!-- Pasek boczny -->
   <aside class="sidebar">
@@ -453,26 +526,64 @@
     {/if}
 
     <div class="vault">
-      {#if editingPath && !demo}
-        <form
-          class="vault-form"
-          onsubmit={(e) => {
-            e.preventDefault();
-            load();
-          }}
-        >
-          <input class="input" bind:value={path} placeholder="Ścieżka do vaulta" />
-          <button class="btn primary" type="submit">Otwórz</button>
-        </form>
-      {:else}
-        <div class="vault-row">
-          <Icon name="folder" size={14} />
-          <span class="vault-name" title={vault?.root}>{vaultName}</span>
-          {#if !demo}
-            <button class="link" onclick={() => (editingPath = true)}>Zmień</button>
-          {/if}
+      {#if switcherOpen}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="switcher-backdrop" onclick={() => (switcherOpen = false)}></div>
+        <div class="switcher" role="menu">
+          <div class="switcher-label">Vaulty</div>
+          {#each knownVaults as v (v.path)}
+            {@const current = v.path === vault?.root}
+            <div class="sw-row">
+              <button
+                class="sw-item"
+                class:current
+                role="menuitem"
+                disabled={!v.available}
+                title={v.available ? v.path : "Folder niedostępny"}
+                onclick={() => switchVault(v.path)}
+              >
+                <Icon name={inICloud(v.path) ? "cloud" : "folder"} size={14} />
+                <span class="sw-text">
+                  <span class="sw-name">{v.name}</span>
+                  <span class="sw-path">{v.available ? prettyPath(v.path) : "Folder niedostępny"}</span>
+                </span>
+                {#if current}<Icon name="check" size={14} />{/if}
+              </button>
+              {#if !current}
+                <button class="icon-btn sw-forget" title="Usuń z listy (pliki zostają)" onclick={() => forgetVault(v.path)}>
+                  <Icon name="close" size={12} />
+                </button>
+              {/if}
+            </div>
+          {/each}
+          <div class="sw-sep"></div>
+          <button
+            class="sw-item"
+            role="menuitem"
+            onclick={() => {
+              switcherOpen = false;
+              setup = "add";
+            }}
+          >
+            <Icon name="plus" size={14} /> <span class="sw-name">Nowy vault…</span>
+          </button>
+          <button class="sw-item" role="menuitem" onclick={openFolder}>
+            <Icon name="folder" size={14} /> <span class="sw-name">Otwórz istniejący vault…</span>
+          </button>
         </div>
       {/if}
+      <button
+        class="vault-row"
+        title={vault ? `${vault.root}\nKliknij, aby przełączyć vault` : "Wybierz vault"}
+        onclick={() => {
+          switcherOpen = !switcherOpen;
+          if (switcherOpen) loadVaultList();
+        }}
+      >
+        <Icon name={vault && inICloud(vault.root) ? "cloud" : "folder"} size={14} />
+        <span class="vault-name">{vaultName}</span>
+        <Icon name="selector" size={13} />
+      </button>
     </div>
   </aside>
 
@@ -666,6 +777,7 @@
     </div>
   </main>
 </div>
+{/if}
 
 <style>
   .shell {
@@ -983,17 +1095,35 @@
     font-size: 12px;
   }
 
+  .setup-page {
+    height: 100vh;
+    overflow: auto;
+  }
+
   .vault {
+    position: relative;
     border-top: 1px solid var(--line-strong);
-    padding: 10px 4px 0;
+    padding: 8px 0 0;
   }
 
   .vault-row {
     display: flex;
     align-items: center;
     gap: 7px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: none;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 12.5px;
+    text-align: left;
+  }
+
+  .vault-row:hover {
+    border-color: var(--line-strong);
+    background: var(--surface);
+    color: var(--text);
   }
 
   .vault-name {
@@ -1001,20 +1131,111 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-weight: 600;
   }
 
-  .vault-form {
+  .switcher-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+  }
+
+  .switcher {
+    position: absolute;
+    left: 0;
+    right: -40px;
+    bottom: calc(100% + 4px);
+    z-index: 41;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 1px;
+    max-height: 60vh;
+    overflow: auto;
+    padding: 6px;
+    border: 1px solid var(--metal-border);
+    border-radius: 9px;
+    background: var(--surface);
+    box-shadow: 0 14px 36px rgba(20, 30, 40, 0.2), 0 2px 6px rgba(20, 30, 40, 0.08);
   }
 
-  .link {
+  .switcher-label {
+    padding: 4px 8px 6px;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+
+  .sw-row {
+    display: flex;
+    align-items: center;
+  }
+
+  .sw-item {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 8px;
     border: none;
+    border-radius: 6px;
     background: none;
-    padding: 0;
+    color: var(--text);
+    font-size: 13px;
+    text-align: left;
+  }
+
+  .sw-item:hover:not(:disabled) {
+    background: var(--metal);
+  }
+
+  .sw-item:disabled {
+    opacity: 0.5;
+  }
+
+  .sw-item.current {
     color: var(--accent);
-    font-size: 12px;
+  }
+
+  .sw-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .sw-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sw-text .sw-name {
+    font-weight: 600;
+  }
+
+  .sw-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--faint);
+  }
+
+  .sw-forget {
+    opacity: 0;
+  }
+
+  .sw-row:hover .sw-forget {
+    opacity: 1;
+  }
+
+  .sw-sep {
+    height: 1px;
+    margin: 4px 2px;
+    background: var(--line);
   }
 
   /* Główny obszar */

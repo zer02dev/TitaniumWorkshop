@@ -321,7 +321,8 @@ function summary(): VaultSummary {
       };
     }),
   }));
-  return { id: "demo", root: "examples/vault", projects, errors: [] };
+  if (currentVault !== DEMO_ROOT) return { id: currentVault, root: currentVault, projects: [], errors: [] };
+  return { id: "demo", root: DEMO_ROOT, projects, errors: [] };
 }
 
 function slugify(title: string): string {
@@ -378,16 +379,69 @@ const FILES_DIR = "projects/e36/regions/silnik/files";
 files.set(`${FILES_DIR}/kolektor-zdjety.svg`, demoPhoto("Kolektor zdjęty", 210));
 files.set(`${FILES_DIR}/turbo-przymiarka.svg`, demoPhoto("Przymiarka turbo", 30));
 files.set(`${FILES_DIR}/turbo-przymiarka-2.svg`, demoPhoto("Przymiarka turbo: od dołu", 190));
+// Vaulty w demo: przykładowe dane + puste vaulty z kreatora (tylko do podglądu
+// kreatora; projekty tworzone w pustym vaulcie demo trafiają do danych przykładowych).
+// `?setup` w adresie udaje pierwsze uruchomienie (brak zapamiętanych vaultów).
+const DEMO_ROOT = "/Users/demo/Dokumenty/Przykładowy warsztat";
+const firstRun = new URLSearchParams(location.search).has("setup");
+const demoVaults: string[] = firstRun ? [] : [DEMO_ROOT];
+let currentVault = DEMO_ROOT;
+let lastVault: string | null = firstRun ? null : DEMO_ROOT;
+const nameOf = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
+
+function remember(path: string) {
+  if (!demoVaults.includes(path)) demoVaults.push(path);
+  currentVault = path;
+  lastVault = path;
+}
+
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((cb) => cb());
 
 export const demoBackend: Backend = {
   demo: true,
-  async exampleVaultPath() {
-    return "examples/vault";
+  async vaultList() {
+    return {
+      vaults: demoVaults
+        .map((path) => ({ path, name: nameOf(path), available: true }))
+        .sort((a, b) => a.name.localeCompare(b.name, "pl")),
+      last: lastVault,
+    };
   },
-  async openVault() {
+  async openVault(path) {
+    if (!demoVaults.includes(path) && path !== DEMO_ROOT) {
+      throw `to nie jest vault TitaniumWorkshop (brak .titanium/vault.toml): ${path}`;
+    }
+    remember(path);
     return summary();
+  },
+  async createVault(parent, name) {
+    const n = name.trim();
+    if (!n) throw "Podaj nazwę vaulta";
+    if (/[\\/:*?"<>|]/.test(n) || n.startsWith(".")) throw "Nazwa nie może zawierać znaków / \\ : * ? \" < > |";
+    const path = `${parent.replace(/\/+$/, "")}/${n}`;
+    if (demoVaults.includes(path)) {
+      throw `Folder „${n}” już istnieje w tej lokalizacji. Wybierz inną nazwę albo otwórz go jako istniejący vault.`;
+    }
+    remember(path);
+    return summary();
+  },
+  async forgetVault(path) {
+    const i = demoVaults.indexOf(path);
+    if (i >= 0) demoVaults.splice(i, 1);
+    if (lastVault === path) lastVault = null;
+  },
+  async defaultVaultLocation() {
+    return "/Users/demo/Library/Mobile Documents/com~apple~CloudDocs";
+  },
+  async icloudDirs() {
+    return [
+      { path: "/Users/demo/Library/Mobile Documents/com~apple~CloudDocs", name: "" },
+      { path: "/Users/demo/Documents", name: "Documents" },
+    ];
+  },
+  async pickFolder(title) {
+    return window.prompt(title, "/Users/demo/Dokumenty");
   },
   async summary() {
     return summary();

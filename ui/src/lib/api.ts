@@ -5,6 +5,7 @@
 // (`npm run dev`) działa backend demo w pamięci: do podglądu UI.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { demoBackend } from "./demoBackend";
 
 export type ObjectType =
@@ -98,10 +99,41 @@ export interface VaultSummary {
   errors: ScanError[];
 }
 
+export interface KnownVault {
+  path: string;
+  name: string;
+  /** Folder istnieje i jest vaultem. */
+  available: boolean;
+}
+
+export interface VaultList {
+  vaults: KnownVault[];
+  /** Ostatnio otwarty vault. */
+  last: string | null;
+}
+
+/** Folder w iCloud Drive; `name` to jego nazwa w iCloud Drive (pusta dla samego iCloud Drive). */
+export interface ICloudDir {
+  path: string;
+  name: string;
+}
+
 export interface Backend {
   readonly demo: boolean;
-  exampleVaultPath(): Promise<string | null>;
+  /** Vaulty zapamiętane przez aplikację i ostatnio otwarty. */
+  vaultList(): Promise<VaultList>;
+  /** Otwiera istniejący vault i dopisuje go do listy. */
   openVault(path: string): Promise<VaultSummary>;
+  /** Tworzy nowy vault w folderze `<parent>/<name>` i go otwiera. */
+  createVault(parent: string, name: string): Promise<VaultSummary>;
+  /** Usuwa vault z listy w aplikacji (folder zostaje). */
+  forgetVault(path: string): Promise<void>;
+  /** Proponowane miejsce na nowy vault (iCloud Drive albo Dokumenty). */
+  defaultVaultLocation(): Promise<string | null>;
+  /** Foldery synchronizowane przez iCloud Drive. */
+  icloudDirs(): Promise<ICloudDir[]>;
+  /** Systemowe okno wyboru folderu; null, gdy anulowano. */
+  pickFolder(title: string): Promise<string | null>;
   summary(): Promise<VaultSummary>;
   list(project: string, region: string, objectType: ObjectType): Promise<ObjectData[]>;
   create(
@@ -143,8 +175,16 @@ export interface Backend {
 
 const tauriBackend: Backend = {
   demo: false,
-  exampleVaultPath: () => invoke("example_vault_path"),
+  vaultList: () => invoke("vault_list"),
   openVault: (path) => invoke("open_vault", { path }),
+  createVault: (parent, name) => invoke("create_vault", { parent, name }),
+  forgetVault: (path) => invoke("forget_vault", { path }),
+  defaultVaultLocation: () => invoke("default_vault_location"),
+  icloudDirs: () => invoke("icloud_dirs"),
+  pickFolder: async (title) => {
+    const picked = await openDialog({ directory: true, multiple: false, title });
+    return typeof picked === "string" ? picked : null;
+  },
   summary: () => invoke("vault_summary"),
   list: (project, region, objectType) => invoke("list_objects", { project, region, objectType }),
   create: (project, region, objectType, title, status) =>

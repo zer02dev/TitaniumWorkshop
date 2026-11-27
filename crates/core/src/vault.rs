@@ -37,6 +37,9 @@ pub const DEFAULT_REGIONS: &[&str] = &[
 
 const SCHEMA_VERSION: u32 = 1;
 
+/// Instrukcja dla AI zapisywana w każdym nowym vaulcie (ta sama co w przykładowym).
+pub const AGENTS_MD: &str = include_str!("../../../examples/vault/AGENTS.md");
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VaultConfig {
     pub id: String,
@@ -128,6 +131,10 @@ impl Vault {
             default_regions: default_regions(),
         };
         fs::write(&cfg_path, toml::to_string(&config)?)?;
+        let agents = root.join("AGENTS.md");
+        if !agents.exists() {
+            fs::write(agents, AGENTS_MD)?;
+        }
         Ok(Self { root, config })
     }
 
@@ -306,6 +313,18 @@ mod tests {
 
     fn example_vault() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/vault")
+    }
+
+    #[test]
+    fn init_creates_empty_vault_with_agents_md() {
+        let dir = std::env::temp_dir().join(format!("tw-init-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let vault = Vault::init(&dir).unwrap();
+        assert!(dir.join("AGENTS.md").is_file());
+        assert!(vault.summary().unwrap().projects.is_empty());
+        assert!(Vault::open(&dir).is_ok());
+        assert!(Vault::init(&dir).is_err());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
