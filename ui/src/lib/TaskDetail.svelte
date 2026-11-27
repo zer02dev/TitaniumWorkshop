@@ -2,13 +2,16 @@
   import { tick } from "svelte";
   import type { ObjectData, ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import RichText from "./RichText.svelte";
   import {
     TASK_STATUSES,
     addChecklistItem,
     dueDate,
     parseChecklist,
+    taskNote,
     taskStatus,
     toggleChecklistLine,
+    withNote,
   } from "./tasks";
 
   let {
@@ -63,6 +66,7 @@
 
   const status = $derived(taskStatus(task));
   const checklist = $derived(parseChecklist(body));
+  const note = $derived(taskNote(body));
   const done = $derived(checklist.filter((i) => i.done).length);
 
   function saveTitle() {
@@ -78,7 +82,8 @@
     if (due !== (dueDate(task) ?? "")) onsave({ fields: { due: due || null } });
   }
 
-  function saveBody() {
+  function saveNote(markdown: string) {
+    body = withNote(body, markdown);
     if (body !== task.body) onsave({ body });
   }
 
@@ -174,8 +179,10 @@
   </div>
 
   <div class="field grow">
-    <span class="label">Treść <span class="faint small">Markdown</span></span>
-    <textarea class="input body" bind:value={body} onblur={saveBody} spellcheck="false"></textarea>
+    <span class="label">Notatka</span>
+    {#key task.id}
+      <RichText value={note} placeholder="Opis, ustalenia, wymiary…" onchange={saveNote} />
+    {/key}
   </div>
 
   <div class="footer">
@@ -255,7 +262,7 @@
 
   .field.grow {
     flex: 1;
-    min-height: 140px;
+    min-height: 180px;
   }
 
   .label {
@@ -351,14 +358,6 @@
 
   .add-item input:focus {
     outline: none;
-  }
-
-  .body {
-    flex: 1;
-    resize: none;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 12.5px;
-    line-height: 1.55;
   }
 
   .footer {

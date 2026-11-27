@@ -1,0 +1,317 @@
+<script lang="ts">
+  // Edytor tekstu z formatowaniem (TipTap). Na wejściu i wyjściu jest Markdown,
+  // więc w pliku zostaje czytelny tekst, a w apce widać formatowanie.
+  import { onDestroy, onMount } from "svelte";
+  import { Editor } from "@tiptap/core";
+  import StarterKit from "@tiptap/starter-kit";
+  import { Markdown } from "@tiptap/markdown";
+  import { Placeholder } from "@tiptap/extensions";
+  import Icon from "./Icon.svelte";
+  import type { IconName } from "./icons";
+
+  let {
+    value,
+    placeholder = "",
+    onchange,
+  }: {
+    value: string;
+    placeholder?: string;
+    /** Wywoływane po wyjściu z edytora, tylko gdy tekst się zmienił. */
+    onchange: (markdown: string) => void;
+  } = $props();
+
+  let el: HTMLDivElement;
+  let editor = $state<Editor | null>(null);
+  /** Rośnie przy każdej zmianie w edytorze: odświeża stan przycisków. */
+  let revision = $state(0);
+  let lastValue = "";
+  let dirty = false;
+
+  onMount(() => {
+    lastValue = value;
+    editor = new Editor({
+      element: el,
+      extensions: [
+        StarterKit.configure({
+          heading: { levels: [2, 3] },
+          link: { openOnClick: false },
+        }),
+        Markdown,
+        Placeholder.configure({ placeholder }),
+      ],
+      content: value,
+      contentType: "markdown",
+      onTransaction: () => {
+        revision++;
+      },
+      onUpdate: () => {
+        dirty = true;
+      },
+      onBlur: ({ editor }) => {
+        if (!dirty) return;
+        dirty = false;
+        const md = editor.getMarkdown();
+        if (md !== lastValue) {
+          lastValue = md;
+          onchange(md);
+        }
+      },
+    });
+  });
+
+  onDestroy(() => editor?.destroy());
+
+  // Zmiana z zewnątrz (inne zadanie, zmiana pliku na dysku): podmieniamy treść,
+  // ale nigdy w trakcie pisania.
+  $effect(() => {
+    const v = value;
+    if (editor && v !== lastValue && !editor.isFocused) {
+      lastValue = v;
+      dirty = false;
+      editor.commands.setContent(v, { contentType: "markdown", emitUpdate: false });
+    }
+  });
+
+  type Tool = {
+    title: string;
+    label?: string;
+    icon?: IconName;
+    active: (e: Editor) => boolean;
+    run: (e: Editor) => void;
+  };
+
+  const TOOLS: (Tool | "sep")[] = [
+    {
+      title: "Pogrubienie (⌘B)",
+      label: "B",
+      active: (e) => e.isActive("bold"),
+      run: (e) => e.chain().focus().toggleBold().run(),
+    },
+    {
+      title: "Kursywa (⌘I)",
+      label: "I",
+      active: (e) => e.isActive("italic"),
+      run: (e) => e.chain().focus().toggleItalic().run(),
+    },
+    {
+      title: "Przekreślenie",
+      label: "S",
+      active: (e) => e.isActive("strike"),
+      run: (e) => e.chain().focus().toggleStrike().run(),
+    },
+    "sep",
+    {
+      title: "Nagłówek",
+      label: "H",
+      active: (e) => e.isActive("heading"),
+      run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run(),
+    },
+    {
+      title: "Lista",
+      icon: "list",
+      active: (e) => e.isActive("bulletList"),
+      run: (e) => e.chain().focus().toggleBulletList().run(),
+    },
+    {
+      title: "Lista numerowana",
+      icon: "listOrdered",
+      active: (e) => e.isActive("orderedList"),
+      run: (e) => e.chain().focus().toggleOrderedList().run(),
+    },
+    {
+      title: "Cytat",
+      icon: "quote",
+      active: (e) => e.isActive("blockquote"),
+      run: (e) => e.chain().focus().toggleBlockquote().run(),
+    },
+    {
+      title: "Kod",
+      icon: "code",
+      active: (e) => e.isActive("code"),
+      run: (e) => e.chain().focus().toggleCode().run(),
+    },
+  ];
+</script>
+
+<div class="rich">
+  <div class="toolbar" role="toolbar" aria-label="Formatowanie">
+    {#each TOOLS as tool, i (i)}
+      {#if tool === "sep"}
+        <span class="sep"></span>
+      {:else}
+        <button
+          type="button"
+          class="tool"
+          class:active={revision >= 0 && editor !== null && tool.active(editor)}
+          title={tool.title}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => editor && tool.run(editor)}
+        >
+          {#if tool.icon}
+            <Icon name={tool.icon} size={14} />
+          {:else}
+            <span class="glyph {tool.label}">{tool.label}</span>
+          {/if}
+        </button>
+      {/if}
+    {/each}
+  </div>
+  <div class="content" bind:this={el}></div>
+</div>
+
+<style>
+  .rich {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface);
+  }
+
+  .rich:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    padding: 3px;
+    border-bottom: 1px solid var(--line);
+    background: var(--metal);
+    border-radius: 6px 6px 0 0;
+    box-shadow: var(--metal-highlight);
+  }
+
+  .tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 24px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: none;
+    color: var(--metal-ink);
+  }
+
+  .tool:hover {
+    background: rgba(255, 255, 255, 0.8);
+    border-color: var(--line-strong);
+  }
+
+  .tool.active {
+    background: var(--surface);
+    border-color: var(--metal-border);
+    box-shadow: var(--shadow);
+    color: var(--accent);
+  }
+
+  .glyph {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .glyph.B {
+    font-weight: 800;
+  }
+
+  .glyph.I {
+    font-style: italic;
+    font-family: Georgia, serif;
+  }
+
+  .glyph.S {
+    text-decoration: line-through;
+  }
+
+  .sep {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--line-strong);
+  }
+
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 10px;
+    cursor: text;
+  }
+
+  .content :global(.ProseMirror) {
+    min-height: 100%;
+    outline: none;
+    line-height: 1.55;
+  }
+
+  .content :global(.ProseMirror > * + *) {
+    margin-top: 0.5em;
+  }
+
+  .content :global(p) {
+    margin: 0;
+  }
+
+  .content :global(h2) {
+    margin: 0.6em 0 0.2em;
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  .content :global(h3) {
+    margin: 0.5em 0 0.2em;
+    font-size: 14px;
+    font-weight: 650;
+  }
+
+  .content :global(ul),
+  .content :global(ol) {
+    margin: 0;
+    padding-left: 1.3em;
+  }
+
+  .content :global(blockquote) {
+    margin: 0;
+    padding: 2px 0 2px 10px;
+    border-left: 3px solid var(--metal-border);
+    color: var(--muted);
+  }
+
+  .content :global(code) {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--surface-sunken);
+    border: 1px solid var(--line);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.88em;
+  }
+
+  .content :global(pre) {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--surface-sunken);
+    border: 1px solid var(--line);
+  }
+
+  .content :global(pre code) {
+    padding: 0;
+    border: none;
+  }
+
+  .content :global(a) {
+    color: var(--accent);
+  }
+
+  .content :global(p.is-editor-empty:first-child::before) {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--faint);
+    pointer-events: none;
+  }
+</style>

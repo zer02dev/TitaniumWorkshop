@@ -48,7 +48,7 @@ export function toggleChecklistLine(body: string, line: number): string {
   return lines.join("\n");
 }
 
-/** Dodaje punkt pod ostatnim punktem checklisty albo na końcu treści. */
+/** Dodaje punkt pod ostatnim punktem checklisty albo (pierwszy) na początku treści. */
 export function addChecklistItem(body: string, text: string): string {
   const lines = body.split("\n");
   const items = parseChecklist(body);
@@ -57,8 +57,30 @@ export function addChecklistItem(body: string, text: string): string {
     lines.splice(items[items.length - 1].line + 1, 0, newLine);
     return lines.join("\n");
   }
-  const trimmed = body.replace(/\s+$/, "");
-  return `${trimmed ? `${trimmed}\n\n` : "\n"}${newLine}\n`;
+  const note = body.trim();
+  return note ? `\n${newLine}\n\n${note}\n` : `\n${newLine}\n`;
+}
+
+// Treść zadania w pliku to: checklista (linie "- [ ]"), pusta linia, notatka.
+// W apce edytujemy je osobno, a przy zapisie składamy z powrotem.
+
+/** Notatka: cała treść bez linii checklisty. */
+export function taskNote(body: string): string {
+  return body
+    .split("\n")
+    .filter((l) => !CHECK_RE.test(l))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Składa treść z linii checklisty (z obecnej treści) i nowej notatki. */
+export function withNote(body: string, note: string): string {
+  const checklist = body.split("\n").filter((l) => CHECK_RE.test(l));
+  const parts: string[] = [];
+  if (checklist.length > 0) parts.push(checklist.join("\n"));
+  if (note.trim()) parts.push(note.trim());
+  return parts.length > 0 ? `\n${parts.join("\n\n")}\n` : "\n";
 }
 
 export function progress(t: ObjectData): { done: number; total: number } {
