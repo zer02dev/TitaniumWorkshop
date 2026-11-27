@@ -101,7 +101,11 @@
 
   /** Nowa wersja: nowe brzmienie (i limit), wskazuje na starą; stara → "zmienione".
    *  Po zapisie panel się zamyka; podwójne kliknięcie nie tworzy dwóch wersji. */
-  async function supersede(old: ObjectData, changes: { title: string; budget: number | null }) {
+  async function supersede(
+    old: ObjectData,
+    changes: { title: string; budget: number | null },
+    original: { title: string; budget: number | null },
+  ) {
     if (superseding || !isActive(old)) return;
     superseding = true;
     try {
@@ -110,7 +114,11 @@
       if (budget !== null) fields.budget = budget;
       const next = await createAssumption(changes.title, fields);
       if (!next) return;
-      const prev = await run(() => backend.update(old.path, { status: "zmienione" }));
+      // Stara wersja wraca do brzmienia i limitu sprzed edycji (jeśli ktoś zmienił je na górze panelu).
+      const restore: ObjectPatch = { status: "zmienione" };
+      if (original.title && original.title !== old.title) restore.title = original.title;
+      if (original.budget !== (toNumber(old.fields.budget) ?? null)) restore.fields = { budget: original.budget };
+      const prev = await run(() => backend.update(old.path, restore));
       items = upsert(prev ? items.map((x) => (x.path === old.path ? prev : x)) : items, next);
       openPath = null;
       justChanged = next.path;
@@ -175,7 +183,7 @@
     supersededTitle={items.find((a) => a.slug === sup)?.title ?? null}
     autofocus={focusNew}
     onsave={(patch) => save(opened.path, patch)}
-    onsupersede={(changes) => supersede(opened, changes)}
+    onsupersede={(changes, original) => supersede(opened, changes, original)}
     onremove={() => remove(opened.path)}
     onclose={() => (openPath = null)}
   />

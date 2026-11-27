@@ -23,9 +23,12 @@
     supersededTitle?: string | null;
     autofocus?: boolean;
     onsave: (patch: ObjectPatch) => void;
-    /** Nowa wersja założenia: stare dostaje status "zmienione". */
-    /** Nowa wersja założenia (stare dostaje status "zmienione"). */
-    onsupersede: (changes: { title: string; budget: number | null }) => Promise<void>;
+    /** Nowa wersja założenia. `original` to brzmienie i limit z chwili otwarcia panelu:
+     *  stara wersja wraca do nich i dostaje status "zmienione". */
+    onsupersede: (
+      changes: { title: string; budget: number | null },
+      original: { title: string; budget: number | null },
+    ) => Promise<void>;
     onremove: () => void;
     onclose: () => void;
   } = $props();
@@ -44,6 +47,9 @@
   /** Limit w formularzu wpisany ręcznie: wtedy nie nadpisujemy go kwotą z tytułu. */
   let revBudgetTouched = $state(false);
   let titleInput: HTMLInputElement | undefined = $state();
+  /** Brzmienie i limit z chwili otwarcia panelu: punkt odniesienia dla nowej wersji
+   *  (gdy ktoś najpierw poprawi tytuł na górze, a potem kliknie "Zmień założenie"). */
+  let original = $state<{ title: string; budget: number | null }>({ title: "", budget: null });
 
   let syncedKey = "";
   $effect(() => {
@@ -57,6 +63,7 @@
     if (!same) {
       confirmDelete = false;
       revising = false;
+      original = { title: assumption.title, budget: toNumber(assumption.fields.budget) };
     }
   });
 
@@ -95,17 +102,20 @@
     const n = toNumber(revBudget);
     return n !== null && n > 0 ? n : null;
   });
-  /** Nowa wersja ma sens tylko, gdy coś się zmieniło. */
+  /** Nowa wersja ma sens tylko, gdy coś się zmieniło względem stanu z otwarcia panelu. */
   const revChanged = $derived(
-    !!revTitle.trim() &&
-      (revTitle.trim() !== assumption.title || revBudgetValue !== toNumber(assumption.fields.budget)),
+    !!revTitle.trim() && (revTitle.trim() !== original.title || revBudgetValue !== original.budget),
+  );
+  /** Tytuł zmieniony na górze od otwarcia panelu (zapisany w tym samym założeniu). */
+  const editedInPlace = $derived(
+    status === "aktywne" && original.title !== "" && assumption.title !== original.title,
   );
 
   async function saveRevision() {
     if (!revChanged || revSaving) return;
     revSaving = true;
     try {
-      await onsupersede({ title: revTitle.trim(), budget: revBudgetValue });
+      await onsupersede({ title: revTitle.trim(), budget: revBudgetValue }, $state.snapshot(original));
     } finally {
       revSaving = false;
     }
@@ -173,6 +183,17 @@
       }}
     />
 
+    {#if editedInPlace && !revising}
+      <div class="inplace small">
+        <Icon name="restore" size={13} />
+        <span>
+          Zmieniłeś brzmienie z „{original.title}”. Jeśli to zmiana założenia, a nie poprawka literówki, zapisz ją jako
+          nową wersję: poprzednia zostanie w historii.
+        </span>
+        <button class="btn" onclick={startRevision}>Zapisz jako nową wersję</button>
+      </div>
+    {/if}
+
     {#if revising}
       <form
         class="revision"
@@ -186,7 +207,8 @@
           <span>Nowa wersja założenia</span>
         </div>
         <p class="small muted">
-          Obecne założenie zostanie zachowane w historii ze statusem „Zmienione”, a nowa wersja będzie na nie wskazywać.
+          Poprzednia wersja („{original.title}”) zostanie w historii ze statusem „Zmienione”, a nowa będzie na nią
+          wskazywać.
         </p>
         <label class="field">
           <span class="small muted">Nowe brzmienie</span>
@@ -493,6 +515,29 @@
   .confirm {
     display: flex;
     gap: 6px;
+  }
+
+  .inplace {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--metal-border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    background: var(--surface-sunken);
+    color: var(--muted);
+  }
+
+  .inplace span {
+    flex: 1;
+    min-width: 200px;
+  }
+
+  .inplace .btn {
+    padding: 3px 9px;
+    font-size: 12px;
   }
 
   .mismatch {
