@@ -183,31 +183,47 @@ export const Callout = Node.create({
     };
   },
 
-  // Widok w edytorze: nagłówek (typ + tytuł) poza treścią edytowaną przez ProseMirror.
+  // Widok w edytorze, jak w Obsidianie: nagłówek pokazuje nazwę typu,
+  // a jeśli ramka ma tytuł, to tytuł zamiast nazwy typu. Typ zmienia się
+  // z małego menu pod ikoną, tytuł dodaje się opcją "+ tytuł".
   addNodeView() {
     return ({ node, getPos, editor }) => {
       let current: PMNode = node;
+      let editing = false;
+      let menuOpen = false;
 
-      const dom = document.createElement("div");
-      const head = document.createElement("div");
-      head.className = "callout-head";
+      const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string) => {
+        const e = document.createElement(tag);
+        e.className = cls;
+        return e;
+      };
+
+      const dom = el("div", "callout");
+      const head = el("div", "callout-head");
       head.contentEditable = "false";
 
-      const icon = document.createElement("span");
-      icon.className = "callout-icon";
+      // Przycisk typu: ikona (+ nazwa typu, gdy brak tytułu) + strzałka.
+      const typeBtn = el("button", "callout-typebtn");
+      typeBtn.type = "button";
+      typeBtn.title = "Zmień rodzaj ramki";
+      const icon = el("span", "callout-icon");
+      const typeLabel = el("span", "callout-typelabel");
+      const chevron = el("span", "callout-chevron");
+      chevron.innerHTML = iconSvg("chevron", 11);
+      typeBtn.append(icon, typeLabel, chevron);
 
-      const select = document.createElement("select");
-      select.className = "callout-type";
-      select.title = "Rodzaj ramki";
+      const titleText = el("span", "callout-titletext");
+      titleText.title = "Kliknij, żeby zmienić tytuł";
+      const titleInput = el("input", "callout-titleinput");
+      titleInput.placeholder = "Tytuł ramki";
+      const addTitle = el("button", "callout-addtitle");
+      addTitle.type = "button";
+      addTitle.textContent = "+ tytuł";
 
-      const title = document.createElement("input");
-      title.className = "callout-title";
-      title.placeholder = "Tytuł (opcjonalnie)";
+      const menu = el("div", "callout-menu");
 
-      const body = document.createElement("div");
-      body.className = "callout-body";
-
-      head.append(icon, select, title);
+      const body = el("div", "callout-body");
+      head.append(typeBtn, titleText, titleInput, addTitle, menu);
       dom.append(head, body);
 
       const setAttrs = (attrs: Record<string, unknown>) => {
@@ -218,35 +234,101 @@ export const Callout = Node.create({
         );
       };
 
-      const render = () => {
-        const kind = calloutKind(current.attrs.type);
-        dom.className = `callout tone-${kind.tone}`;
-        dom.dataset.callout = current.attrs.type;
-        icon.innerHTML = iconSvg(kind.icon, 15);
-        // Lista typów + ewentualny nieznany typ z pliku (żeby go nie zgubić).
-        const options = CALLOUT_KINDS.some((k) => k.type === current.attrs.type)
-          ? CALLOUT_KINDS
-          : [{ ...kind, label: `${kind.label} (${current.attrs.type})`, type: current.attrs.type }, ...CALLOUT_KINDS];
-        select.replaceChildren(
-          ...options.map((k) => {
-            const o = document.createElement("option");
-            o.value = k.type;
-            o.textContent = k.label;
-            return o;
-          }),
-        );
-        select.value = current.attrs.type;
-        if (document.activeElement !== title) title.value = current.attrs.title ?? "";
+      const focusBody = () => {
+        const pos = typeof getPos === "function" ? getPos() : undefined;
+        if (pos !== undefined) editor.chain().focus(pos + 2).run();
       };
 
-      select.addEventListener("change", () => setAttrs({ type: select.value }));
-      title.addEventListener("change", () => setAttrs({ title: title.value.trim() }));
-      title.addEventListener("keydown", (e) => {
+      const render = () => {
+        const kind = calloutKind(current.attrs.type);
+        const title = (current.attrs.title ?? "").trim();
+        // Zmieniamy atrybuty ramki tylko, gdy naprawdę się różnią.
+        const cls = `callout tone-${kind.tone}`;
+        if (dom.className !== cls) dom.className = cls;
+        if (dom.dataset.callout !== current.attrs.type) dom.dataset.callout = current.attrs.type;
+        icon.innerHTML = iconSvg(kind.icon, 15);
+        typeLabel.textContent = kind.label;
+        // Z tytułem: tytuł zastępuje nazwę typu (typ widać po kolorze i ikonie).
+        typeLabel.hidden = !!title;
+        titleText.textContent = title;
+        titleText.hidden = !title || editing;
+        titleInput.hidden = !editing;
+        addTitle.hidden = !!title || editing;
+        menu.hidden = !menuOpen;
+      };
+
+      // --- Menu typu ---
+      const closeMenu = () => {
+        menuOpen = false;
+        document.removeEventListener("mousedown", onOutside, true);
+        window.removeEventListener("scroll", closeMenu, true);
+        render();
+      };
+      const onOutside = (e: MouseEvent) => {
+        if (!head.contains(e.target as globalThis.Node)) closeMenu();
+      };
+      const openMenu = () => {
+        const kinds = CALLOUT_KINDS.some((k) => k.type === current.attrs.type)
+          ? CALLOUT_KINDS
+          : [{ ...calloutKind(current.attrs.type), type: current.attrs.type }, ...CALLOUT_KINDS];
+        menu.replaceChildren(
+          ...kinds.map((k) => {
+            const item = el("button", `callout-menuitem tone-${k.tone}`);
+            item.type = "button";
+            if (k.type === current.attrs.type) item.classList.add("active");
+            const ic = el("span", "callout-icon");
+            ic.innerHTML = iconSvg(k.icon, 14);
+            const label = el("span", "");
+            label.textContent = k.label;
+            item.append(ic, label);
+            item.addEventListener("click", () => {
+              closeMenu();
+              if (k.type !== current.attrs.type) setAttrs({ type: k.type });
+              focusBody();
+            });
+            return item;
+          }),
+        );
+        menuOpen = true;
+        document.addEventListener("mousedown", onOutside, true);
+        window.addEventListener("scroll", closeMenu, true);
+        render();
+        // Menu przypięte do okna, żeby nie ucinała go krawędź edytora.
+        const r = typeBtn.getBoundingClientRect();
+        const h = menu.offsetHeight;
+        const below = r.bottom + 4 + h <= window.innerHeight;
+        menu.style.left = `${r.left}px`;
+        menu.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - h)}px`;
+      };
+      typeBtn.addEventListener("click", () => (menuOpen ? closeMenu() : openMenu()));
+
+      // --- Tytuł ---
+      const startEditing = () => {
+        editing = true;
+        titleInput.value = current.attrs.title ?? "";
+        render();
+        titleInput.focus();
+        titleInput.select();
+      };
+      const finishEditing = (save: boolean) => {
+        if (!editing) return;
+        editing = false;
+        const value = titleInput.value.trim();
+        if (save && value !== (current.attrs.title ?? "")) setAttrs({ title: value });
+        render();
+      };
+      addTitle.addEventListener("click", startEditing);
+      titleText.addEventListener("click", startEditing);
+      titleInput.addEventListener("blur", () => finishEditing(true));
+      titleInput.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          setAttrs({ title: title.value.trim() });
-          const pos = typeof getPos === "function" ? getPos() : undefined;
-          if (pos !== undefined) editor.chain().focus(pos + 2).run();
+          finishEditing(true);
+          focusBody();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          finishEditing(false);
+          focusBody();
         }
       });
 
@@ -261,9 +343,17 @@ export const Callout = Node.create({
           render();
           return true;
         },
-        // Zdarzenia w nagłówku obsługujemy sami (select, input).
+        destroy() {
+          document.removeEventListener("mousedown", onOutside, true);
+          window.removeEventListener("scroll", closeMenu, true);
+        },
+        // Zdarzenia w nagłówku obsługujemy sami (menu, tytuł).
         stopEvent: (event) => head.contains(event.target as globalThis.Node),
-        ignoreMutation: (mutation) => head.contains(mutation.target),
+        // Zmiany w nagłówku i w atrybutach samej ramki robimy my, nie użytkownik:
+        // ProseMirror ma ich nie traktować jak edycji (inaczej przerysuje ramkę).
+        ignoreMutation: (mutation) =>
+          mutation.type !== "selection" &&
+          (head.contains(mutation.target) || (mutation.type === "attributes" && mutation.target === dom)),
       };
     };
   },

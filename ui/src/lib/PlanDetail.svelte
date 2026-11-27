@@ -138,11 +138,11 @@
   function removeVariant(i: number) {
     const removed = vs[i];
     vs = vs.filter((_, j) => j !== i);
-    const fields: Record<string, unknown> = {
-      variants: vs.filter((v) => v.name.trim()).map(variantToField),
-    };
-    if ((fields.variants as unknown[]).length === 0) fields.variants = null;
-    if (removed.name === pick) fields.chosen = null;
+    const clean = vs.filter((v) => v.name.trim()).map(variantToField);
+    // Pusty, niezapisany wiersz: nic nie zmienia się w pliku, więc nie zapisujemy.
+    if (JSON.stringify(clean) === JSON.stringify(variants(plan).map(variantToField))) return;
+    const fields: Record<string, unknown> = { variants: clean.length > 0 ? clean : null };
+    if (removed.name && removed.name === pick) fields.chosen = null;
     onsave({ fields });
   }
 

@@ -266,10 +266,12 @@ code {
 }
 
 .callout-head {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 8px 3px 10px;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 8px 2px 6px;
   user-select: none;
 }
 
@@ -278,48 +280,139 @@ code {
   color: var(--tone);
 }
 
-.callout-type {
-  padding: 1px 2px;
+/* Przycisk typu: ikona (+ nazwa typu, gdy brak tytułu) + strzałka */
+.callout-typebtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 5px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: 5px;
   background: none;
   color: var(--tone);
-  font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 650;
-  cursor: pointer;
 }
 
-.callout-type:hover {
+.callout-typebtn:hover {
   border-color: var(--line-strong);
   background: rgba(255, 255, 255, 0.7);
 }
 
-.callout-title {
+.callout-chevron {
+  display: none;
+  color: var(--faint);
+  transform: rotate(90deg);
+}
+
+.callout-typebtn:hover .callout-chevron {
+  display: inline-flex;
+}
+
+/* Tytuł zastępuje nazwę typu */
+.callout-titletext {
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-weight: 650;
+  color: var(--text);
+  cursor: text;
+}
+
+.callout-titletext:hover {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.callout-titleinput {
   flex: 1;
   min-width: 0;
-  padding: 1px 4px;
-  border: 1px solid transparent;
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
-  background: none;
+  background: var(--surface);
   font: inherit;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--text);
 }
 
-.callout-title::placeholder {
-  color: var(--faint);
-  font-weight: 400;
-}
-
-.callout-title:hover {
-  border-color: var(--line);
-}
-
-.callout-title:focus {
+.callout-titleinput:focus {
   outline: none;
-  border-color: var(--line-strong);
-  background: rgba(255, 255, 255, 0.8);
+  border-color: var(--tone);
+}
+
+.callout-addtitle {
+  padding: 1px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--faint);
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.callout-head:hover .callout-addtitle {
+  opacity: 1;
+}
+
+.callout-addtitle:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.7);
+}
+
+/* Menu typów */
+.callout-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--metal-border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(20, 30, 40, 0.14), 0 2px 6px rgba(20, 30, 40, 0.08);
+}
+
+.callout-menu[hidden],
+.callout-head [hidden] {
+  display: none;
+}
+
+.callout-menuitem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.callout-menuitem:hover {
+  background: var(--surface-sunken);
+}
+
+.callout-menuitem.active {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.callout-menuitem.tone-green {
+  --tone: #4c8a5f;
+}
+
+.callout-menuitem.tone-amber {
+  --tone: #c08a2e;
+}
+
+.callout-menuitem.tone-red {
+  --tone: #a33a3a;
+}
+
+.callout-menuitem.tone-blue {
+  --tone: var(--accent);
 }
 
 .callout-body {
