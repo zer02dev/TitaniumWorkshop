@@ -14,6 +14,5 @@ thiserror.workspace = true
 ulid.workspace = true
 walkdir.workspace = true
 time.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
+

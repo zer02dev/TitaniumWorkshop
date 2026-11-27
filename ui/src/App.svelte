@@ -20,6 +20,7 @@
   import CommandPalette from "./lib/CommandPalette.svelte";
   import PromptDialog from "./lib/PromptDialog.svelte";
   import AssumptionsCard from "./lib/AssumptionsCard.svelte";
+  import CanvasView from "./lib/CanvasView.svelte";
   import { plural } from "./lib/text";
   import { setLinkContext } from "./lib/links";
   import { fold, type LinkItem } from "./lib/wikilink";
@@ -36,6 +37,7 @@
     { key: "log", label: "Dziennik", icon: "log" },
     { key: "spec", label: "Specyfikacje", icon: "spec" },
     { key: "expense", label: "Budżet", icon: "expense" },
+    { key: "canvas", label: "Canvas", icon: "panel" },
   ];
 
 
@@ -542,6 +544,8 @@
           <LogView project={project.slug} region={region.slug} {version} {focus} />
         {:else if region && activeModule === "spec"}
           <SpecsView project={project.slug} region={region.slug} {version} {focus} />
+        {:else if region && activeModule === "canvas"}
+          <CanvasView project={project.slug} region={region.slug} {version} />
         {:else if region && activeModule === "expense"}
           <BudgetView project={project.slug} region={region.slug} regionTitle={region.title} {version} {focus} />
         {:else if region && activeModule !== "panel"}

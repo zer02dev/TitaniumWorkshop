@@ -104,6 +104,17 @@ hours: 4              # czas pracy w godzinach (opcjonalnie)
 
 Nazwa pliku zaczyna się od daty, np. `2026-11-24-przymiarka-turbo.md`.
 
+## Tablice (`canvases/`)
+
+Tablice to pliki `.canvas` w otwartym formacie [JSON Canvas](https://jsoncanvas.org), tym samym co w Obsidianie.
+Nazwa pliku jest tytułem tablicy. Węzły typu `file` wskazują ścieżkę względem vaulta
+(obiekt `.md` albo zdjęcie z `files/`). Kolory `"1"`–`"6"` to kolory z palety JSON Canvas.
+
+## Założenia: zmiana
+
+Zmienione założenie nie jest nadpisywane: nowe dostaje pole `supersedes: '[[stare]]'`,
+a stare status `zmienione`.
+
 ## Zdjęcia i pliki (`files/`)
 
 Zdjęcia i PDF-y leżą w `regions/<region>/files/`. W treści osadza się je składnią Obsidiana ze ścieżką względem vaulta:

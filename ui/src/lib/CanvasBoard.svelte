@@ -1,0 +1,1139 @@
+<script lang="ts">
+  // Edytor tablicy JSON Canvas: karty, obiekty z projektu, zdjęcia, linki,
+  // grupy i strzałki. Przesuwanie tła, zoom, zaznaczanie, zmiana rozmiaru.
+  import { onDestroy, tick } from "svelte";
+  import { backend, type ObjectRef, type ObjectType } from "./api";
+  import Icon from "./Icon.svelte";
+  import type { IconName } from "./icons";
+  import { fileUrl, openLightbox } from "./files";
+  import { getLinkContext } from "./links";
+  import { TYPE_LABELS, fold } from "./wikilink";
+  import {
+    PRESET_COLORS,
+    anchor,
+    colorValue,
+    edgePath,
+    edgeSides,
+    isImagePath,
+    nearestSide,
+    newId,
+    parseCanvas,
+    renderCardText,
+    serializeCanvas,
+    type CanvasDoc,
+    type CanvasNode,
+    type Side,
+  } from "./canvas";
+
+  let {
+    path,
+    project,
+    region,
+    version,
+  }: {
+    path: string;
+    project: string;
+    region: string;
+    version: number;
+  } = $props();
+
+  const links = getLinkContext();
+
+  let doc = $state<CanvasDoc | null>(null);
+  let error = $state<string | null>(null);
+  let view = $state({ x: 80, y: 80, z: 1 });
+  let selected = $state<string[]>([]);
+  let selectedEdge = $state<string | null>(null);
+  let editing = $state<string | null>(null);
+  let connecting = $state<{ from: string; side: Side; x: number; y: number } | null>(null);
+  let picker = $state<{ kind: "object" | "link"; q: string } | null>(null);
+  let refs = $state<ObjectRef[]>([]);
+  let imageUrls = $state<Record<string, string>>({});
+  let saving = $state(false);
+  let board: HTMLDivElement | undefined = $state();
+  let imageInput: HTMLInputElement | undefined = $state();
+
+  let lastSaved = "";
+  let dirty = false;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let loadedPath = "";
+
+  type Drag =
+    | { kind: "pan"; sx: number; sy: number; vx: number; vy: number }
+    | { kind: "move"; sx: number; sy: number; orig: Map<string, { x: number; y: number }>; moved: boolean }
+    | { kind: "resize"; id: string; sx: number; sy: number; w: number; h: number };
+  let drag: Drag | null = null;
+
+  const TYPE_ICONS: Partial<Record<ObjectType, IconName>> = {
+    task: "task",
+    note: "note",
+    plan: "plan",
+    part: "part",
+    log: "log",
+    spec: "spec",
+    expense: "expense",
+    assumption: "assumption",
+  };
+
+  // --- Wczytywanie i zapis ---
+
+  $effect(() => {
+    void version;
+    const p = path;
+    if (p !== loadedPath) {
+      flush();
+      loadedPath = p;
+      doc = null;
+      selected = [];
+      selectedEdge = null;
+      editing = null;
+      load(p, true);
+    } else if (!dirty) {
+      load(p, false);
+    }
+  });
+
+  $effect(() => {
+    void version;
+    backend.projectObjects(project).then((r) => (refs = r)).catch(() => {});
+  });
+
+  async function load(p: string, fit: boolean) {
+    try {
+      const text = await backend.readCanvas(p);
+      if (p !== path || (doc && text === lastSaved)) return;
+      lastSaved = text;
+      doc = parseCanvas(text);
+      error = null;
+      loadImages();
+      if (fit) {
+        await tick();
+        fitView();
+      }
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  function schedule() {
+    dirty = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flush, 500);
+  }
+
+  async function flush() {
+    clearTimeout(saveTimer);
+    if (!dirty || !doc) return;
+    dirty = false;
+    const text = serializeCanvas($state.snapshot(doc) as CanvasDoc);
+    if (text === lastSaved) return;
+    lastSaved = text;
+    saving = true;
+    try {
+      await backend.writeCanvas(loadedPath, text);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      saving = false;
+    }
+  }
+
+  onDestroy(() => {
+    flush();
+  });
+
+  function loadImages() {
+    for (const n of doc?.nodes ?? []) {
+      const f = n.file;
+      if (n.type === "file" && f && isImagePath(f) && !imageUrls[f]) {
+        fileUrl(f).then((u) => (imageUrls[f] = u)).catch(() => {});
+      }
+    }
+  }
+
+  // --- Widok: współrzędne, przesuwanie, zoom ---
+
+  function toWorld(clientX: number, clientY: number) {
+    const r = board!.getBoundingClientRect();
+    return { x: (clientX - r.left - view.x) / view.z, y: (clientY - r.top - view.y) / view.z };
+  }
+
+  function viewportCenter() {
+    const r = board!.getBoundingClientRect();
+    return toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  }
+
+  function zoomAt(clientX: number, clientY: number, factor: number) {
+    const r = board!.getBoundingClientRect();
+    const z = Math.min(2.5, Math.max(0.2, view.z * factor));
+    const px = clientX - r.left;
+    const py = clientY - r.top;
+    view.x = px - ((px - view.x) / view.z) * z;
+    view.y = py - ((py - view.y) / view.z) * z;
+    view.z = z;
+  }
+
+  function zoomBy(factor: number) {
+    const r = board!.getBoundingClientRect();
+    zoomAt(r.left + r.width / 2, r.top + r.height / 2, factor);
+  }
+
+  function fitView() {
+    if (!board || !doc || doc.nodes.length === 0) {
+      view = { x: 80, y: 80, z: 1 };
+      return;
+    }
+    const xs = doc.nodes.flatMap((n) => [n.x, n.x + n.width]);
+    const ys = doc.nodes.flatMap((n) => [n.y, n.y + n.height]);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    const w = Math.max(...xs) - minX;
+    const h = Math.max(...ys) - minY;
+    const r = board.getBoundingClientRect();
+    const z = Math.min(1.2, Math.max(0.2, Math.min((r.width - 80) / w, (r.height - 80) / h)));
+    view = { z, x: (r.width - w * z) / 2 - minX * z, y: (r.height - h * z) / 2 - minY * z };
+  }
+
+  function onwheel(e: WheelEvent) {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.01));
+    else {
+      view.x -= e.deltaX;
+      view.y -= e.deltaY;
+    }
+  }
+
+  // --- Mysz: tło, węzły, uchwyty ---
+
+  function onBoardDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    if (editing) commitEdit();
+    picker = null;
+    if (!e.shiftKey) {
+      selected = [];
+      selectedEdge = null;
+    }
+    drag = { kind: "pan", sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+  }
+
+  function onNodeDown(e: PointerEvent, n: CanvasNode) {
+    if (e.button !== 0 || editing === n.id) return;
+    e.stopPropagation();
+    if (editing) commitEdit();
+    picker = null;
+    selectedEdge = null;
+    if (e.shiftKey) {
+      selected = selected.includes(n.id) ? selected.filter((id) => id !== n.id) : [...selected, n.id];
+    } else if (!selected.includes(n.id)) {
+      selected = [n.id];
+    }
+    // Przesuwamy zaznaczone; grupa zabiera też węzły, które w całości w niej leżą.
+    const ids = new Set(selected);
+    for (const g of doc!.nodes.filter((x) => x.type === "group" && ids.has(x.id))) {
+      for (const m of doc!.nodes) {
+        if (m.x >= g.x && m.y >= g.y && m.x + m.width <= g.x + g.width && m.y + m.height <= g.y + g.height) ids.add(m.id);
+      }
+    }
+    const orig = new Map<string, { x: number; y: number }>();
+    for (const m of doc!.nodes) if (ids.has(m.id)) orig.set(m.id, { x: m.x, y: m.y });
+    drag = { kind: "move", sx: e.clientX, sy: e.clientY, orig, moved: false };
+  }
+
+  function onResizeDown(e: PointerEvent, n: CanvasNode) {
+    e.stopPropagation();
+    drag = { kind: "resize", id: n.id, sx: e.clientX, sy: e.clientY, w: n.width, h: n.height };
+  }
+
+  function onSideDown(e: PointerEvent, n: CanvasNode, side: Side) {
+    e.stopPropagation();
+    const p = toWorld(e.clientX, e.clientY);
+    connecting = { from: n.id, side, x: p.x, y: p.y };
+  }
+
+  function onMove(e: PointerEvent) {
+    if (connecting) {
+      const p = toWorld(e.clientX, e.clientY);
+      connecting.x = p.x;
+      connecting.y = p.y;
+      return;
+    }
+    if (!drag || !doc) return;
+    if (drag.kind === "pan") {
+      view.x = drag.vx + (e.clientX - drag.sx);
+      view.y = drag.vy + (e.clientY - drag.sy);
+    } else if (drag.kind === "move") {
+      const dx = (e.clientX - drag.sx) / view.z;
+      const dy = (e.clientY - drag.sy) / view.z;
+      if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true;
+      for (const n of doc.nodes) {
+        const o = drag.orig.get(n.id);
+        if (o) {
+          n.x = Math.round(o.x + dx);
+          n.y = Math.round(o.y + dy);
+        }
+      }
+    } else if (drag.kind === "resize") {
+      const id = drag.id;
+      const n = doc.nodes.find((x) => x.id === id);
+      if (n) {
+        n.width = Math.max(60, Math.round(drag.w + (e.clientX - drag.sx) / view.z));
+        n.height = Math.max(40, Math.round(drag.h + (e.clientY - drag.sy) / view.z));
+      }
+    }
+  }
+
+  function onUp(e: PointerEvent) {
+    if (connecting && doc) {
+      const p = toWorld(e.clientX, e.clientY);
+      const from = doc.nodes.find((n) => n.id === connecting!.from);
+      // Węzeł pod kursorem (najpierw zwykłe, potem grupy).
+      const hit = [...doc.nodes]
+        .reverse()
+        .sort((a, b) => Number(a.type === "group") - Number(b.type === "group"))
+        .find((n) => n.id !== connecting!.from && p.x >= n.x && p.x <= n.x + n.width && p.y >= n.y && p.y <= n.y + n.height);
+      if (from) {
+        let target = hit;
+        if (!target) {
+          // Puszczenie na pustym miejscu: nowa karta połączona strzałką (jak w Obsidianie).
+          target = { id: newId(), type: "text", text: "", x: Math.round(p.x - 110), y: Math.round(p.y - 40), width: 220, height: 80 };
+          doc.nodes.push(target);
+          selected = [target.id];
+          editing = target.id;
+        }
+        doc.edges.push({
+          id: newId(),
+          fromNode: from.id,
+          fromSide: connecting.side,
+          toNode: target.id,
+          toSide: nearestSide(target, anchor(from, connecting.side)),
+          toEnd: "arrow",
+        });
+        schedule();
+      }
+      connecting = null;
+      return;
+    }
+    if (drag && (drag.kind === "resize" || (drag.kind === "move" && drag.moved))) schedule();
+    drag = null;
+  }
+
+  // --- Edycja i dodawanie ---
+
+  function onNodeDouble(n: CanvasNode) {
+    if (n.type === "text" || n.type === "group") {
+      editing = n.id;
+      tick().then(() => {
+        const el = board?.querySelector<HTMLTextAreaElement | HTMLInputElement>(".editing-field");
+        el?.focus();
+        el?.select();
+      });
+    } else if (n.type === "file" && n.file) {
+      if (isImagePath(n.file)) openLightbox(n.file);
+      else {
+        const ref = refs.find((r) => r.path === n.file);
+        if (ref) links?.openRef(ref);
+      }
+    } else if (n.type === "link" && n.url) {
+      window.open(n.url, "_blank");
+    }
+  }
+
+  function onBoardDouble(e: MouseEvent) {
+    if (e.target !== board && !(e.target as Element).classList?.contains("world")) return;
+    const p = toWorld(e.clientX, e.clientY);
+    addNode({ type: "text", text: "", x: Math.round(p.x - 110), y: Math.round(p.y - 40), width: 220, height: 80 }, true);
+  }
+
+  function addNode(partial: Omit<CanvasNode, "id">, edit = false) {
+    if (!doc) return;
+    const n = { id: newId(), ...partial } as CanvasNode;
+    if (n.type === "group") doc.nodes.unshift(n);
+    else doc.nodes.push(n);
+    selected = [n.id];
+    selectedEdge = null;
+    schedule();
+    if (edit) onNodeDouble(n);
+    return n;
+  }
+
+  function atCenter(w: number, h: number) {
+    const c = viewportCenter();
+    // Kolejne nowe karty lekko przesunięte, żeby nie lądowały jedna na drugiej.
+    const offset = ((doc?.nodes.length ?? 0) % 5) * 24;
+    return { x: Math.round(c.x - w / 2 + offset), y: Math.round(c.y - h / 2 + offset), width: w, height: h };
+  }
+
+  function addText() {
+    addNode({ type: "text", text: "", ...atCenter(220, 90) }, true);
+  }
+
+  function addGroup() {
+    if (!doc) return;
+    const inSel = doc.nodes.filter((n) => selected.includes(n.id) && n.type !== "group");
+    if (inSel.length > 0) {
+      const pad = 30;
+      const x = Math.min(...inSel.map((n) => n.x)) - pad;
+      const y = Math.min(...inSel.map((n) => n.y)) - pad - 20;
+      const w = Math.max(...inSel.map((n) => n.x + n.width)) - x + pad;
+      const h = Math.max(...inSel.map((n) => n.y + n.height)) - y + pad;
+      addNode({ type: "group", label: "Grupa", x, y, width: w, height: h }, true);
+    } else {
+      addNode({ type: "group", label: "Grupa", ...atCenter(420, 280) }, true);
+    }
+  }
+
+  function addObject(ref: ObjectRef) {
+    picker = null;
+    addNode({ type: "file", file: ref.path, ...atCenter(260, 72) });
+  }
+
+  function addLink(url: string) {
+    picker = null;
+    const u = /^https?:\/\//.test(url) ? url : `https://${url}`;
+    addNode({ type: "link", url: u, ...atCenter(260, 72) });
+  }
+
+  async function addImages(files: File[]) {
+    for (const file of files) {
+      try {
+        const p = await backend.saveAttachment(project, region, file);
+        const url = await fileUrl(p);
+        imageUrls[p] = url;
+        const size = await new Promise<{ w: number; h: number }>((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve({ w: img.naturalWidth || 400, h: img.naturalHeight || 300 });
+          img.onerror = () => resolve({ w: 400, h: 300 });
+          img.src = url;
+        });
+        const w = 300;
+        const h = Math.round((size.h / size.w) * w) || 220;
+        addNode({ type: "file", file: p, ...atCenter(w, h) });
+      } catch (e) {
+        error = `Nie udało się dodać zdjęcia: ${e}`;
+      }
+    }
+  }
+
+  function commitEdit() {
+    editing = null;
+    schedule();
+  }
+
+  function setColor(color: string | null) {
+    if (!doc) return;
+    for (const n of doc.nodes) {
+      if (selected.includes(n.id)) {
+        if (color) n.color = color;
+        else delete n.color;
+      }
+    }
+    const edge = doc.edges.find((x) => x.id === selectedEdge);
+    if (edge) {
+      if (color) edge.color = color;
+      else delete edge.color;
+    }
+    schedule();
+  }
+
+  function removeSelected() {
+    if (!doc) return;
+    if (selectedEdge) {
+      doc.edges = doc.edges.filter((x) => x.id !== selectedEdge);
+      selectedEdge = null;
+    }
+    if (selected.length > 0) {
+      const ids = new Set(selected);
+      doc.nodes = doc.nodes.filter((n) => !ids.has(n.id));
+      doc.edges = doc.edges.filter((x) => !ids.has(x.fromNode) && !ids.has(x.toNode));
+      selected = [];
+    }
+    schedule();
+  }
+
+  function onKey(e: KeyboardEvent) {
+    const t = e.target as Element | null;
+    if (t?.closest?.("input, textarea, select, .ProseMirror, .palette, .dialog, .drawer")) return;
+    if (!doc) return;
+    if ((e.key === "Delete" || e.key === "Backspace") && (selected.length > 0 || selectedEdge)) {
+      e.preventDefault();
+      removeSelected();
+    } else if (e.key === "Escape") {
+      selected = [];
+      selectedEdge = null;
+      picker = null;
+    }
+  }
+
+  // --- Pochodne do rysowania ---
+
+  const ordered = $derived(
+    doc ? [...doc.nodes.filter((n) => n.type === "group"), ...doc.nodes.filter((n) => n.type !== "group")] : [],
+  );
+  const nodeById = $derived(new Map((doc?.nodes ?? []).map((n) => [n.id, n])));
+  const edges = $derived(
+    (doc?.edges ?? []).flatMap((e) => {
+      const from = nodeById.get(e.fromNode);
+      const to = nodeById.get(e.toNode);
+      if (!from || !to) return [];
+      const { fromSide, toSide } = edgeSides(e, from, to);
+      const a = anchor(from, fromSide);
+      const b = anchor(to, toSide);
+      return [{ e, d: edgePath(a, fromSide, b, toSide), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }];
+    }),
+  );
+  const tempEdge = $derived.by(() => {
+    if (!connecting) return null;
+    const from = nodeById.get(connecting.from);
+    if (!from) return null;
+    return edgePath(anchor(from, connecting.side), connecting.side, { x: connecting.x, y: connecting.y }, null);
+  });
+  const pickerItems = $derived.by(() => {
+    if (picker?.kind !== "object") return [];
+    const q = fold(picker.q.trim());
+    return refs
+      .filter((r) => r.object_type !== "project" && r.object_type !== "region")
+      .filter((r) => !q || fold(r.title).includes(q))
+      .slice(0, 12);
+  });
+  const hasSelection = $derived(selected.length > 0 || !!selectedEdge);
+
+  function refFor(file: string | undefined) {
+    return refs.find((r) => r.path === file) ?? null;
+  }
+
+  function fileLabel(file: string | undefined) {
+    return (file ?? "").split("/").pop()?.replace(/\.md$/, "") ?? "";
+  }
+</script>
+
+<svelte:window onpointermove={onMove} onpointerup={onUp} onkeydown={onKey} />
+
+<div class="canvas-wrap">
+  <!-- Pasek narzędzi -->
+  <div class="tools">
+    <button class="tool" title="Karta tekstowa (albo podwójne kliknięcie w tło)" onclick={addText}>
+      <Icon name="note" size={15} /><span>Karta</span>
+    </button>
+    <button class="tool" title="Zadanie, część, notatka… z projektu" onclick={() => (picker = { kind: "object", q: "" })}>
+      <Icon name="link" size={15} /><span>Obiekt</span>
+    </button>
+    <button class="tool" title="Zdjęcie" onclick={() => imageInput?.click()}>
+      <Icon name="image" size={15} /><span>Zdjęcie</span>
+    </button>
+    <button class="tool" title="Link do strony" onclick={() => (picker = { kind: "link", q: "" })}>
+      <Icon name="search" size={15} /><span>Link</span>
+    </button>
+    <button class="tool" title="Grupa (obejmie zaznaczone karty)" onclick={addGroup}>
+      <Icon name="panel" size={15} /><span>Grupa</span>
+    </button>
+    <input
+      bind:this={imageInput}
+      type="file"
+      accept="image/*"
+      multiple
+      hidden
+      onchange={(e) => {
+        const input = e.currentTarget as HTMLInputElement;
+        addImages([...(input.files ?? [])]);
+        input.value = "";
+      }}
+    />
+
+    {#if hasSelection}
+      <span class="sep"></span>
+      <button class="swatch none" title="Bez koloru" aria-label="Bez koloru" onclick={() => setColor(null)}></button>
+      {#each PRESET_COLORS as c (c.key)}
+        <button class="swatch" title={c.label} aria-label={c.label} style:background={c.value} onclick={() => setColor(c.key)}></button>
+      {/each}
+      <button class="tool icon-only" title="Usuń zaznaczone (Delete)" onclick={removeSelected}><Icon name="trash" size={15} /></button>
+    {/if}
+
+    {#if picker}
+      <div class="picker">
+        {#if picker.kind === "object"}
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="input" bind:value={picker.q} placeholder="Szukaj zadania, części, notatki…" autofocus />
+          <div class="picker-list">
+            {#each pickerItems as r (r.path)}
+              <button class="picker-item" onclick={() => addObject(r)}>
+                <Icon name={TYPE_ICONS[r.object_type] ?? "note"} size={14} />
+                <span class="pi-title">{r.title}</span>
+                <span class="pi-meta">{TYPE_LABELS[r.object_type] ?? r.object_type}</span>
+              </button>
+            {:else}
+              <span class="small muted pad">Nic nie pasuje.</span>
+            {/each}
+          </div>
+        {:else}
+          <form
+            onsubmit={(e) => {
+              e.preventDefault();
+              if (picker && picker.q.trim()) addLink(picker.q.trim());
+            }}
+          >
+            <!-- svelte-ignore a11y_autofocus -->
+            <input class="input" bind:value={picker.q} placeholder="https://… i Enter" autofocus />
+          </form>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <!-- Zoom -->
+  <div class="zoom">
+    <button class="tool icon-only" title="Pomniejsz" onclick={() => zoomBy(1 / 1.2)}>−</button>
+    <button class="tool pct num" title="Dopasuj do ekranu" onclick={fitView}>{Math.round(view.z * 100)}%</button>
+    <button class="tool icon-only" title="Powiększ" onclick={() => zoomBy(1.2)}>+</button>
+  </div>
+
+  {#if saving}<span class="saving small muted">Zapisywanie…</span>{/if}
+  {#if error}<div class="err small">{error}</div>{/if}
+
+  <!-- Tablica -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="board"
+    bind:this={board}
+    onpointerdown={onBoardDown}
+    ondblclick={onBoardDouble}
+    {onwheel}
+    style:background-position="{view.x}px {view.y}px"
+    style:background-size="{24 * view.z}px {24 * view.z}px"
+  >
+    {#if doc}
+      <div class="world" style:transform="translate({view.x}px, {view.y}px) scale({view.z})">
+        <!-- Strzałki -->
+        <svg class="edges" width="1" height="1">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#8a949e" />
+            </marker>
+          </defs>
+          {#each edges as { e, d, mid } (e.id)}
+            {@const col = colorValue(e.color) ?? "#8a949e"}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <path
+              class="edge-hit"
+              {d}
+              onpointerdown={(ev) => {
+                ev.stopPropagation();
+                selected = [];
+                selectedEdge = e.id;
+              }}
+            />
+            <path
+              class="edge"
+              class:sel={selectedEdge === e.id}
+              {d}
+              stroke={selectedEdge === e.id ? "var(--accent)" : col}
+              marker-end={e.toEnd === "none" ? undefined : "url(#arrow)"}
+              marker-start={e.fromEnd === "arrow" ? "url(#arrow)" : undefined}
+            />
+            {#if e.label}
+              <text class="edge-label" x={mid.x} y={mid.y}>{e.label}</text>
+            {/if}
+          {/each}
+          {#if tempEdge}<path class="edge temp" d={tempEdge} marker-end="url(#arrow)" />{/if}
+        </svg>
+
+        <!-- Węzły -->
+        {#each ordered as n (n.id)}
+          {@const col = colorValue(n.color)}
+          {@const isSel = selected.includes(n.id)}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="node type-{n.type}"
+            class:selected={isSel}
+            class:colored={!!col}
+            style:left="{n.x}px"
+            style:top="{n.y}px"
+            style:width="{n.width}px"
+            style:height="{n.height}px"
+            style:--c={col ?? "var(--metal-border)"}
+            onpointerdown={(e) => onNodeDown(e, n)}
+            ondblclick={(e) => {
+              e.stopPropagation();
+              onNodeDouble(n);
+            }}
+          >
+            {#if n.type === "group"}
+              {#if editing === n.id}
+                <input
+                  class="group-label editing-field"
+                  bind:value={n.label}
+                  onblur={commitEdit}
+                  onkeydown={(e) => e.key === "Enter" && commitEdit()}
+                />
+              {:else}
+                <span class="group-label">{n.label || "Grupa"}</span>
+              {/if}
+            {:else if n.type === "text"}
+              {#if editing === n.id}
+                <textarea
+                  class="editing-field"
+                  bind:value={n.text}
+                  onblur={commitEdit}
+                  onkeydown={(e) => e.key === "Escape" && commitEdit()}
+                  placeholder="Wpisz tekst… (# nagłówek, **pogrubienie**, - lista)"
+                ></textarea>
+              {:else}
+                <div class="text">{@html renderCardText(n.text ?? "")}</div>
+              {/if}
+            {:else if n.type === "file" && isImagePath(n.file)}
+              {#if imageUrls[n.file ?? ""]}
+                <img src={imageUrls[n.file ?? ""]} alt={fileLabel(n.file)} draggable="false" />
+              {:else}
+                <span class="missing small muted">{fileLabel(n.file)}</span>
+              {/if}
+            {:else if n.type === "file"}
+              {@const ref = refFor(n.file)}
+              <div class="obj">
+                <span class="metal-badge"><Icon name={(ref && TYPE_ICONS[ref.object_type]) || "note"} size={14} /></span>
+                <span class="obj-main">
+                  <span class="obj-title">{ref?.title ?? fileLabel(n.file)}</span>
+                  <span class="obj-meta">
+                    {ref ? (TYPE_LABELS[ref.object_type] ?? ref.object_type) : "plik"}{#if ref?.status}&nbsp;· {ref.status}{/if}
+                  </span>
+                </span>
+              </div>
+            {:else if n.type === "link"}
+              <div class="obj">
+                <span class="metal-badge"><Icon name="link" size={14} /></span>
+                <span class="obj-main">
+                  <span class="obj-title">{(n.url ?? "").replace(/^https?:\/\//, "").split("/")[0]}</span>
+                  <span class="obj-meta">{n.url}</span>
+                </span>
+              </div>
+            {:else}
+              <span class="small muted">{n.type}</span>
+            {/if}
+
+            {#if isSel && selected.length === 1 && editing !== n.id}
+              {#each ["top", "right", "bottom", "left"] as const as side (side)}
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <span class="handle side-{side}" title="Przeciągnij, żeby połączyć" onpointerdown={(e) => onSideDown(e, n, side)}></span>
+              {/each}
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <span class="resize" title="Zmień rozmiar" onpointerdown={(e) => onResizeDown(e, n)}></span>
+            {/if}
+          </div>
+        {/each}
+      </div>
+      {#if doc.nodes.length === 0}
+        <div class="hint muted">
+          Kliknij dwukrotnie w tło, żeby dodać kartę, albo użyj paska narzędzi.<br />
+          Przeciągnij z kropki na krawędzi karty, żeby narysować strzałkę.
+        </div>
+      {/if}
+    {/if}
+  </div>
+</div>
+
+<style>
+  .canvas-wrap {
+    position: relative;
+    height: 100%;
+    min-height: 420px;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  .board {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+    background-color: #f7f8f9;
+    background-image: radial-gradient(circle, #cfd5db 1px, transparent 1.2px);
+  }
+
+  .board:active {
+    cursor: grabbing;
+  }
+
+  .world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+  }
+
+  /* Pasek narzędzi i zoom */
+
+  .tools,
+  .zoom {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--metal-border);
+    border-radius: 8px;
+    background: var(--metal);
+    box-shadow: var(--metal-highlight), var(--shadow-raised);
+  }
+
+  .tools {
+    top: 10px;
+    left: 10px;
+  }
+
+  .zoom {
+    right: 10px;
+    bottom: 10px;
+  }
+
+  .tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--metal-ink);
+    font-size: 12.5px;
+  }
+
+  .tool:hover {
+    border-color: var(--line-strong);
+    background: var(--surface);
+  }
+
+  .icon-only {
+    min-width: 26px;
+    justify-content: center;
+    font-size: 15px;
+  }
+
+  .pct {
+    min-width: 52px;
+    justify-content: center;
+  }
+
+  .sep {
+    width: 1px;
+    height: 18px;
+    margin: 0 4px;
+    background: var(--line-strong);
+  }
+
+  .swatch {
+    width: 16px;
+    height: 16px;
+    margin: 0 1px;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 50%;
+  }
+
+  .swatch.none {
+    background: linear-gradient(135deg, #fff 45%, #b45252 47%, #b45252 53%, #fff 55%);
+  }
+
+  .saving {
+    position: absolute;
+    z-index: 5;
+    right: 12px;
+    top: 14px;
+  }
+
+  .err {
+    position: absolute;
+    z-index: 5;
+    left: 10px;
+    bottom: 10px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .picker {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    width: 320px;
+    padding: 6px;
+    border: 1px solid var(--metal-border);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 8px 24px rgba(20, 30, 40, 0.16);
+  }
+
+  .picker-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 280px;
+    overflow-y: auto;
+    margin-top: 6px;
+  }
+
+  .picker-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    text-align: left;
+  }
+
+  .picker-item:hover {
+    background: var(--accent-soft);
+  }
+
+  .pi-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 550;
+  }
+
+  .pi-meta {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .pad {
+    padding: 6px 8px;
+  }
+
+  /* Strzałki */
+
+  .edges {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .edge {
+    fill: none;
+    stroke-width: 2;
+  }
+
+  .edge.sel {
+    stroke-width: 3;
+  }
+
+  .edge.temp {
+    stroke: var(--accent);
+    stroke-dasharray: 6 5;
+  }
+
+  .edge-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 14;
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+
+  .edge-label {
+    font-size: 12px;
+    fill: var(--muted);
+    text-anchor: middle;
+    dominant-baseline: middle;
+    paint-order: stroke;
+    stroke: #f7f8f9;
+    stroke-width: 5px;
+  }
+
+  /* Węzły */
+
+  .node {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    cursor: default;
+    user-select: none;
+  }
+
+  .node.colored {
+    border-color: var(--c);
+    box-shadow: inset 4px 0 0 var(--c), var(--shadow);
+  }
+
+  .node.selected {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .type-group {
+    border: 1.5px dashed var(--metal-border);
+    background: rgba(255, 255, 255, 0.35);
+    box-shadow: none;
+  }
+
+  .type-group.colored {
+    border-color: var(--c);
+    background: color-mix(in srgb, var(--c) 7%, transparent);
+    box-shadow: none;
+  }
+
+  .group-label {
+    position: absolute;
+    left: 10px;
+    top: -26px;
+    padding: 2px 8px;
+    border: 1px solid var(--metal-border);
+    border-radius: 5px;
+    background: var(--metal);
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--metal-ink);
+  }
+
+  input.group-label {
+    font: inherit;
+    font-weight: 650;
+    width: 220px;
+  }
+
+  .text {
+    height: 100%;
+    overflow: hidden;
+    padding: 9px 12px;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+
+  .text :global(.ch) {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .text :global(.li)::before {
+    content: "• ";
+    color: var(--muted);
+  }
+
+  .text :global(.cl) {
+    color: var(--accent);
+    font-weight: 550;
+  }
+
+  textarea {
+    width: 100%;
+    height: 100%;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 8px;
+    background: var(--surface);
+    resize: none;
+    font: inherit;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+
+  textarea:focus {
+    outline: none;
+  }
+
+  .type-file img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 7px;
+    pointer-events: none;
+  }
+
+  .missing {
+    display: block;
+    padding: 10px;
+  }
+
+  .obj {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 100%;
+    padding: 8px 12px;
+    overflow: hidden;
+  }
+
+  .obj-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .obj-title {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .obj-meta {
+    font-size: 11.5px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .handle {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    background: var(--surface);
+    cursor: crosshair;
+  }
+
+  .side-top {
+    left: calc(50% - 6px);
+    top: -7px;
+  }
+
+  .side-bottom {
+    left: calc(50% - 6px);
+    bottom: -7px;
+  }
+
+  .side-left {
+    left: -7px;
+    top: calc(50% - 6px);
+  }
+
+  .side-right {
+    right: -7px;
+    top: calc(50% - 6px);
+  }
+
+  .resize {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--accent);
+    cursor: nwse-resize;
+  }
+
+  .hint {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    line-height: 1.7;
+    pointer-events: none;
+  }
+</style>

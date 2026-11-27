@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
-use titanium_core::{ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, Vault, VaultSummary};
+use titanium_core::{CanvasInfo, ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, Vault, VaultSummary};
 
 /// Otwarty vault + obserwator zmian w jego folderze.
 #[derive(Default)]
@@ -86,6 +86,38 @@ fn create_object(
 #[tauri::command]
 fn update_object(state: State<'_, AppState>, path: String, patch: ObjectPatch) -> CmdResult<ObjectData> {
     with_vault(&state, |v| Ok(v.update_object(&path, patch)?.to_data()))
+}
+
+// --- Tablice (JSON Canvas) ---
+
+#[tauri::command]
+fn list_canvases(state: State<'_, AppState>, project: String, region: String) -> CmdResult<Vec<CanvasInfo>> {
+    with_vault(&state, |v| v.list_canvases(&project, &region))
+}
+
+#[tauri::command]
+fn create_canvas(state: State<'_, AppState>, project: String, region: String, title: String) -> CmdResult<CanvasInfo> {
+    with_vault(&state, |v| v.create_canvas(&project, &region, &title))
+}
+
+#[tauri::command]
+fn read_canvas(state: State<'_, AppState>, path: String) -> CmdResult<String> {
+    with_vault(&state, |v| v.read_canvas(&path))
+}
+
+#[tauri::command]
+fn write_canvas(state: State<'_, AppState>, path: String, content: String) -> CmdResult<()> {
+    with_vault(&state, |v| v.write_canvas(&path, &content))
+}
+
+#[tauri::command]
+fn rename_canvas(state: State<'_, AppState>, path: String, title: String) -> CmdResult<CanvasInfo> {
+    with_vault(&state, |v| v.rename_canvas(&path, &title))
+}
+
+#[tauri::command]
+fn delete_canvas(state: State<'_, AppState>, path: String) -> CmdResult<()> {
+    with_vault(&state, |v| v.delete_canvas(&path))
 }
 
 /// Wyszukiwanie w całym vaulcie (tytuły i treść).
@@ -249,6 +281,12 @@ pub fn run() {
             list_project_level,
             create_project_level,
             search,
+            list_canvases,
+            create_canvas,
+            read_canvas,
+            write_canvas,
+            rename_canvas,
+            delete_canvas,
             create_project,
             create_region,
             set_archived,

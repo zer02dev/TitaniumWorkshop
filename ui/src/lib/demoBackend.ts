@@ -310,6 +310,8 @@ function summary(): VaultSummary {
       for (const o of inRegion) {
         if (o.object_type !== "assumption") counts[o.object_type] = (counts[o.object_type] ?? 0) + 1;
       }
+      const nCanvas = [...canvases.keys()].filter((k) => k.startsWith(`projects/${slug}/regions/${rslug}/canvases/`)).length;
+      if (nCanvas > 0) counts.canvas = nCanvas;
       return {
         slug: rslug,
         title: r.title,
@@ -335,6 +337,33 @@ function slugify(title: string): string {
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
+
+/** Tablice demo (JSON Canvas) w pamięci: ścieżka → treść. */
+const canvases = new Map<string, string>();
+const CANVAS_DIR = "projects/e36/regions/silnik/canvases";
+canvases.set(
+  `${CANVAS_DIR}/Plan doładowania.canvas`,
+  JSON.stringify(
+    {
+      nodes: [
+        { id: "g1", type: "group", x: -40, y: -60, width: 760, height: 360, label: "Doładowanie" },
+        { id: "n1", type: "text", x: 0, y: 0, width: 220, height: 100, color: "4", text: "# Cel\n300 KM na kołach\nbudżet silnika 15 000 zł" },
+        { id: "n2", type: "file", x: 300, y: -10, width: 240, height: 70, file: "projects/e36/regions/silnik/parts/turbo-gt2860.md" },
+        { id: "n3", type: "file", x: 300, y: 110, width: 240, height: 70, file: "projects/e36/regions/silnik/tasks/montaz-turbo.md" },
+        { id: "n4", type: "file", x: 0, y: 140, width: 220, height: 140, file: "projects/e36/regions/silnik/files/turbo-przymiarka.svg" },
+        { id: "n5", type: "text", x: 570, y: 40, width: 120, height: 80, color: "2", text: "Brakuje 1 cm do podłużnicy" },
+        { id: "n6", type: "link", x: 800, y: 0, width: 220, height: 70, url: "https://www.garrettmotion.com" },
+      ],
+      edges: [
+        { id: "e1", fromNode: "n1", fromSide: "right", toNode: "n2", toSide: "left", toEnd: "arrow" },
+        { id: "e2", fromNode: "n2", fromSide: "bottom", toNode: "n3", toSide: "top", toEnd: "arrow", label: "montaż" },
+        { id: "e3", fromNode: "n3", fromSide: "right", toNode: "n5", toSide: "bottom", toEnd: "arrow" },
+      ],
+    },
+    null,
+    "\t",
+  ),
+);
 
 /** Pliki demo (zdjęcia) w pamięci. */
 const files = new Map<string, Blob>();
@@ -425,6 +454,61 @@ export const demoBackend: Backend = {
     objects.push(o);
     changed();
     return clone(o);
+  },
+  async listCanvases(project, region) {
+    const dir = `projects/${project}/regions/${region}/canvases/`;
+    return [...canvases.entries()]
+      .filter(([path]) => path.startsWith(dir))
+      .map(([path, content]) => {
+        let nodes = 0;
+        try {
+          nodes = (JSON.parse(content).nodes ?? []).length;
+        } catch {
+          // zła zawartość: 0
+        }
+        return { title: path.slice(dir.length, -".canvas".length), path, nodes };
+      })
+      .sort((a, b) => a.title.localeCompare(b.title, "pl"));
+  },
+  async createCanvas(project, region, title) {
+    const base = title.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim();
+    if (!base) throw new Error("nazwa tablicy nie może być pusta");
+    const dir = `projects/${project}/regions/${region}/canvases`;
+    let name = base;
+    for (let n = 2; canvases.has(`${dir}/${name}.canvas`); n++) name = `${base} ${n}`;
+    const path = `${dir}/${name}.canvas`;
+    canvases.set(path, JSON.stringify({ nodes: [], edges: [] }, null, "\t"));
+    changed();
+    return { title: name, path, nodes: 0 };
+  },
+  async readCanvas(path) {
+    const c = canvases.get(path);
+    if (c === undefined) throw new Error(`Brak tablicy: ${path}`);
+    return c;
+  },
+  async writeCanvas(path, content) {
+    if (!canvases.has(path)) throw new Error(`Brak tablicy: ${path}`);
+    JSON.parse(content);
+    canvases.set(path, content);
+    changed();
+  },
+  async renameCanvas(path, title) {
+    const content = canvases.get(path);
+    if (content === undefined) throw new Error(`Brak tablicy: ${path}`);
+    const dir = path.slice(0, path.lastIndexOf("/"));
+    const base = title.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim();
+    if (!base) throw new Error("nazwa tablicy nie może być pusta");
+    let name = base;
+    for (let n = 2; canvases.has(`${dir}/${name}.canvas`) && `${dir}/${name}.canvas` !== path; n++) name = `${base} ${n}`;
+    const next = `${dir}/${name}.canvas`;
+    canvases.delete(path);
+    canvases.set(next, content);
+    changed();
+    return { title: name, path: next, nodes: (JSON.parse(content).nodes ?? []).length };
+  },
+  async deleteCanvas(path) {
+    canvases.delete(path);
+    changed();
   },
   async search(query, limit = 30) {
     const fold = (s: string) =>

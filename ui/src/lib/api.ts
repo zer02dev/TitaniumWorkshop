@@ -18,7 +18,8 @@ export type ObjectType =
   | "spec"
   | "log"
   | "expense"
-  | "contact";
+  | "contact"
+  | "canvas";
 
 export interface ObjectRef {
   id: string;
@@ -78,6 +79,13 @@ export interface SearchHit extends ObjectRef {
   snippet: string;
 }
 
+export interface CanvasInfo {
+  /** Tytuł = nazwa pliku bez .canvas. */
+  title: string;
+  path: string;
+  nodes: number;
+}
+
 export interface ScanError {
   path: string;
   message: string;
@@ -109,6 +117,12 @@ export interface Backend {
   listProject(project: string, objectType: ObjectType): Promise<ObjectData[]>;
   createProject(project: string, objectType: ObjectType, title: string, status?: string): Promise<ObjectData>;
   search(query: string, limit?: number): Promise<SearchHit[]>;
+  listCanvases(project: string, region: string): Promise<CanvasInfo[]>;
+  createCanvas(project: string, region: string, title: string): Promise<CanvasInfo>;
+  readCanvas(path: string): Promise<string>;
+  writeCanvas(path: string, content: string): Promise<void>;
+  renameCanvas(path: string, title: string): Promise<CanvasInfo>;
+  deleteCanvas(path: string): Promise<void>;
   createProjectFolder(title: string): Promise<ObjectData>;
   createRegion(project: string, title: string): Promise<ObjectData>;
   /** Archiwizuje / przywraca projekt (region = null) albo region. */
@@ -139,6 +153,12 @@ const tauriBackend: Backend = {
   remove: (path) => invoke("delete_object", { path }),
   projectObjects: (project) => invoke("project_objects", { project }),
   search: (query, limit) => invoke("search", { query, limit: limit ?? null }),
+  listCanvases: (project, region) => invoke("list_canvases", { project, region }),
+  createCanvas: (project, region, title) => invoke("create_canvas", { project, region, title }),
+  readCanvas: (path) => invoke("read_canvas", { path }),
+  writeCanvas: (path, content) => invoke("write_canvas", { path, content }),
+  renameCanvas: (path, title) => invoke("rename_canvas", { path, title }),
+  deleteCanvas: (path) => invoke("delete_canvas", { path }),
   createProjectFolder: (title) => invoke("create_project", { title }),
   createRegion: (project, title) => invoke("create_region", { project, title }),
   setArchived: (project, region, archived) => invoke("set_archived", { project, region, archived }),

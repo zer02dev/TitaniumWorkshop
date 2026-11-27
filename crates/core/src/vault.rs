@@ -223,6 +223,13 @@ impl Vault {
             .into_iter()
             .map(|(slug, acc)| {
                 let mut regions: Vec<RegionSummary> = acc.regions.into_values().collect();
+                // Tablice (.canvas) nie są plikami Markdown: liczymy je osobno.
+                for r in &mut regions {
+                    let n = self.count_canvases(&slug, &r.slug);
+                    if n > 0 {
+                        r.counts.insert(ObjectType::Canvas, n);
+                    }
+                }
                 regions.sort_by_key(|r| {
                     (
                         order.iter().position(|o| o == &r.slug).unwrap_or(usize::MAX),

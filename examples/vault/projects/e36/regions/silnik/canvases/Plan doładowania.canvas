@@ -1,0 +1,96 @@
+{
+	"nodes": [
+		{
+			"id": "g1",
+			"type": "group",
+			"x": -40,
+			"y": -60,
+			"width": 760,
+			"height": 360,
+			"label": "Doładowanie"
+		},
+		{
+			"id": "n1",
+			"type": "text",
+			"x": 0,
+			"y": 0,
+			"width": 220,
+			"height": 100,
+			"color": "4",
+			"text": "# Cel\n300 KM na kołach\nbudżet silnika 15 000 zł"
+		},
+		{
+			"id": "n2",
+			"type": "file",
+			"x": 300,
+			"y": -10,
+			"width": 240,
+			"height": 70,
+			"file": "projects/e36/regions/silnik/parts/turbo-gt2860.md"
+		},
+		{
+			"id": "n3",
+			"type": "file",
+			"x": 300,
+			"y": 110,
+			"width": 240,
+			"height": 70,
+			"file": "projects/e36/regions/silnik/tasks/montaz-turbo.md"
+		},
+		{
+			"id": "n4",
+			"type": "file",
+			"x": 0,
+			"y": 140,
+			"width": 220,
+			"height": 140,
+			"file": "projects/e36/regions/silnik/files/turbo-przymiarka.svg"
+		},
+		{
+			"id": "n5",
+			"type": "text",
+			"x": 570,
+			"y": 40,
+			"width": 120,
+			"height": 80,
+			"color": "2",
+			"text": "Brakuje 1 cm do podłużnicy"
+		},
+		{
+			"id": "n6",
+			"type": "link",
+			"x": 800,
+			"y": 0,
+			"width": 220,
+			"height": 70,
+			"url": "https://www.garrettmotion.com"
+		}
+	],
+	"edges": [
+		{
+			"id": "e1",
+			"fromNode": "n1",
+			"fromSide": "right",
+			"toNode": "n2",
+			"toSide": "left",
+			"toEnd": "arrow"
+		},
+		{
+			"id": "e2",
+			"fromNode": "n2",
+			"fromSide": "bottom",
+			"toNode": "n3",
+			"toSide": "top",
+			"toEnd": "arrow",
+			"label": "montaż"
+		},
+		{
+			"id": "e3",
+			"fromNode": "n3",
+			"fromSide": "right",
+			"toNode": "n5",
+			"toSide": "bottom",
+			"toEnd": "arrow"
+		}
+	]
+}

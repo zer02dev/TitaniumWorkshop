@@ -17,6 +17,8 @@ pub enum ObjectType {
     Log,
     Expense,
     Contact,
+    /// Tablica JSON Canvas (`.canvas`, format Obsidiana), nie plik Markdown.
+    Canvas,
 }
 
 impl ObjectType {
@@ -35,6 +37,7 @@ impl ObjectType {
             Log => Some("log"),
             Expense => Some("expenses"),
             Contact => Some("contacts"),
+            Canvas => Some("canvases"),
         }
     }
 }

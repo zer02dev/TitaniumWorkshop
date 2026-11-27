@@ -36,7 +36,7 @@ General-purpose note apps are either too loose or too locked-in for a real build
 TitaniumWorkshop is organised the way a build actually happens:
 
 - **Project → Region → Module.** An *E36 build* has regions such as *Engine* or *Suspension*, and every region has the same modules: tasks, notes, planning, parts, log, specs and budget. Everything about the engine is in one place.
-- **Design assumptions first.** Goals, constraints and decisions (with the options you rejected and why) sit at the top of every project and region, so you can always check a plan against what you set out to do.
+- **Design assumptions first.** Goals, constraints and decisions (with the options you rejected and why) sit at the top of every project and region, so you can always check a plan against what you set out to do. Changing an assumption keeps the old version, so the history of decisions is never lost.
 - **Plain files, no lock-in.** Every task, note, part or log entry is a Markdown file with YAML frontmatter. Open the folder in Finder, edit it in Obsidian, sync it however you like, or point your own AI assistant at it.
 
 > **Status:** early development. The desktop app works end to end on the sample vault; expect breaking changes to the file format until 1.0.
@@ -52,6 +52,7 @@ TitaniumWorkshop is organised the way a build actually happens:
 | **Log** | Build log on a timeline grouped by month, working hours, photos with full-screen preview |
 | **Specs** | Workshop cheat sheet: torque values, fluids, clearances and codes on large, readable cards; click a value to copy it |
 | **Budget** | Expenses with receipt photos, region and project limits with warnings, forecast including parts still to buy |
+| **Canvas** | Boards with cards, linked tasks and parts, photos, links and groups connected by arrows; stored as [JSON Canvas](https://jsoncanvas.org), so they open in Obsidian too |
 
 Across all modules:
 
@@ -131,6 +132,7 @@ my-vault/
                 ├── region.md
                 ├── assumptions/  plans/  tasks/  notes/
                 ├── parts/  log/  specs/  expenses/
+                ├── canvases/     boards (.canvas, JSON Canvas)
                 └── files/        photos and PDFs
 ```
 
@@ -173,7 +175,8 @@ The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every objec
 - [x] Create, archive, restore and delete projects and regions
 - [ ] Self-hosted sync server (`titanium-server`) as an alternative to folder sync
 - [ ] MCP server so AI assistants can query and update a vault safely
-- [ ] Canvas for mood boards and wiring diagrams
+- [x] Canvas boards in the JSON Canvas format
+- [x] Editable design assumptions with version history
 - [ ] Mobile companion for quick capture and photos
 - [ ] Custom object types and templates for non-automotive projects
 - [ ] English localisation

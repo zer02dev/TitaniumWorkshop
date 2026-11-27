@@ -4,6 +4,7 @@
 //! przyszłemu `titanium-server` i ewentualnej wersji WASM.
 
 pub mod attachments;
+pub mod canvas;
 pub mod error;
 pub mod frontmatter;
 pub mod links;
@@ -13,6 +14,7 @@ pub mod search;
 pub mod store;
 pub mod vault;
 
+pub use canvas::CanvasInfo;
 pub use error::{Error, Result};
 pub use model::{new_id, Meta, Object, ObjectData, ObjectPatch, ObjectRef, ObjectType};
 pub use search::SearchHit;
