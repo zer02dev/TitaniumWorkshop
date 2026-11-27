@@ -1,6 +1,11 @@
 // Most między UI a rdzeniem w Ruście. Typy odpowiadają strukturom
-// z crates/core/src/vault.rs i model.rs.
+// z crates/core (model.rs, vault.rs).
+//
+// W aplikacji (Tauri) wywołania idą do Rusta. W zwykłej przeglądarce
+// (`npm run dev`) działa backend demo w pamięci: do podglądu UI.
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { demoBackend } from "./demoBackend";
 
 export type ObjectType =
   | "project"
@@ -22,6 +27,27 @@ export interface ObjectRef {
   status: string | null;
   kind: string | null;
   path: string;
+}
+
+export interface ObjectData {
+  id: string;
+  object_type: ObjectType;
+  title: string;
+  status: string | null;
+  project: string | null;
+  region: string | null;
+  path: string;
+  fields: Record<string, unknown>;
+  body: string;
+}
+
+export interface ObjectPatch {
+  title?: string;
+  /** Pusty tekst usuwa status. */
+  status?: string;
+  body?: string;
+  /** `null` usuwa pole. */
+  fields?: Record<string, unknown>;
 }
 
 export interface RegionSummary {
@@ -51,16 +77,41 @@ export interface VaultSummary {
   errors: ScanError[];
 }
 
+export interface Backend {
+  readonly demo: boolean;
+  exampleVaultPath(): Promise<string | null>;
+  openVault(path: string): Promise<VaultSummary>;
+  summary(): Promise<VaultSummary>;
+  list(project: string, region: string, objectType: ObjectType): Promise<ObjectData[]>;
+  create(
+    project: string,
+    region: string,
+    objectType: ObjectType,
+    title: string,
+    status?: string,
+  ): Promise<ObjectData>;
+  update(path: string, patch: ObjectPatch): Promise<ObjectData>;
+  remove(path: string): Promise<void>;
+  /** Wywołuje `cb` po każdej zmianie plików w vaulcie. Zwraca funkcję wyłączającą. */
+  onChange(cb: () => void): Promise<() => void>;
+}
+
+const tauriBackend: Backend = {
+  demo: false,
+  exampleVaultPath: () => invoke("example_vault_path"),
+  openVault: (path) => invoke("open_vault", { path }),
+  summary: () => invoke("vault_summary"),
+  list: (project, region, objectType) => invoke("list_objects", { project, region, objectType }),
+  create: (project, region, objectType, title, status) =>
+    invoke("create_object", { project, region, objectType, title, status: status ?? null }),
+  update: (path, patch) => invoke("update_object", { path, patch }),
+  remove: (path) => invoke("delete_object", { path }),
+  onChange: (cb) => listen("vault-changed", () => cb()),
+};
+
 /** Czy UI działa wewnątrz aplikacji Tauri (a nie w zwykłej przeglądarce). */
 export function inTauri(): boolean {
   return "__TAURI_INTERNALS__" in window;
 }
 
-export function openVault(path: string): Promise<VaultSummary> {
-  return invoke<VaultSummary>("open_vault", { path });
-}
-
-/** Ścieżka do przykładowego vaulta z repo (tylko w trybie deweloperskim). */
-export function exampleVaultPath(): Promise<string | null> {
-  return invoke<string | null>("example_vault_path");
-}
+export const backend: Backend = inTauri() ? tauriBackend : demoBackend;

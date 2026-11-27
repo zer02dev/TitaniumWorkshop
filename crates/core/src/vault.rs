@@ -310,7 +310,7 @@ mod tests {
         assert_eq!(silnik.title, "Silnik");
         assert_eq!(silnik.assumptions.len(), 1);
         assert_eq!(silnik.assumptions[0].kind.as_deref(), Some("decyzja"));
-        assert_eq!(silnik.counts.get(&ObjectType::Task), Some(&2));
+        assert_eq!(silnik.counts.get(&ObjectType::Task), Some(&3));
         assert_eq!(silnik.counts.get(&ObjectType::Region), None);
 
         // Serializacja do JSON (dla UI) działa.

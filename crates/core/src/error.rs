@@ -22,6 +22,12 @@ pub enum Error {
 
     #[error("vault już istnieje: {}", .0.display())]
     VaultExists(PathBuf),
+
+    #[error("niedozwolona ścieżka: {0}")]
+    InvalidPath(String),
+
+    #[error("niepoprawne dane: {0}")]
+    InvalidInput(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -18,3 +18,4 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde.workspace = true
 titanium-core = { path = "../crates/core" }
+notify-debouncer-mini = "0.8"

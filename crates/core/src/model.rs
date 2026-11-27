@@ -85,7 +85,51 @@ pub struct ObjectRef {
     pub path: String,
 }
 
+/// Pełny obiekt wysyłany do UI (pola + treść).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ObjectData {
+    pub id: String,
+    pub object_type: ObjectType,
+    pub title: String,
+    pub status: Option<String>,
+    pub project: Option<String>,
+    pub region: Option<String>,
+    pub path: String,
+    /// Pozostałe pola frontmattera (np. `due`, `kind`, `price`).
+    pub fields: BTreeMap<String, serde_yaml::Value>,
+    pub body: String,
+}
+
+/// Zmiany w obiekcie. Brak pola = bez zmian.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ObjectPatch {
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Pusty tekst usuwa status.
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    /// Dodatkowe pola do ustawienia; `null` usuwa pole.
+    #[serde(default)]
+    pub fields: BTreeMap<String, serde_yaml::Value>,
+}
+
 impl Object {
+    pub fn to_data(&self) -> ObjectData {
+        ObjectData {
+            id: self.meta.id.clone(),
+            object_type: self.meta.object_type,
+            title: self.meta.title.clone(),
+            status: self.meta.status.clone(),
+            project: self.meta.project.clone(),
+            region: self.meta.region.clone(),
+            path: self.path.to_string_lossy().replace('\\', "/"),
+            fields: self.meta.extra.clone(),
+            body: self.body.clone(),
+        }
+    }
+
     pub fn to_ref(&self) -> ObjectRef {
         ObjectRef {
             id: self.meta.id.clone(),

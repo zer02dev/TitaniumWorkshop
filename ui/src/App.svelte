@@ -1,17 +1,18 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
-    exampleVaultPath,
-    inTauri,
-    openVault,
+    backend,
     type ObjectType,
     type ProjectSummary,
     type RegionSummary,
     type VaultSummary,
   } from "./lib/api";
-  import { demoVault } from "./lib/demo";
   import Icon from "./lib/Icon.svelte";
   import type { IconName } from "./lib/icons";
+  import TasksView from "./lib/TasksView.svelte";
+  import { plural } from "./lib/text";
+
+  type ModuleKey = "panel" | ObjectType;
 
   // Kolejność modułów zgodna z docs/SPEC.md (sekcja 6).
   const MODULES: { key: ObjectType; label: string; icon: IconName }[] = [
@@ -39,6 +40,9 @@
   let editingPath = $state(false);
   let selectedProject = $state<string | null>(null);
   let selectedRegion = $state<string | null>(null);
+  let activeModule = $state<ModuleKey>("panel");
+  /** Licznik zmian w vaulcie: moduły przeładowują dane, gdy rośnie. */
+  let version = $state(0);
 
   const project = $derived(vault?.projects.find((p) => p.slug === selectedProject) ?? null);
   const region = $derived(project?.regions.find((r) => r.slug === selectedRegion) ?? null);
@@ -50,13 +54,7 @@
     return Object.values(r.counts).reduce((a, b) => a + (b ?? 0), 0);
   }
 
-  // Polska odmiana: 1 obiekt, 2–4 obiekty, 5+ obiektów (ale 22–24 obiekty).
-  function objectsWord(n: number): string {
-    if (n === 1) return "obiekt";
-    const d = n % 10;
-    const t = n % 100;
-    return d >= 2 && d <= 4 && (t < 12 || t > 14) ? "obiekty" : "obiektów";
-  }
+  const objectsWord = (n: number) => plural(n, "obiekt", "obiekty", "obiektów");
 
   function projectTotal(p: ProjectSummary, key: ObjectType): number {
     return p.regions.reduce((sum, r) => sum + (r.counts[key] ?? 0), 0);
@@ -73,26 +71,49 @@
   async function load() {
     error = null;
     try {
-      show(await openVault(path.trim()));
+      show(await backend.openVault(path.trim()));
       editingPath = false;
+      version++;
     } catch (e) {
       error = String(e);
     }
   }
 
-  onMount(async () => {
-    if (!inTauri()) {
-      demo = true;
-      show(demoVault);
-      return;
+  async function refresh() {
+    if (!vault) return;
+    try {
+      show(await backend.summary());
+    } catch {
+      // Chwilowy błąd (np. plik w trakcie zapisu): kolejna zmiana i tak odświeży.
     }
-    const example = await exampleVaultPath();
-    if (example) {
-      path = example;
-      await load();
-    } else {
-      editingPath = true;
-    }
+  }
+
+  function selectRegion(slug: string | null) {
+    selectedRegion = slug;
+    if (slug === null) activeModule = "panel";
+  }
+
+  onMount(() => {
+    let unlisten: (() => void) | undefined;
+    (async () => {
+      unlisten = await backend.onChange(() => {
+        version++;
+        refresh();
+      });
+      if (backend.demo) {
+        demo = true;
+        await load();
+        return;
+      }
+      const example = await backend.exampleVaultPath();
+      if (example) {
+        path = example;
+        await load();
+      } else {
+        editingPath = true;
+      }
+    })();
+    return () => unlisten?.();
   });
 </script>
 
@@ -120,7 +141,7 @@
             class:active={open && selectedRegion === null}
             onclick={() => {
               selectedProject = p.slug;
-              selectedRegion = null;
+              selectRegion(null);
             }}
           >
             <span class="chev" class:open><Icon name="chevron" size={12} /></span>
@@ -132,7 +153,7 @@
               <button
                 class="row region"
                 class:active={selectedRegion === r.slug}
-                onclick={() => (selectedRegion = r.slug)}
+                onclick={() => selectRegion(r.slug)}
               >
                 <span class="dot"></span>
                 <span class="label">{r.title}</span>
@@ -175,7 +196,7 @@
     <header class="topbar">
       {#if project}
         <div class="crumbs">
-          <button class="crumb" onclick={() => (selectedRegion = null)}>{project.title}</button>
+          <button class="crumb" onclick={() => selectRegion(null)}>{project.title}</button>
           {#if region}
             <span class="faint"><Icon name="chevron" size={12} /></span>
             <span class="crumb current">{region.title}</span>
@@ -198,17 +219,42 @@
       {#if project}
         {#if region}
           <div class="segmented" role="tablist">
-            <button class="seg active" role="tab">
+            <button
+              class="seg"
+              class:active={activeModule === "panel"}
+              role="tab"
+              aria-selected={activeModule === "panel"}
+              onclick={() => (activeModule = "panel")}
+            >
               <Icon name="panel" size={14} /> Panel
             </button>
             {#each MODULES as m (m.key)}
-              <button class="seg" role="tab" title="Wkrótce">
+              <button
+                class="seg"
+                class:active={activeModule === m.key}
+                role="tab"
+                aria-selected={activeModule === m.key}
+                onclick={() => (activeModule = m.key)}
+              >
                 <Icon name={m.icon} size={14} />
                 {m.label}
               </button>
             {/each}
           </div>
         {/if}
+
+        {#if region && activeModule === "task"}
+          <TasksView project={project.slug} region={region.slug} {version} />
+        {:else if region && activeModule !== "panel"}
+          {@const m = MODULES.find((x) => x.key === activeModule)}
+          <div class="card placeholder">
+            <span class="metal-badge"><Icon name={m?.icon ?? "panel"} size={16} /></span>
+            <div>
+              <div class="placeholder-title">{m?.label}</div>
+              <div class="muted small">Ten moduł jest w budowie: pojawi się w kolejnych wersjach.</div>
+            </div>
+          </div>
+        {:else}
 
         <!-- Założenia -->
         {@const assumptions = region ? region.assumptions : project.assumptions}
@@ -235,7 +281,12 @@
         <section class="card modules">
           {#each MODULES as m (m.key)}
             {@const count = region ? (region.counts[m.key] ?? 0) : projectTotal(project, m.key)}
-            <button class="module" title="Wkrótce">
+            <button
+              class="module"
+              disabled={!region}
+              title={region ? `Otwórz: ${m.label}` : "Wybierz region, żeby otworzyć moduł"}
+              onclick={() => (activeModule = m.key)}
+            >
               <span class="module-head">
                 <span class="metal-badge"><Icon name={m.icon} size={15} /></span>
                 <span class="module-label">{m.label}</span>
@@ -256,7 +307,7 @@
             <div class="region-grid">
               {#each project.regions as r (r.slug)}
                 {@const filled = MODULES.filter((m) => (r.counts[m.key] ?? 0) > 0)}
-                <button class="card region-tile" onclick={() => (selectedRegion = r.slug)}>
+                <button class="card region-tile" onclick={() => selectRegion(r.slug)}>
                   <div class="region-top">
                     <span class="region-title">{r.title}</span>
                     <span class="faint"><Icon name="chevron" size={14} /></span>
@@ -296,6 +347,7 @@
               <div class="error-row small"><code>{e.path}</code><span class="muted">{e.message}</span></div>
             {/each}
           </section>
+        {/if}
         {/if}
       {:else if !error}
         <div class="empty muted">Otwórz vault, żeby zobaczyć projekty.</div>
@@ -622,8 +674,25 @@
     border-right: none;
   }
 
-  .module:hover {
+  .module:hover:not(:disabled) {
     background: var(--surface-sunken);
+  }
+
+  .module:disabled {
+    cursor: default;
+    color: inherit;
+  }
+
+  .placeholder {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 22px 20px;
+  }
+
+  .placeholder-title {
+    font-weight: 600;
+    margin-bottom: 2px;
   }
 
   .module-head {

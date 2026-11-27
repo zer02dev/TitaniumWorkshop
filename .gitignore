@@ -21,3 +21,6 @@
 
 # Claude Code (lokalne ustawienia)
 .claude/settings.local.json
+
+# Kosz przykładowego vaulta
+/examples/vault/.titanium/trash/

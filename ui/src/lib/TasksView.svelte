@@ -1,0 +1,535 @@
+<script lang="ts">
+  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import Icon from "./Icon.svelte";
+  import TaskDetail from "./TaskDetail.svelte";
+  import { plural } from "./text";
+  import {
+    TASK_STATUSES,
+    dueDate,
+    formatDue,
+    isOverdue,
+    progress,
+    statusLabel,
+    taskStatus,
+    type TaskStatus,
+  } from "./tasks";
+
+  let {
+    project,
+    region,
+    version,
+  }: {
+    project: string;
+    region: string;
+    /** Rośnie przy każdej zmianie plików w vaulcie: wtedy przeładowujemy listę. */
+    version: number;
+  } = $props();
+
+  type ViewMode = "kanban" | "list";
+
+  let tasks = $state<ObjectData[]>([]);
+  let loaded = $state(false);
+  let error = $state<string | null>(null);
+  let view = $state<ViewMode>((localStorage.getItem("tasks.view") as ViewMode) ?? "kanban");
+  let selectedPath = $state<string | null>(null);
+  let focusNew = $state(false);
+  let dragging = $state<string | null>(null);
+  let dropTarget = $state<TaskStatus | null>(null);
+
+  const selected = $derived(tasks.find((t) => t.path === selectedPath) ?? null);
+  const order = (s: TaskStatus) => TASK_STATUSES.findIndex((x) => x.key === s);
+  const sorted = $derived(
+    [...tasks].sort(
+      (a, b) => order(taskStatus(a)) - order(taskStatus(b)) || a.title.localeCompare(b.title, "pl"),
+    ),
+  );
+
+  $effect(() => {
+    localStorage.setItem("tasks.view", view);
+  });
+
+  // Przeładowanie przy zmianie regionu albo plików w vaulcie.
+  $effect(() => {
+    void version;
+    load(project, region);
+  });
+
+  // Zmiana regionu zamyka panel szczegółów.
+  let lastRegion = "";
+  $effect(() => {
+    const key = `${project}/${region}`;
+    if (key !== lastRegion) {
+      lastRegion = key;
+      selectedPath = null;
+      loaded = false;
+    }
+  });
+
+  async function load(p: string, r: string) {
+    try {
+      const list = await backend.list(p, r, "task");
+      if (p === project && r === region) {
+        tasks = list;
+        loaded = true;
+      }
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    error = null;
+    try {
+      return await fn();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function create(status: TaskStatus = "do-zrobienia") {
+    const t = await run(() => backend.create(project, region, "task", "Nowe zadanie", status));
+    if (!t) return;
+    tasks = [...tasks, t];
+    selectedPath = t.path;
+    focusNew = true;
+  }
+
+  async function save(path: string, patch: ObjectPatch) {
+    const t = await run(() => backend.update(path, patch));
+    if (t) tasks = tasks.map((x) => (x.path === path ? t : x));
+  }
+
+  async function remove(path: string) {
+    await run(() => backend.remove(path));
+    tasks = tasks.filter((x) => x.path !== path);
+    if (selectedPath === path) selectedPath = null;
+  }
+
+  function open(t: ObjectData) {
+    focusNew = false;
+    selectedPath = t.path;
+  }
+
+  function drop(status: TaskStatus) {
+    const path = dragging;
+    dragging = null;
+    dropTarget = null;
+    const t = tasks.find((x) => x.path === path);
+    if (t && taskStatus(t) !== status) {
+      // Od razu przesuwamy kartę, zapis leci w tle.
+      tasks = tasks.map((x) => (x.path === path ? { ...x, status } : x));
+      save(t.path, { status });
+    }
+  }
+</script>
+
+{#snippet meta(t: ObjectData)}
+  {@const p = progress(t)}
+  {@const due = dueDate(t)}
+  {#if p.total > 0}
+    <span class="progress" title="Checklista">
+      <span class="bar"><span style:width="{(p.done / p.total) * 100}%"></span></span>
+      <span class="num">{p.done}/{p.total}</span>
+    </span>
+  {/if}
+  {#if due}
+    <span class="due" class:overdue={isOverdue(t)} title="Termin">
+      <Icon name="calendar" size={12} />
+      <span class="num">{formatDue(due)}</span>
+    </span>
+  {/if}
+{/snippet}
+
+<div class="tasks" class:with-detail={selected}>
+  <div class="main-col">
+    <div class="toolbar">
+      <div class="segmented">
+        <button class="seg" class:active={view === "kanban"} onclick={() => (view = "kanban")}>
+          <Icon name="kanban" size={14} /> Tablica
+        </button>
+        <button class="seg" class:active={view === "list"} onclick={() => (view = "list")}>
+          <Icon name="list" size={14} /> Lista
+        </button>
+      </div>
+      <span class="muted small num">{tasks.length} {plural(tasks.length, "zadanie", "zadania", "zadań")}</span>
+      <button class="btn primary new" onclick={() => create()}>
+        <Icon name="plus" size={14} /> Nowe zadanie
+      </button>
+    </div>
+
+    {#if error}
+      <div class="alert small"><Icon name="warning" size={14} /> {error}</div>
+    {/if}
+
+    {#if !loaded}
+      <div class="empty muted">Wczytywanie…</div>
+    {:else if view === "kanban"}
+      <div class="board">
+        {#each TASK_STATUSES as s (s.key)}
+          {@const col = sorted.filter((t) => taskStatus(t) === s.key)}
+          <section
+            class="column"
+            class:drop={dropTarget === s.key && dragging}
+            role="list"
+            aria-label={s.label}
+            ondragover={(e) => {
+              e.preventDefault();
+              dropTarget = s.key;
+            }}
+            ondragleave={(e) => {
+              if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) dropTarget = null;
+            }}
+            ondrop={(e) => {
+              e.preventDefault();
+              drop(s.key);
+            }}
+          >
+            <header class="col-head">
+              <span class="status-dot {s.key}"></span>
+              <span class="col-title">{s.label}</span>
+              <span class="num faint">{col.length}</span>
+              <button class="col-add" title="Dodaj zadanie" onclick={() => create(s.key)}>
+                <Icon name="plus" size={13} />
+              </button>
+            </header>
+            <div class="cards">
+              {#each col as t (t.path)}
+                <div
+                  class="task-card"
+                  class:selected={t.path === selectedPath}
+                  class:dragging={dragging === t.path}
+                  role="listitem"
+                  draggable="true"
+                  ondragstart={(e) => {
+                    dragging = t.path;
+                    e.dataTransfer?.setData("text/plain", t.path);
+                  }}
+                  ondragend={() => {
+                    dragging = null;
+                    dropTarget = null;
+                  }}
+                >
+                  <button class="card-btn" onclick={() => open(t)}>
+                    <span class="task-title" class:done={s.key === "zrobione"}>{t.title}</span>
+                    <span class="task-meta">{@render meta(t)}</span>
+                  </button>
+                </div>
+              {/each}
+            </div>
+          </section>
+        {/each}
+      </div>
+    {:else}
+      <div class="card list">
+        {#each sorted as t (t.path)}
+          {@const st = taskStatus(t)}
+          <button class="row" class:selected={t.path === selectedPath} onclick={() => open(t)}>
+            <span class="status-dot {st}"></span>
+            <span class="task-title" class:done={st === "zrobione"}>{t.title}</span>
+            <span class="task-meta">{@render meta(t)}</span>
+            <span class="tag">{statusLabel(st)}</span>
+          </button>
+        {:else}
+          <p class="empty-row muted">Brak zadań w tym regionie.</p>
+        {/each}
+      </div>
+    {/if}
+  </div>
+
+  {#if selected}
+    <aside class="card side">
+      <TaskDetail
+        task={selected}
+        autofocus={focusNew}
+        onsave={(patch) => save(selected.path, patch)}
+        onremove={() => remove(selected.path)}
+        onclose={() => (selectedPath = null)}
+      />
+    </aside>
+  {/if}
+</div>
+
+<style>
+  .tasks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .tasks.with-detail {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  .tasks.with-detail .board {
+    grid-template-columns: repeat(4, minmax(140px, 1fr));
+  }
+
+  .main-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .toolbar .new {
+    margin-left: auto;
+  }
+
+  .segmented {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--metal-border);
+    border-radius: 8px;
+    background: var(--metal);
+    box-shadow: var(--metal-highlight);
+  }
+
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .seg.active {
+    background: var(--surface);
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-raised);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* Tablica */
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(190px, 1fr));
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .column {
+    display: flex;
+    flex-direction: column;
+    min-height: 220px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, 0.45);
+    transition:
+      border-color 0.12s,
+      background 0.12s;
+  }
+
+  .column.drop {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .col-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 8px 8px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--metal);
+    box-shadow: var(--metal-highlight);
+    border-radius: var(--radius) var(--radius) 0 0;
+    font-size: 12.5px;
+  }
+
+  .col-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+    color: var(--metal-ink);
+  }
+
+  .col-add {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .col-add:hover {
+    border-color: var(--line-strong);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .task-card {
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    transition:
+      border-color 0.12s,
+      box-shadow 0.12s;
+  }
+
+  .task-card:hover {
+    border-color: var(--metal-border);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .task-card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+
+  .task-card.dragging {
+    opacity: 0.45;
+  }
+
+  .card-btn {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    width: 100%;
+    padding: 9px 10px;
+    border: none;
+    background: none;
+    text-align: left;
+    cursor: grab;
+  }
+
+  .task-title {
+    font-weight: 550;
+  }
+
+  .task-title.done {
+    color: var(--faint);
+    text-decoration: line-through;
+  }
+
+  .task-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+
+  .task-meta:empty {
+    display: none;
+  }
+
+  .progress {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .bar {
+    width: 44px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+    overflow: hidden;
+  }
+
+  .bar span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+  }
+
+  .due {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .due.overdue {
+    color: var(--danger);
+    font-weight: 600;
+  }
+
+  /* Lista */
+
+  .list .row {
+    display: grid;
+    grid-template-columns: auto 1fr auto 110px;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 14px;
+    border: none;
+    border-bottom: 1px solid var(--line);
+    background: none;
+    text-align: left;
+  }
+
+  .list .row:last-child {
+    border-bottom: none;
+  }
+
+  .list .row:hover {
+    background: var(--surface-sunken);
+  }
+
+  .list .row.selected {
+    background: var(--accent-soft);
+  }
+
+  .list .tag {
+    justify-self: start;
+  }
+
+  .empty-row {
+    margin: 0;
+    padding: 14px;
+  }
+
+  .empty {
+    padding: 40px 0;
+    text-align: center;
+  }
+
+  .alert {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid #e7c6c6;
+    border-radius: var(--radius);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  /* Panel szczegółów */
+
+  .side {
+    position: sticky;
+    top: 0;
+    height: calc(100vh - 52px - 40px - 60px);
+    min-height: 420px;
+    overflow-y: auto;
+  }
+</style>

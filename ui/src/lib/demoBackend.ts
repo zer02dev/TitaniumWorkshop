@@ -1,0 +1,205 @@
+// Backend demo w pamięci, do podglądu UI w przeglądarce bez Rusta.
+// Odwzorowuje examples/vault i zachowuje się jak prawdziwy rdzeń.
+import type {
+  Backend,
+  ObjectData,
+  ObjectPatch,
+  ObjectRef,
+  ObjectType,
+  ProjectSummary,
+  VaultSummary,
+} from "./api";
+
+const FOLDERS: Partial<Record<ObjectType, string>> = {
+  assumption: "assumptions",
+  plan: "plans",
+  task: "tasks",
+  note: "notes",
+  part: "parts",
+  spec: "specs",
+  log: "log",
+  expense: "expenses",
+};
+
+const PROJECTS: Record<string, { title: string; regions: Record<string, string> }> = {
+  e36: {
+    title: "BMW E36 328i Turbo",
+    regions: { silnik: "Silnik", zawieszenie: "Zawieszenie" },
+  },
+};
+
+let seq = 0;
+
+function obj(
+  type: ObjectType,
+  region: string | null,
+  slug: string,
+  title: string,
+  status: string | null,
+  fields: Record<string, unknown> = {},
+  body = "\n",
+): ObjectData {
+  const folder = FOLDERS[type];
+  const path = region
+    ? `projects/e36/regions/${region}/${folder}/${slug}.md`
+    : `projects/e36/${folder}/${slug}.md`;
+  return {
+    id: `DEMO${String(++seq).padStart(4, "0")}`,
+    object_type: type,
+    title,
+    status,
+    project: "e36",
+    region,
+    path,
+    fields,
+    body,
+  };
+}
+
+let objects: ObjectData[] = [
+  obj("assumption", null, "budzet", "Budżet całkowity 40 000 zł", "aktywne", { kind: "ograniczenie" }),
+  obj("assumption", null, "cel-moc", "300 KM na kołach", "aktywne", { kind: "cel" }),
+  obj("assumption", "silnik", "turbo-zamiast-kompresora", "Turbo zamiast kompresora", "aktywne", {
+    kind: "decyzja",
+  }),
+  obj("plan", "silnik", "mapa-ecu", "Mapa ECU pod turbo", "research"),
+  obj(
+    "task",
+    "silnik",
+    "demontaz-kolektora",
+    "Demontaż kolektora wydechowego",
+    "zrobione",
+    {},
+    "\n- [x] Odkręcić osłony\n- [x] Zdjąć kolektor\n",
+  ),
+  obj(
+    "task",
+    "silnik",
+    "montaz-turbo",
+    "Montaż turbo",
+    "w-trakcie",
+    { due: "2026-12-15" },
+    "\n## Plan\n- [x] Zdjąć stary kolektor\n- [ ] Zamontować turbo\n- [ ] Podpiąć olej i wodę\n\nSprawdzić luz na wałku przed montażem.\n",
+  ),
+  obj("task", "silnik", "wymiana-uszczelki", "Wymiana uszczelki pod głowicą", "wstrzymane", {
+    due: "2026-11-20",
+  }),
+  obj("note", "silnik", "pomiar-kompresji", "Pomiar kompresji 12.11", null),
+  obj("part", "silnik", "turbo-gt2860", "Turbosprężarka Garrett GT2860RS", "zamowiona"),
+  obj("spec", "silnik", "olej", "Olej silnikowy", null),
+  obj(
+    "task",
+    "zawieszenie",
+    "wymiana-amortyzatorow",
+    "Wymiana amortyzatorów na gwintowane",
+    "do-zrobienia",
+  ),
+  obj("part", "zawieszenie", "gwint", "Zawieszenie gwintowane", "planowana"),
+];
+
+const toRef = (o: ObjectData): ObjectRef => ({
+  id: o.id,
+  object_type: o.object_type,
+  title: o.title,
+  status: o.status,
+  kind: typeof o.fields.kind === "string" ? o.fields.kind : null,
+  path: o.path,
+});
+
+function summary(): VaultSummary {
+  const projects: ProjectSummary[] = Object.entries(PROJECTS).map(([slug, p]) => ({
+    slug,
+    title: p.title,
+    status: "w-trakcie",
+    assumptions: objects
+      .filter((o) => o.project === slug && o.region === null && o.object_type === "assumption")
+      .map(toRef),
+    regions: Object.entries(p.regions).map(([rslug, title]) => {
+      const inRegion = objects.filter((o) => o.project === slug && o.region === rslug);
+      const counts: Partial<Record<ObjectType, number>> = {};
+      for (const o of inRegion) {
+        if (o.object_type !== "assumption") counts[o.object_type] = (counts[o.object_type] ?? 0) + 1;
+      }
+      return {
+        slug: rslug,
+        title,
+        assumptions: inRegion.filter((o) => o.object_type === "assumption").map(toRef),
+        counts,
+      };
+    }),
+  }));
+  return { id: "demo", root: "examples/vault", projects, errors: [] };
+}
+
+function slugify(title: string): string {
+  const map: Record<string, string> = { ą: "a", ć: "c", ę: "e", ł: "l", ń: "n", ó: "o", ś: "s", ź: "z", ż: "z" };
+  const s = title
+    .toLowerCase()
+    .replace(/[ąćęłńóśźż]/g, (c) => map[c] ?? c)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/, "");
+  return s || "bez-tytulu";
+}
+
+const clone = <T>(v: T): T => structuredClone(v);
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((cb) => cb());
+
+export const demoBackend: Backend = {
+  demo: true,
+  async exampleVaultPath() {
+    return "examples/vault";
+  },
+  async openVault() {
+    return summary();
+  },
+  async summary() {
+    return summary();
+  },
+  async list(project, region, objectType) {
+    return clone(
+      objects
+        .filter((o) => o.project === project && o.region === region && o.object_type === objectType)
+        .sort((a, b) => a.path.localeCompare(b.path)),
+    );
+  },
+  async create(project, region, objectType, title, status) {
+    const t = title.trim() || "Bez tytułu";
+    const base = slugify(t);
+    let slug = base;
+    for (let n = 2; objects.some((o) => o.path.endsWith(`/${slug}.md`) && o.region === region); n++) {
+      slug = `${base}-${n}`;
+    }
+    const o = obj(objectType, region, slug, t, status ?? null);
+    o.project = project;
+    objects.push(o);
+    changed();
+    return clone(o);
+  },
+  async update(path, patch: ObjectPatch) {
+    const o = objects.find((x) => x.path === path);
+    if (!o) throw new Error(`Nie znaleziono: ${path}`);
+    if (patch.title !== undefined) {
+      if (!patch.title.trim()) throw new Error("tytuł nie może być pusty");
+      o.title = patch.title.trim();
+    }
+    if (patch.status !== undefined) o.status = patch.status || null;
+    if (patch.body !== undefined) o.body = patch.body;
+    for (const [k, v] of Object.entries(patch.fields ?? {})) {
+      if (v === null) delete o.fields[k];
+      else o.fields[k] = v;
+    }
+    changed();
+    return clone(o);
+  },
+  async remove(path) {
+    objects = objects.filter((o) => o.path !== path);
+    changed();
+  },
+  async onChange(cb) {
+    listeners.add(cb);
+    return () => listeners.delete(cb);
+  },
+};

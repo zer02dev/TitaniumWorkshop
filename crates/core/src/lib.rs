@@ -6,10 +6,12 @@
 pub mod error;
 pub mod frontmatter;
 pub mod model;
+pub mod store;
 pub mod vault;
 
 pub use error::{Error, Result};
-pub use model::{new_id, Meta, Object, ObjectRef, ObjectType};
+pub use model::{new_id, Meta, Object, ObjectData, ObjectPatch, ObjectRef, ObjectType};
+pub use store::slugify;
 pub use vault::{
     ProjectSummary, RegionSummary, ScanError, ScanReport, Vault, VaultConfig, VaultSummary,
     DEFAULT_REGIONS,
