@@ -13,3 +13,6 @@ thiserror.workspace = true
 getrandom = "0.4"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "query", "rustls-no-provider"] }
+
+[dev-dependencies]
+ulid.workspace = true

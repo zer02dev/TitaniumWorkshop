@@ -3,8 +3,10 @@ name: titanium-server
 
 services:
   titanium-server:
-    # Dokładny obraz (digest), żeby nic nie zmieniło się samo.
+    # Obraz wczytany wcześniej z pliku. Docker nigdy nie pobiera go sam,
+    # więc nic nie zmieni się bez wiedzy właściciela serwera.
     image: ${TITANIUM_IMAGE:?ustaw TITANIUM_IMAGE w .env}
+    pull_policy: never
     command: ["serve", "--host-status", "/host/status.json"]
     restart: unless-stopped
     # Serwer kończy rozpoczęte żądania i porządkuje bazę.

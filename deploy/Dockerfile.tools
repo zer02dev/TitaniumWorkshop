@@ -1,0 +1,7 @@
+# Narzędzia dla check.sh. Ten obraz nie trafia na serwer.
+FROM rust:1.100-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67
+RUN set -eu; \
+    packages="btrfs-progs e2fsprogs gcc-x86-64-linux-gnu procps python3 qemu-user shellcheck"; \
+    if [ "$(dpkg --print-architecture)" != amd64 ]; then packages="$packages libc6-dev-amd64-cross"; fi; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends $packages
