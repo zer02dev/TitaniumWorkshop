@@ -7,6 +7,7 @@
 //! i swój stan przez cechy `VaultFs`, `Remote` i `StateStore`. Protokół
 //! i scalanie nie używają plików ani sieci.
 
+pub mod api;
 pub mod disk;
 pub mod engine;
 pub mod fs;
@@ -23,6 +24,6 @@ mod testing;
 #[cfg(test)]
 mod tests;
 
-pub use engine::{connect, reset, sync, Approval, Paused, Report, SyncError, SyncResult};
+pub use engine::{connect, reset, sync, vault_id, Approval, Paused, Report, SyncError, SyncResult};
 pub use hash::Hash;
 pub use path::{PathError, SyncPath};

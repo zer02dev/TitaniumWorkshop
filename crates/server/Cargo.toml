@@ -1,0 +1,28 @@
+[package]
+name = "titanium-server"
+description = "Serwer synchronizacji TitaniumWorkshop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+titanium-core = { path = "../core" }
+titanium-sync = { path = "../sync" }
+serde.workspace = true
+serde_json.workspace = true
+ulid.workspace = true
+getrandom = "0.4"
+axum = { version = "0.8", default-features = false, features = ["json", "query", "http1", "tokio"] }
+futures-util = { version = "0.3", default-features = false }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["http1", "server", "server-graceful", "service", "tokio"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+tokio-util = { version = "0.7", features = ["io"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+rustix = { version = "1", features = ["fs", "process"] }
+
+[dev-dependencies]
+titanium-client = { path = "../client" }

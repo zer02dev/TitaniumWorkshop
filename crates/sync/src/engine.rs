@@ -98,9 +98,18 @@ pub enum SyncError {
 }
 
 /// Przygotowuje stan nowego połączenia. Niczego jeszcze nie synchronizuje.
+///
+/// Po ponownym sparowaniu urządzenie ma nowy identyfikator, ale wspólna
+/// historia zostaje. Kolejkę trzeba przygotować od nowa, bo serwer nie uzna
+/// operacji wysłanych ze starego identyfikatora. Te, które już przyjął,
+/// wrócą jako zwykłe zmiany z serwera.
 pub fn connect(store: &mut dyn StateStore, vault_id: &str, device_id: &str) -> Result<(), SyncError> {
     match store.load()? {
         Some(state) if state.vault_id == vault_id && state.device_id == device_id => Ok(()),
+        Some(state) if state.vault_id == vault_id => {
+            let state = State { device_id: device_id.into(), outbox: Vec::new(), ..state };
+            Ok(store.save(&state)?)
+        }
         Some(_) => Err(SyncError::OtherVault),
         None => Ok(store.save(&State::new(vault_id, device_id))?),
     }
@@ -1173,7 +1182,8 @@ fn blob_of(content: &[u8]) -> Blob {
     Blob { hash: Hash::of(content), size: content.len() as u64 }
 }
 
-fn vault_id(content: &[u8]) -> Option<String> {
+/// `id` z treści `vault.toml`.
+pub fn vault_id(content: &[u8]) -> Option<String> {
     let table: toml::Table = std::str::from_utf8(content).ok()?.parse().ok()?;
     Some(table.get("id")?.as_str()?.to_string())
 }

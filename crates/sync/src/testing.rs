@@ -441,6 +441,13 @@ impl Device {
         device
     }
 
+    /// To samo urządzenie po ponownym sparowaniu.
+    pub fn pair_again(&mut self, id: &str) {
+        self.restart();
+        self.id = id.into();
+        engine::connect(&mut self.store(), VAULT, id).unwrap();
+    }
+
     fn store(&self) -> MemStore {
         MemStore { saved: self.saved.clone(), faults: self.faults.clone(), loaded: false }
     }

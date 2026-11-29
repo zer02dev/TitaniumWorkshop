@@ -602,6 +602,24 @@ fn lost_reply_does_not_repeat_the_operation() {
     assert_eq!((d[1].read("inbox/a.md").as_deref(), d[1].conflict_count()), (Some("c"), 0));
 }
 
+#[test]
+fn pairing_again_at_every_step_keeps_the_history() {
+    for step in 1..80 {
+        let mut d = pair(&[("inbox/a.md", "a"), ("inbox/b.md", "b")]);
+        d[0].write("inbox/a.md", "nowe");
+        d[0].delete("inbox/b.md");
+        d[0].write("inbox/c.md", "c");
+        d[0].restart();
+        d[0].faults.borrow_mut().crash_at = Some(step);
+        let _ = d[0].sync();
+        d[0].pair_again("mac2");
+        // Bez ponownego łączenia vaulta: usunięcie nadal jest usunięciem.
+        converge(&d);
+        assert_eq!((d[1].names(), d[1].conflict_count()), (vec!["inbox/a.md".into(), "inbox/c.md".into()], 0));
+        assert_eq!(d[1].read("inbox/a.md").as_deref(), Some("nowe"));
+    }
+}
+
 // --- Awaria i edycja w każdym kroku ---
 
 /// Wszystkie rodzaje zmian naraz. Pierwsze urządzenie już je wysłało.

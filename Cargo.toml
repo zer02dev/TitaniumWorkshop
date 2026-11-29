@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/sync", "app"]
+members = ["crates/core", "crates/sync", "crates/client", "crates/server", "app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -25,6 +25,12 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Serwer: błąd w jednym żądaniu nie może zatrzymać całego programu.
+[profile.server]
+inherits = "release"
+opt-level = 3
+panic = "unwind"
 
 # Liczenie skrótów bez optymalizacji jest kilkadziesiąt razy wolniejsze.
 [profile.dev.package.sha2]

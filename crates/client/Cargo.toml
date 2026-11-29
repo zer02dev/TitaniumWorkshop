@@ -1,0 +1,15 @@
+[package]
+name = "titanium-client"
+description = "Połączenie TitaniumWorkshop z serwerem synchronizacji"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+titanium-sync = { path = "../sync" }
+serde.workspace = true
+thiserror.workspace = true
+getrandom = "0.4"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "query", "rustls-no-provider"] }
