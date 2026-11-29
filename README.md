@@ -85,7 +85,7 @@ Across all modules:
 
 - **`crates/core`** has no UI or Tauri dependencies. It parses and writes objects, resolves links and backlinks and stores attachments, so the same code can later power a sync server, a CLI or a WebAssembly build.
 - **`crates/sync`** is the engine for the upcoming self-hosted sync (not used by the app yet): three-way merging, conflict copies and crash-safe state, tested against an in-memory server.
-- **`crates/server`** and **`crates/client`** are the sync server (Linux and macOS) and its HTTPS client. The server keeps every file version and an append-only log in SQLite, and devices trust it by its pinned key instead of a domain. They are tested together but not released or used by the app yet.
+- **`crates/server`** and **`crates/client`** are the sync server (Linux and macOS) and its HTTPS client. The server keeps every file version and an append-only log in SQLite, and devices trust it by its pinned key instead of a domain. They are tested together but not used by the app yet. See [`deploy`](deploy/README.md) for the container setup.
 - **`app`** is a thin Tauri layer: it exposes the core as commands and watches the vault folder for changes.
 - **`ui`** is a Svelte 5 single-page app. It also runs in a plain browser with an in-memory demo backend, which is handy for UI work.
 

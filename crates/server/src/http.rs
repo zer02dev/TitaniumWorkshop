@@ -267,6 +267,11 @@ async fn info(State(app): AppState) -> Json<Info> {
     Json(Info { api: API_VERSION, version: env!("CARGO_PKG_VERSION").into(), max_blob: app.storage.max_blob })
 }
 
+/// Czy działa baza i czy podłączony jest właściwy dysk z danymi.
+async fn health(State(app): AppState) -> Reply<()> {
+    run(app, |app| app.storage.check_instance(&app.db)).await
+}
+
 async fn pair(State(app): AppState, JsonBody(request): JsonBody<PairRequest>) -> Reply<Me> {
     run(app, move |app| {
         {
@@ -561,6 +566,7 @@ async fn not_found(uri: Uri) -> Error {
 pub fn router(app: Arc<App>) -> Router {
     let api = Router::new()
         .route("/info", get(info))
+        .route("/health", get(health))
         .route("/pair", post(pair))
         .route("/me", get(me))
         .route("/vaults", get(vaults).post(create_vault))

@@ -1,0 +1,10 @@
+[Unit]
+Description=Co 15 minut zapisuje stan komputera dla panelu TitaniumWorkshop
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

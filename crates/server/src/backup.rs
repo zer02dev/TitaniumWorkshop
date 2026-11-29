@@ -117,6 +117,9 @@ fn prepare(from: &Path, dir: &Path, storage: &Storage, allow_missing: bool) -> R
         return Err(Error::Internal(format!("brakuje {missing} treści (mimo to odtwórz: --allow-missing)")));
     }
     db.revoke_everything(now_ms())?;
+    // Kopia plików może być nowsza niż ta baza, więc trzeba ją zbudować od
+    // nowa. Starą odłoży serwer przy starcie, już z nową bazą.
+    db.forget_mirror(mirror::SET_ASIDE, &Ulid::new().to_string())?;
     db.checkpoint()?;
     drop(db);
     File::open(&path)?.sync_all()?;
@@ -229,6 +232,55 @@ mod tests {
         let old = old.into_iter().find(|p| p.to_string_lossy().contains("before-restore")).unwrap();
         let old = Db::open(&old.join("server.db")).unwrap();
         assert_eq!(old.history(&t.admin, "V1", &HistoryQuery::default()).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn restore_keeps_newer_readable_files_and_builds_a_new_copy() {
+        let (t, s) = setup();
+        add(&t, &s, "1", "a");
+        // W eksporcie jest już zapisane, że kopia pliku jest aktualna.
+        mirror::refresh(&t.db, &s, "V1").unwrap();
+        export(&t.dir, &s).unwrap();
+        add(&t, &s, "2", "b");
+        mirror::refresh(&t.db, &s, "V1").unwrap();
+        let files = s.vault_dir("V1").join("files");
+        fs::write(files.join("inbox/1.md"), "nowsza treść").unwrap();
+        // Vault, którego nie ma jeszcze w eksporcie.
+        let unknown = s.vault_dir("V3").join("files/inbox");
+        fs::create_dir_all(&unknown).unwrap();
+        fs::write(unknown.join("x.md"), "x").unwrap();
+
+        t.db.checkpoint().unwrap();
+        restore(&s.export_dir().join("server.db"), &t.dir, &s, false).unwrap();
+        let db = Db::open(&db_path(&t.dir)).unwrap();
+        let aside = || {
+            let mut found = Vec::new();
+            for vault in ["V1", "V3"] {
+                for entry in fs::read_dir(s.vault_dir(vault)).unwrap() {
+                    let path = entry.unwrap().path();
+                    if path.file_name().unwrap().to_string_lossy().starts_with("files-before-restore-") {
+                        found.push(path);
+                    }
+                }
+            }
+            found
+        };
+        // Awaria po zmianie nazwy pierwszego folderu, a przed zapisem w bazie.
+        let id = db.meta(mirror::SET_ASIDE).unwrap().unwrap();
+        fs::rename(&files, s.vault_dir("V1").join(format!("files-before-restore-{id}"))).unwrap();
+        for _ in 0..2 {
+            mirror::set_aside(&db, &s).unwrap();
+            mirror::refresh(&db, &s, "V1").unwrap();
+            assert_eq!(fs::read_to_string(files.join("inbox/1.md")).unwrap(), "a");
+            assert!(!files.join("inbox/2.md").exists());
+            let old = aside();
+            assert_eq!(old.len(), 2);
+            assert_eq!(fs::read_to_string(old[0].join("inbox/1.md")).unwrap(), "nowsza treść");
+            assert_eq!(fs::read_to_string(old[0].join("inbox/2.md")).unwrap(), "b");
+            assert_eq!(fs::read_to_string(old[1].join("inbox/x.md")).unwrap(), "x");
+        }
+        drop(db);
+        assert_eq!(verify(&t.dir, &s).unwrap(), [""; 0]);
     }
 
     #[test]

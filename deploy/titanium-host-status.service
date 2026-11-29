@@ -1,0 +1,15 @@
+[Unit]
+Description=Stan komputera dla panelu TitaniumWorkshop
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/titanium/host-status.py /etc/titanium-host-status.json /opt/appdata/titanium-server/host/status.json
+TimeoutStartSec=5min
+Nice=10
+# Root jest potrzebny do SMART i Btrfs, ale zapisywać wolno tylko tutaj.
+ProtectSystem=strict
+ReadWritePaths=/opt/appdata/titanium-server/host
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes

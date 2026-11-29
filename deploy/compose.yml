@@ -1,0 +1,42 @@
+# Ustawienia są w pliku .env obok (wzór: env.example).
+name: titanium-server
+
+services:
+  titanium-server:
+    # Dokładny obraz (digest), żeby nic nie zmieniło się samo.
+    image: ${TITANIUM_IMAGE:?ustaw TITANIUM_IMAGE w .env}
+    command: ["serve", "--host-status", "/host/status.json"]
+    restart: unless-stopped
+    # Serwer kończy rozpoczęte żądania i porządkuje bazę.
+    stop_grace_period: 40s
+    ports:
+      # Tylko podany adres. Docker omija zaporę systemu (np. ufw).
+      - "${TITANIUM_LISTEN:?ustaw TITANIUM_LISTEN w .env}:8443:8443"
+    volumes:
+      # Brak folderu to błąd, a nie powód do utworzenia pustego.
+      - type: bind
+        source: ${TITANIUM_STATE_DIR:?ustaw TITANIUM_STATE_DIR w .env}
+        target: /state
+        bind: { create_host_path: false }
+      # Jedno montowanie, żeby kopia plików mogła współdzielić miejsce.
+      - type: bind
+        source: ${TITANIUM_DATA_DIR:?ustaw TITANIUM_DATA_DIR w .env}
+        target: /data
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${TITANIUM_HOST_DIR:?ustaw TITANIUM_HOST_DIR w .env}
+        target: /host
+        read_only: true
+        bind: { create_host_path: false }
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }

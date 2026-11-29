@@ -591,6 +591,15 @@ impl Db {
         })
     }
 
+    /// Po odtworzeniu bazy: zapomina stan kopii i w tej samej transakcji
+    /// zapisuje, że starą trzeba odłożyć.
+    pub fn forget_mirror(&self, key: &str, id: &str) -> Result<()> {
+        self.write(|tx| {
+            tx.execute("DELETE FROM mirror", [])?;
+            set_meta(tx, key, id)
+        })
+    }
+
     /// Zapamiętuje, że te pliki w kopii są już aktualne.
     pub fn mirror_done(&self, vault: &str, tasks: &[&MirrorTask]) -> Result<()> {
         self.write(|tx| {

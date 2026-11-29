@@ -19,6 +19,12 @@ use ulid::Ulid;
 
 const VAULT: &str = "01TESTVAULT";
 
+/// `TW_SERVER_BIN` pozwala sprawdzić inny plik serwera, np. z obrazu
+/// Dockera uruchomiony w emulatorze procesora.
+fn program() -> std::ffi::OsString {
+    std::env::var_os("TW_SERVER_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_titanium-server").into())
+}
+
 struct Server {
     base: PathBuf,
     address: String,
@@ -49,7 +55,7 @@ impl Server {
     }
 
     fn command(&self, name: &str) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_titanium-server"));
+        let mut command = Command::new(program());
         command.arg(name).arg("--state").arg(self.base.join("state")).arg("--data").arg(self.base.join("data"));
         command
     }
@@ -703,6 +709,9 @@ fn database_restores_from_the_export() {
     mac.init();
     mac.write("inbox/a.md", "a");
     mac.sync();
+    wait_until("czytelna kopia", || server.files() == mac.files());
+    // Chwila na zapis w bazie, że ta kopia jest aktualna: eksport ma go objąć.
+    std::thread::sleep(Duration::from_millis(500));
     assert!(server.admin("export-db", &[]).status.success());
     let export = server.base.join("data/.server/db-export/server.db");
     let kept = server.base.join("export.db");
@@ -768,7 +777,73 @@ fn files_are_private_and_a_second_server_is_refused() {
     idle.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
     assert!(matches!(idle.read(&mut [0; 16]), Ok(0)));
     for bad in [&["serve", "--nieznana"][..], &["cos"], &["serve"]] {
-        let out = Command::new(env!("CARGO_BIN_EXE_titanium-server")).args(bad).stdin(Stdio::null()).output().unwrap();
+        let out = Command::new(program()).args(bad).stdin(Stdio::null()).output().unwrap();
         assert!(!out.status.success());
     }
+}
+
+#[test]
+fn health_check_notices_a_stopped_server_a_wrong_key_and_a_missing_disk() {
+    let server = Server::start(&[]);
+    let healthy = |server: &Server, address: &str| server.admin("health", &["--address", address]).status.success();
+    assert!(healthy(&server, &server.address));
+    // Zmienne zamiast opcji, jak w kontenerze.
+    let mut command = Command::new(program());
+    command.args(["health", "--address", &server.address]);
+    command.env("TITANIUM_STATE", server.base.join("state")).env("TITANIUM_DATA", server.base.join("data"));
+    assert!(command.status().unwrap().success());
+
+    let other = Server::start(&[]);
+    assert!(!healthy(&server, &other.address));
+
+    fs::rename(server.base.join("data"), server.base.join("wd")).unwrap();
+    fs::create_dir(server.base.join("data")).unwrap();
+    assert!(!healthy(&server, &server.address));
+    fs::remove_dir_all(server.base.join("data")).unwrap();
+    fs::rename(server.base.join("wd"), server.base.join("data")).unwrap();
+    assert!(healthy(&server, &server.address));
+    server.stop();
+    assert!(!healthy(&server, &server.address));
+}
+
+/// Fizyczne położenie fragmentów pliku na dysku.
+fn extents(path: &Path) -> Vec<String> {
+    assert!(Command::new("sync").arg(path).status().unwrap().success());
+    let out = Command::new("filefrag").args(["-v", "-b4096"]).arg(path).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let out = String::from_utf8(out.stdout).unwrap();
+    let physical = |line: &str| {
+        let mut parts = line.split(':').map(str::trim);
+        parts.next()?.parse::<u32>().ok()?;
+        parts.next()?;
+        Some(parts.next()?.to_string())
+    };
+    out.lines().filter_map(physical).collect()
+}
+
+#[test]
+#[ignore = "wymaga Linuksa, Btrfs w TMPDIR i programu filefrag"]
+fn readable_copy_shares_space_with_stored_versions() {
+    let server = Server::start(&[]);
+    let (admin, me) = server.pair_admin();
+    server.vault(&admin);
+    let mac = server.device("mac", &admin, &me.device_id);
+    mac.init();
+    let mut seed = 0x5eed_u64;
+    let content: Vec<u8> = (0..20_000_000).map(|_| random(&mut seed, 256) as u8).collect();
+    fs::create_dir_all(mac.path("inbox")).unwrap();
+    fs::write(mac.path("inbox/duzy.bin"), &content).unwrap();
+    mac.sync();
+    let vault = server.base.join("data").join(VAULT);
+    let copy = vault.join("files/inbox/duzy.bin");
+    wait_until("czytelna kopia", || copy.exists());
+
+    let hash = Hash::of(&content);
+    let stored = extents(&vault.join("blobs").join(&hash.as_str()[..2]).join(hash.as_str()));
+    assert!(!stored.is_empty());
+    assert_eq!(extents(&copy), stored);
+    // Dla porównania: zwykły zapis tej samej treści leży gdzie indziej.
+    let plain = server.base.join("zwykla");
+    fs::write(&plain, &content).unwrap();
+    assert_ne!(extents(&plain), stored);
 }

@@ -6,12 +6,13 @@
 
 use crate::db::{Db, MirrorTask};
 use crate::error::{Error, Result};
-use crate::storage::{copy_durable, create_dirs, Storage};
+use crate::storage::{copy_durable, create_dirs, sync_dir, Storage};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
 use titanium_core::fsutil::name_tail;
+use titanium_sync::api::valid_vault_id;
 use titanium_sync::disk::DiskFs;
 use titanium_sync::fs::{Outcome, VaultFs};
 use titanium_sync::protocol::Blob;
@@ -25,6 +26,34 @@ const BATCH: usize = 100;
 pub fn open(storage: &Storage, vault: &str) -> Result<DiskFs> {
     let files = create_dirs(&storage.data, &Path::new(vault).join("files"))?;
     Ok(DiskFs::new(files, storage.vault_dir(vault).join("replaced"), Arc::default(), u64::MAX)?)
+}
+
+/// Klucz w bazie: czytelne kopie trzeba odłożyć pod nazwą z tym identyfikatorem.
+pub const SET_ASIDE: &str = "set_aside_files";
+
+/// Po odtworzeniu bazy odkłada dotychczasowe `files/` wszystkich vaultów.
+/// Mogą zawierać pliki nowsze niż baza, także z vaultów, których ona nie zna.
+/// Trzeba to wywołać przed pierwszym [`refresh`]. Po awarii można ponowić.
+pub fn set_aside(db: &Db, storage: &Storage) -> Result<()> {
+    let Some(id) = db.meta(SET_ASIDE)?.filter(|id| !id.is_empty()) else {
+        return Ok(());
+    };
+    for entry in fs::read_dir(&storage.data)? {
+        let entry = entry?;
+        let known = entry.file_name().to_str().is_some_and(valid_vault_id);
+        if !known || !entry.file_type()?.is_dir() {
+            continue;
+        }
+        let vault = entry.path();
+        let target = vault.join(format!("files-before-restore-{id}"));
+        // Cel już jest = ten folder odłożyliśmy przed awarią.
+        if !target.try_exists()? && vault.join("files").try_exists()? {
+            fs::rename(vault.join("files"), &target)?;
+        }
+        sync_dir(&vault)?;
+    }
+    db.add_event("mirror_set_aside", &format!("files-before-restore-{id}"))?;
+    db.set_meta(SET_ASIDE, "")
 }
 
 /// Odświeża kopię vaulta. Zwraca problemy z pojedynczymi plikami.

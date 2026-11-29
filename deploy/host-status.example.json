@@ -1,0 +1,13 @@
+{
+  "disks": {
+    "SSD": "/dev/disk/by-id/...",
+    "WD": "/dev/disk/by-id/..."
+  },
+  "btrfs": ["/srv/data"],
+  "snapshots": "/srv/data/snapshots",
+  "services": {
+    "ssd-backup": "ssd-backup.service",
+    "btrbk": "btrbk.service",
+    "storage-check": "storage-check.service"
+  }
+}

@@ -8,14 +8,14 @@ use titanium_server::backup::{self, db_path};
 use titanium_server::db::{now_ms, Db};
 use titanium_server::http::{self, App};
 use titanium_server::storage::Storage;
-use titanium_server::{tls, Error, Result};
+use titanium_server::{mirror, tls, Error, Result};
 use titanium_sync::api::{valid_address, CreatePairing, PairingCode, Role};
 use tokio::signal::unix::{signal, SignalKind};
 
 const HELP: &str = "\
-titanium-server <polecenie> --state <folder> --data <folder> [opcje]
+titanium-server <polecenie> [opcje]
 
-Foldery:
+Foldery (opcje albo zmienne TITANIUM_STATE i TITANIUM_DATA):
   --state <folder>   baza i klucz serwera (SSD)
   --data <folder>    pliki vaultów; folder musi już istnieć
 
@@ -33,7 +33,13 @@ Polecenia:
       --replace                zastępuje obecną bazę (stara zostaje odłożona)
       --allow-missing          odtwarza mimo brakujących treści plików
   verify             sprawdza bazę, historię i wszystkie pliki
+  health             sprawdza, czy serwer działa (dla Dockera)
+      --address <ip:port>      domyślnie 127.0.0.1:8443
 ";
+
+/// Mniej niż limit procesów kontenera w `deploy/compose.yml`. Operacje na
+/// bazie i tak czekają na siebie.
+const BLOCKING_THREADS: usize = 64;
 
 const FLAGS: &[&str] = &["replace", "allow-missing"];
 
@@ -65,6 +71,16 @@ impl Args {
         self.get(name).ok_or_else(|| Error::bad(format!("podaj --{name}")))
     }
 
+    fn folder(&self, name: &str, variable: &str) -> Result<PathBuf> {
+        match self.get(name) {
+            Some(path) => Ok(path.into()),
+            None => std::env::var_os(variable)
+                .filter(|path| !path.is_empty())
+                .map(PathBuf::from)
+                .ok_or_else(|| Error::bad(format!("podaj --{name} albo ustaw {variable}"))),
+        }
+    }
+
     /// Liczba pomnożona przez `unit` (np. MB na bajty).
     fn size(&self, name: &str, default: u64, unit: u64) -> Result<u64> {
         let value = self.get(name).map_or(Ok(default), str::parse).ok();
@@ -94,21 +110,26 @@ fn run(args: &[String]) -> Result<bool> {
     };
     let allowed: &[&str] = match command.as_str() {
         "serve" => &["listen", "host-status", "max-file-mb", "reserve-gb"],
-        "pair-admin" => &["address"],
+        "pair-admin" | "health" => &["address"],
         "restore" => &["from", "replace", "allow-missing"],
         "export-db" | "verify" => &[],
         _ => return Err(Error::bad(format!("nieznane polecenie: {command} (lista: titanium-server help)"))),
     };
     let args = Args::parse(rest, allowed)?;
-    let state = PathBuf::from(args.need("state")?);
+    let state = args.folder("state", "TITANIUM_STATE")?;
     let storage = Storage {
-        data: args.need("data")?.into(),
+        data: args.folder("data", "TITANIUM_DATA")?,
         max_blob: args.size("max-file-mb", 200, 1024 * 1024)?,
         reserve: args.size("reserve-gb", 5, 1024 * 1024 * 1024)?,
     };
     match command.as_str() {
         "serve" => serve(&args, state, storage)?,
         "pair-admin" => pair_admin(&args, &state, &storage)?,
+        "health" => {
+            let address = args.get("address").unwrap_or("127.0.0.1:8443");
+            let address = address.parse().map_err(|_| Error::bad("adres musi mieć postać ip:port"))?;
+            tls::check_health(&state, address)?;
+        }
         "export-db" => {
             open_existing(&state, &storage)?;
             backup::export(&state, &storage)?;
@@ -160,13 +181,17 @@ fn serve(args: &Args, state: PathBuf, storage: Storage) -> Result<()> {
         tls::ensure_key(&state)?;
     }
     storage.check_instance(&db)?;
+    mirror::set_aside(&db, &storage)?;
     let (tls, fingerprint) = tls::load(&state)?;
     for vault in db.vault_ids()? {
         storage.clean_uploads(&vault)?;
     }
 
     let listen = args.get("listen").unwrap_or("0.0.0.0:8443");
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .max_blocking_threads(BLOCKING_THREADS)
+        .enable_all()
+        .build()?;
     let app = runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind(listen).await?;
         let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);

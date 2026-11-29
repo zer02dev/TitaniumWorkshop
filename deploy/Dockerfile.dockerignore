@@ -1,0 +1,12 @@
+# Do budowania trafia tylko to, co potrzebne.
+*
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!crates
+# Cargo sprawdza wszystkie części projektu, także aplikację.
+!app/Cargo.toml
+!app/build.rs
+!app/src
+# Wbudowana instrukcja nowego vaulta.
+!examples/vault/AGENTS.md
