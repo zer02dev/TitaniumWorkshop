@@ -17,6 +17,7 @@
 
 use crate::error::{Error, Result};
 use crate::frontmatter;
+use crate::fsutil::write_atomic;
 use crate::model::{new_id, Object, ObjectRef, ObjectType};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -167,10 +168,10 @@ impl Vault {
             hidden_modules: Vec::new(),
             extra: toml::Table::new(),
         };
-        fs::write(&cfg_path, toml::to_string(&config)?)?;
+        write_atomic(&cfg_path, toml::to_string(&config)?.as_bytes())?;
         let agents = root.join("AGENTS.md");
         if !agents.exists() {
-            fs::write(agents, AGENTS_MD)?;
+            write_atomic(&agents, AGENTS_MD.as_bytes())?;
         }
         Ok(Self { root, config })
     }
@@ -193,9 +194,7 @@ impl Vault {
     /// Zapisuje konfigurację (atomowo) i podmienia ją w pamięci.
     pub(crate) fn save_config(&mut self, config: VaultConfig) -> Result<()> {
         let path = Self::config_path(&self.root);
-        let tmp = path.with_extension("toml.tmp");
-        fs::write(&tmp, toml::to_string(&config)?)?;
-        fs::rename(&tmp, &path)?;
+        write_atomic(&path, toml::to_string(&config)?.as_bytes())?;
         self.config = config;
         Ok(())
     }

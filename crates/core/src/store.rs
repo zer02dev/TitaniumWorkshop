@@ -1,11 +1,12 @@
 //! Tworzenie, odczyt, edycja i usuwanie obiektów w vaulcie.
 //!
-//! Zapis jest atomowy (plik tymczasowy + rename), żeby iCloud czy edytor
-//! nigdy nie zobaczyły połowy pliku. Usunięte obiekty trafiają do
+//! Zapis jest atomowy i trwały (zob. `fsutil`), a zmiany sprawdzają, czy plik
+//! nie zmienił się w międzyczasie. Usunięte obiekty trafiają do
 //! `.titanium/trash/`, a nie znikają bezpowrotnie.
 
 use crate::error::{Error, Result};
 use crate::frontmatter;
+use crate::fsutil::{replace_if_unchanged, sync_parent, write_atomic};
 use crate::model::{new_id, Meta, Object, ObjectPatch, ObjectType};
 use crate::vault::Vault;
 use serde_yaml::Value;
@@ -15,6 +16,9 @@ use std::path::{Component, Path, PathBuf};
 
 /// Pola zarządzane przez typowane pola `Meta`; nie wolno ich ustawiać przez `fields`.
 const RESERVED_FIELDS: &[&str] = &["id", "type", "title", "status", "project", "region", "regions"];
+
+/// Ile razy ponawiamy zapis, gdy plik zmienia się w trakcie.
+pub(crate) const MAX_WRITE_ATTEMPTS: usize = 5;
 
 impl Vault {
     /// Zamienia ścieżkę względną z UI na bezpieczną ścieżkę wewnątrz vaulta.
@@ -141,38 +145,55 @@ impl Vault {
     }
 
     /// Nakłada zmiany na obiekt i zapisuje go. Nieznane pola zostają.
+    /// Gdy `patch.base` nie zgadza się z plikiem, zwraca [`Error::Conflict`]
+    /// i niczego nie zmienia.
     pub fn update_object(&self, rel: &str, patch: ObjectPatch) -> Result<Object> {
-        let mut obj = self.read_object(rel)?;
+        if patch.title.as_deref().is_some_and(|t| t.trim().is_empty()) {
+            return Err(Error::InvalidInput("tytuł nie może być pusty".into()));
+        }
+        if let Some(key) = patch.fields.keys().find(|k| RESERVED_FIELDS.contains(&k.as_str())) {
+            return Err(Error::InvalidInput(format!("pole `{key}` ustawia się osobno")));
+        }
+        self.modify_object(rel, |obj| {
+            check_base(obj, &patch)?;
+            if let Some(title) = &patch.title {
+                obj.meta.title = title.trim().to_string();
+            }
+            if let Some(status) = &patch.status {
+                obj.meta.status = Some(status.clone()).filter(|s| !s.is_empty());
+            }
+            if let Some(body) = &patch.body {
+                obj.body = body.clone();
+            }
+            for (key, value) in &patch.fields {
+                if value.is_null() {
+                    obj.meta.extra.remove(key);
+                } else {
+                    obj.meta.extra.insert(key.clone(), value.clone());
+                }
+            }
+            Ok(())
+        })
+    }
 
-        if let Some(title) = patch.title {
-            let title = title.trim();
-            if title.is_empty() {
-                return Err(Error::InvalidInput("tytuł nie może być pusty".into()));
-            }
-            obj.meta.title = title.to_string();
-        }
-        if let Some(status) = patch.status {
-            obj.meta.status = Some(status).filter(|s| !s.is_empty());
-        }
-        if let Some(body) = patch.body {
-            obj.body = body;
-        }
-        for (key, value) in patch.fields {
-            if RESERVED_FIELDS.contains(&key.as_str()) {
-                return Err(Error::InvalidInput(format!("pole `{key}` ustawia się osobno")));
-            }
-            if value.is_null() {
-                obj.meta.extra.remove(&key);
-            } else {
-                obj.meta.extra.insert(key, value);
+    /// Wczytuje obiekt, zmienia go i zapisuje z nowym `updated`. Jeśli plik
+    /// zmieni się w trakcie, powtarza całość na nowej treści, żeby jej nie zgubić.
+    pub(crate) fn modify_object(&self, rel: &str, change: impl Fn(&mut Object) -> Result<()>) -> Result<Object> {
+        let full = self.resolve(rel)?;
+        for _ in 0..MAX_WRITE_ATTEMPTS {
+            let src = fs::read_to_string(&full)?;
+            let (meta, body) = frontmatter::parse(&src)?;
+            let mut obj = Object { meta, body, path: PathBuf::from(rel) };
+            change(&mut obj)?;
+            obj.meta
+                .extra
+                .insert("updated".to_string(), Value::String(now_rfc3339()));
+            let text = frontmatter::render(&obj.meta, &obj.body)?;
+            if replace_if_unchanged(&full, src.as_bytes(), text.as_bytes())? {
+                return Ok(obj);
             }
         }
-        obj.meta
-            .extra
-            .insert("updated".to_string(), Value::String(now_rfc3339()));
-
-        self.write_object(&obj)?;
-        Ok(obj)
+        Err(Error::Conflict("plik ciągle zmienia się w innym programie".into()))
     }
 
     /// Przenosi obiekt do `.titanium/trash/`.
@@ -181,14 +202,22 @@ impl Vault {
         if !full.is_file() {
             return Err(Error::InvalidPath(rel.to_string()));
         }
-        let trash = self.root().join(".titanium").join("trash");
+        self.move_to_trash(&full)
+    }
+
+    /// Przenosi plik lub folder do kosza. ULID na początku nazwy sprawia, że
+    /// elementy o tej samej nazwie nigdy się nie nadpiszą.
+    pub(crate) fn move_to_trash(&self, full: &Path) -> Result<()> {
+        let trash = self.trash_dir();
         fs::create_dir_all(&trash)?;
-        let stamp = time::OffsetDateTime::now_utc().unix_timestamp();
         let name = full
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        fs::rename(&full, trash.join(format!("{stamp}-{name}")))?;
+        let target = trash.join(format!("{}-{}", new_id(), name_tail(&name, 200)));
+        fs::rename(full, &target)?;
+        sync_parent(&target);
+        sync_parent(full);
         Ok(())
     }
 
@@ -208,7 +237,8 @@ impl Vault {
 
     pub(crate) fn write_object(&self, obj: &Object) -> Result<()> {
         let full = self.resolve(&obj.path.to_string_lossy())?;
-        write_atomic(&full, &frontmatter::render(&obj.meta, &obj.body)?)
+        let text = frontmatter::render(&obj.meta, &obj.body)?;
+        Ok(write_atomic(&full, text.as_bytes())?)
     }
 
     /// Folder obiektów danego typu w regionie (ścieżka względna).
@@ -240,15 +270,75 @@ pub(crate) fn check_segment(s: &str) -> Result<()> {
     }
 }
 
-fn write_atomic(path: &Path, content: &str) -> Result<()> {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let tmp = path.with_file_name(format!(".{name}.tmp"));
-    fs::write(&tmp, content)?;
-    fs::rename(&tmp, path)?;
+/// Końcówka nazwy (z rozszerzeniem) o długości co najwyżej `max` bajtów.
+fn name_tail(name: &str, max: usize) -> &str {
+    let mut start = name.len().saturating_sub(max);
+    while !name.is_char_boundary(start) {
+        start += 1;
+    }
+    &name[start..]
+}
+
+/// Sprawdza, czy zmieniane wartości są na dysku takie jak na początku edycji.
+/// Jeśli na dysku jest już wartość docelowa, konfliktu nie ma.
+fn check_base(obj: &Object, patch: &ObjectPatch) -> Result<()> {
+    let Some(base) = &patch.base else {
+        return Ok(());
+    };
+    let conflict = |what: &str| Err(Error::Conflict(format!("{what} zmieniono w innym miejscu")));
+
+    if let (Some(new), Some(old)) = (&patch.title, &base.title) {
+        let now = obj.meta.title.trim();
+        if now != old.trim() && now != new.trim() {
+            return conflict("tytuł");
+        }
+    }
+    if let (Some(new), Some(old)) = (&patch.status, &base.status) {
+        let now = obj.meta.status.as_deref().unwrap_or("");
+        if now != old && now != new {
+            return conflict("status");
+        }
+    }
+    if let (Some(new), Some(old)) = (&patch.body, &base.body) {
+        if !same_text(&obj.body, old) && !same_text(&obj.body, new) {
+            return conflict("treść");
+        }
+    }
+    for (key, new) in &patch.fields {
+        if let Some(old) = base.fields.get(key) {
+            let now = obj.meta.extra.get(key).unwrap_or(&Value::Null);
+            if !same_value(now, old) && !same_value(now, new) {
+                return conflict(&format!("pole `{key}`"));
+            }
+        }
+    }
     Ok(())
+}
+
+/// Ta sama treść, pomijając końce linii i puste miejsce na początku i końcu.
+fn same_text(a: &str, b: &str) -> bool {
+    let norm = |s: &str| s.replace("\r\n", "\n").trim().to_string();
+    norm(a) == norm(b)
+}
+
+/// Ta sama wartość po przejściu przez JSON (UI nie odróżnia np. 5 od 5.0).
+fn same_value(a: &Value, b: &Value) -> bool {
+    match (serde_json::to_value(a), serde_json::to_value(b)) {
+        (Ok(a), Ok(b)) => same_json(&a, &b),
+        _ => a == b,
+    }
+}
+
+fn same_json(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    use serde_json::Value as J;
+    match (a, b) {
+        (J::Number(x), J::Number(y)) => x == y || x.as_f64() == y.as_f64(),
+        (J::Array(x), J::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_json(x, y)),
+        (J::Object(x), J::Object(y)) => {
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same_json(v, w)))
+        }
+        _ => a == b,
+    }
 }
 
 fn unique_file_name(dir: &Path, slug: &str, taken: &HashSet<String>) -> String {
@@ -314,6 +404,7 @@ pub(crate) fn now_rfc3339() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::ObjectBase;
 
     struct TempVault {
         vault: Vault,
@@ -472,5 +563,127 @@ mod tests {
             .list_objects("e36", "silnik", ObjectType::Task)
             .unwrap()
             .is_empty());
+    }
+
+    fn body_patch(body: &str, base: &str) -> ObjectPatch {
+        ObjectPatch {
+            body: Some(body.into()),
+            base: Some(ObjectBase { body: Some(base.into()), ..Default::default() }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn stale_body_is_a_conflict_and_keeps_the_file() {
+        let t = temp_vault();
+        let v = &t.vault;
+        let obj = v.create_object("e36", "silnik", ObjectType::Note, "Notatka", None).unwrap();
+        let rel = obj.path.to_string_lossy().into_owned();
+        v.update_object(&rel, body_patch("\nA\n", &obj.body)).unwrap();
+
+        // Ktoś inny (Obsidian, AI, synchronizacja) zmienia treść.
+        v.update_object(&rel, ObjectPatch { body: Some("\nZ zewnątrz\n".into()), ..Default::default() })
+            .unwrap();
+        let before = fs::read(t.dir.join(&rel)).unwrap();
+        let r = v.update_object(&rel, body_patch("\nMoje\n", "\nA\n"));
+        assert!(matches!(&r, Err(Error::Conflict(_))), "{r:?}");
+        assert!(r.unwrap_err().to_string().starts_with("konflikt zapisu"));
+        assert_eq!(fs::read(t.dir.join(&rel)).unwrap(), before);
+
+        // Różnice w końcach linii i pustych liniach na brzegach to nie konflikt.
+        v.update_object(&rel, body_patch("\nMoje\n", "Z zewnątrz\r\n")).unwrap();
+        // Ponowienie zapisu, który już się udał, też nie.
+        v.update_object(&rel, body_patch("\nMoje\n", "A")).unwrap();
+    }
+
+    #[test]
+    fn independent_changes_do_not_conflict() {
+        let t = temp_vault();
+        let v = &t.vault;
+        let obj = v
+            .create_object("e36", "silnik", ObjectType::Task, "Zadanie", Some("w-trakcie".into()))
+            .unwrap();
+        let rel = obj.path.to_string_lossy().into_owned();
+        v.update_object(&rel, ObjectPatch { body: Some("\nNowa treść\n".into()), ..Default::default() })
+            .unwrap();
+
+        let status = |new: &str, old: &str| ObjectPatch {
+            status: Some(new.into()),
+            base: Some(ObjectBase { status: Some(old.into()), ..Default::default() }),
+            ..Default::default()
+        };
+        let saved = v.update_object(&rel, status("gotowe", "w-trakcie")).unwrap();
+        assert_eq!(saved.body.trim(), "Nowa treść");
+        assert!(matches!(v.update_object(&rel, status("", "w-trakcie")), Err(Error::Conflict(_))));
+
+        let title = ObjectPatch {
+            title: Some("Moje".into()),
+            base: Some(ObjectBase { title: Some("Inny".into()), ..Default::default() }),
+            ..Default::default()
+        };
+        assert!(matches!(v.update_object(&rel, title), Err(Error::Conflict(_))));
+    }
+
+    #[test]
+    fn field_bases_compare_like_json() {
+        let t = temp_vault();
+        let v = &t.vault;
+        let obj = v.create_object("e36", "silnik", ObjectType::Part, "Turbo", None).unwrap();
+        let rel = obj.path.to_string_lossy().into_owned();
+        let patch = |new: &str, old: &str| {
+            let one = |v: &str| BTreeMap::from([("price".to_string(), serde_yaml::from_str::<Value>(v).unwrap())]);
+            ObjectPatch {
+                fields: one(new),
+                base: Some(ObjectBase { fields: one(old), ..Default::default() }),
+                ..Default::default()
+            }
+        };
+        // null w bazie = pola nie było.
+        v.update_object(&rel, patch("5.0", "null")).unwrap();
+        assert!(matches!(v.update_object(&rel, patch("7", "null")), Err(Error::Conflict(_))));
+        v.update_object(&rel, patch("[{a: 1.0, b: x}]", "5")).unwrap();
+        v.update_object(&rel, patch("null", "[{b: x, a: 1}]")).unwrap();
+        // Pole skasowane w innym miejscu: to też zmiana.
+        assert!(matches!(v.update_object(&rel, patch("8", "5")), Err(Error::Conflict(_))));
+    }
+
+    #[test]
+    fn change_during_save_is_not_lost() {
+        let t = temp_vault();
+        let v = &t.vault;
+        let obj = v.create_object("e36", "silnik", ObjectType::Note, "N", None).unwrap();
+        let rel = obj.path.to_string_lossy().into_owned();
+        let full = t.dir.join(&rel);
+        let raced = std::cell::Cell::new(false);
+        // Po odczycie, a przed podmianą, inny program dopisuje treść.
+        let saved = v
+            .modify_object(&rel, |o| {
+                if !raced.replace(true) {
+                    let src = fs::read_to_string(&full).unwrap();
+                    fs::write(&full, src + "dopisane").unwrap();
+                }
+                o.meta.title = "Nowy".into();
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(saved.meta.title, "Nowy");
+        assert!(fs::read_to_string(&full).unwrap().contains("dopisane"));
+    }
+
+    #[test]
+    fn trash_keeps_files_with_the_same_name() {
+        let t = temp_vault();
+        for region in ["silnik", "hamulce", "wnetrze"] {
+            let dir = t.dir.join("projects/e36/regions").join(region);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("region.md"), region).unwrap();
+            t.vault.delete_object(&format!("projects/e36/regions/{region}/region.md")).unwrap();
+        }
+        assert_eq!(fs::read_dir(t.vault.trash_dir()).unwrap().count(), 3);
+
+        assert_eq!(name_tail("krótka.md", 200), "krótka.md");
+        let long = "ż".repeat(120) + ".md";
+        let tail = name_tail(&long, 200);
+        assert!(tail.len() <= 200 && tail.ends_with(".md"));
     }
 }

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { ObjectData, ObjectPatch } from "./api";
+  import type { ObjectBase, ObjectData, ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
+  import { createEdit } from "./saves.svelte";
   import {
     TASK_STATUSES,
     addChecklistItem,
@@ -16,7 +17,7 @@
   } from "./tasks";
 
   let {
-    task,
+    task: incoming,
     autofocus = false,
     expanded = false,
     ontoggleexpand,
@@ -29,14 +30,20 @@
     /** Szeroki widok: dane zadania po lewej, duża notatka po prawej. */
     expanded?: boolean;
     ontoggleexpand: () => void;
-    onsave: (patch: ObjectPatch) => void;
+    onsave: (path: string, patch: ObjectPatch, base: ObjectBase) => void;
     onremove: () => void;
     onclose: () => void;
   } = $props();
 
+  // Podczas edycji zmiany z dysku czekają (zob. createEdit).
+  const edit = createEdit(
+    () => incoming,
+    (path, patch, base) => onsave(path, patch, base),
+  );
+  const task = $derived(edit.current);
+
   let title = $state("");
   let due = $state("");
-  let body = $state("");
   let newItem = $state("");
   let confirmDelete = $state(false);
   let titleInput: HTMLInputElement | undefined = $state();
@@ -45,13 +52,12 @@
   // (inne zadanie albo nowa treść z dysku), żeby nie kasować pisanego tekstu.
   let syncedKey = "";
   $effect(() => {
-    const key = JSON.stringify([task.id, task.title, task.body, task.fields.due ?? null]);
+    const key = JSON.stringify([task.id, task.title, task.fields.due ?? null]);
     if (key === syncedKey) return;
     const newTask = !syncedKey.startsWith(`["${task.id}"`);
     syncedKey = key;
     title = task.title;
     due = dueDate(task) ?? "";
-    body = task.body;
     if (newTask) {
       confirmDelete = false;
       newItem = "";
@@ -70,6 +76,8 @@
     }
   });
 
+  // Po zapisie `task` ma od razu nową treść (zob. createEdit).
+  const body = $derived(task.body);
   const status = $derived(taskStatus(task));
   const checklist = $derived(parseChecklist(body));
   const note = $derived(taskNote(body));
@@ -81,32 +89,25 @@
       title = task.title;
       return;
     }
-    if (t !== task.title) onsave({ title: t });
+    if (t !== task.title) edit.save({ title: t });
   }
 
   function saveDue() {
-    if (due !== (dueDate(task) ?? "")) onsave({ fields: { due: due || null } });
-  }
-
-  function saveNote(markdown: string) {
-    body = withNote(body, markdown);
-    if (body !== task.body) onsave({ body });
+    if (due !== (dueDate(task) ?? "")) edit.save({ fields: { due: due || null } });
   }
 
   function toggle(line: number) {
-    body = toggleChecklistLine(body, line);
-    onsave({ body });
+    edit.save({ body: toggleChecklistLine(body, line) });
   }
 
   function addItem() {
     if (!newItem.trim()) return;
-    body = addChecklistItem(body, newItem);
+    edit.save({ body: addChecklistItem(body, newItem) });
     newItem = "";
-    onsave({ body });
   }
 </script>
 
-<div class="detail" class:expanded>
+<div use:edit.track class="detail" class:expanded>
   <div class="head">
     <span class="tag">Zadanie</span>
     <span class="head-actions">
@@ -145,7 +146,7 @@
         <button
           class="status-opt"
           class:active={status === s.key}
-          onclick={() => status !== s.key && onsave({ status: s.key })}
+          onclick={() => status !== s.key && edit.save({ status: s.key })}
         >
           <span class="status-dot {s.key}"></span>
           {s.label}
@@ -200,7 +201,14 @@
   <div class="field grow">
     <span class="label">Notatka</span>
     {#key task.id}
-      <RichText value={note} placeholder="Opis, ustalenia, wymiary…" onchange={saveNote} />
+      <RichText
+        path={task.path}
+        source={body}
+        extract={taskNote}
+        compose={withNote}
+        placeholder="Opis, ustalenia, wymiary…"
+        onsave={edit.saveBody}
+      />
     {/key}
   </div>
   </div>

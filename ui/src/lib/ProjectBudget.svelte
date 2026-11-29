@@ -5,6 +5,7 @@
   import LimitBar from "./LimitBar.svelte";
   import { budgetTotals, findLimit, type BudgetTotals } from "./budget";
   import { formatMoney } from "./plans";
+  import { baseOf, saveObject } from "./saves.svelte";
 
   let {
     project,
@@ -58,7 +59,8 @@
     try {
       if (limit) {
         const t = limit.obj.title.startsWith("Budżet") ? title : undefined;
-        await backend.update(limit.obj.path, { title: t, fields: { budget: value } });
+        const patch = { title: t, fields: { budget: value } };
+        await saveObject(limit.obj.path, patch, baseOf(limit.obj, patch));
       } else {
         const a = await backend.createProject(project, "assumption", title, "aktywne");
         await backend.update(a.path, { fields: { kind: "ograniczenie", budget: value } });

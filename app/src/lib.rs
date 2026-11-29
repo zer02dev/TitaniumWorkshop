@@ -40,6 +40,26 @@ fn with_vault_mut<T>(
     f(vault).map_err(|e| e.to_string())
 }
 
+/// Jak `with_vault`, ale tylko gdy otwarty jest vault, w którym zaczęto edycję.
+/// Spóźniony zapis nie może trafić do innego vaulta po przełączeniu.
+fn with_vault_at<T>(
+    state: &State<'_, AppState>,
+    root: Option<&str>,
+    f: impl FnOnce(&Vault) -> titanium_core::Result<T>,
+) -> CmdResult<T> {
+    let guard = state.vault.lock().map_err(|_| "Błąd stanu aplikacji".to_string())?;
+    let vault = guard.as_ref().ok_or("Nie otwarto vaulta")?;
+    if root.is_some_and(|r| !same_root(vault.root(), r)) {
+        return Err("Otwarto inny vault, więc zmiana nie została zapisana".into());
+    }
+    f(vault).map_err(|e| e.to_string())
+}
+
+/// `root` to ścieżka z `VaultSummary`, więc porównujemy ją w tej samej postaci.
+fn same_root(open: &std::path::Path, root: &str) -> bool {
+    open == std::path::Path::new(root)
+}
+
 // --- Ustawienia ---
 
 #[tauri::command]
@@ -249,8 +269,18 @@ fn create_object(
 }
 
 #[tauri::command]
-fn update_object(state: State<'_, AppState>, path: String, patch: ObjectPatch) -> CmdResult<ObjectData> {
-    with_vault(&state, |v| Ok(v.update_object(&path, patch)?.to_data()))
+fn read_object(state: State<'_, AppState>, path: String) -> CmdResult<ObjectData> {
+    with_vault(&state, |v| Ok(v.read_object(&path)?.to_data()))
+}
+
+#[tauri::command]
+fn update_object(
+    state: State<'_, AppState>,
+    path: String,
+    patch: ObjectPatch,
+    root: Option<String>,
+) -> CmdResult<ObjectData> {
+    with_vault_at(&state, root.as_deref(), |v| Ok(v.update_object(&path, patch)?.to_data()))
 }
 
 // --- Tablice (JSON Canvas) ---
@@ -271,8 +301,14 @@ fn read_canvas(state: State<'_, AppState>, path: String) -> CmdResult<String> {
 }
 
 #[tauri::command]
-fn write_canvas(state: State<'_, AppState>, path: String, content: String) -> CmdResult<()> {
-    with_vault(&state, |v| v.write_canvas(&path, &content))
+fn write_canvas(
+    state: State<'_, AppState>,
+    path: String,
+    content: String,
+    base: Option<String>,
+    root: Option<String>,
+) -> CmdResult<()> {
+    with_vault_at(&state, root.as_deref(), |v| v.write_canvas(&path, &content, base.as_deref()))
 }
 
 #[tauri::command]
@@ -450,6 +486,7 @@ pub fn run() {
             vault_summary,
             list_objects,
             create_object,
+            read_object,
             update_object,
             delete_object,
             project_objects,
@@ -476,7 +513,16 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::percent_decode;
+    use super::{percent_decode, same_root};
+    use std::path::Path;
+
+    #[test]
+    fn recognizes_the_vault_where_editing_started() {
+        let open = Path::new("/Users/x/Vault A");
+        assert!(same_root(open, "/Users/x/Vault A"));
+        assert!(same_root(open, "/Users/x/Vault A/"));
+        assert!(!same_root(open, "/Users/x/Vault B"));
+    }
 
     #[test]
     fn decodes_percent_encoding() {

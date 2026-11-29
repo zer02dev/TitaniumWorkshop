@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import { baseOf, saveObject } from "./saves.svelte";
   import PlanDetail from "./PlanDetail.svelte";
   import {
     PLAN_STATUSES,
@@ -115,8 +116,8 @@
     focusNew = true;
   }
 
-  async function save(path: string, patch: ObjectPatch) {
-    const p = await run(() => backend.update(path, patch));
+  async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
+    const p = await saveObject(path, patch, base);
     if (p) plans = plans.map((x) => (x.path === path ? p : x));
   }
 
@@ -145,8 +146,8 @@
       const status = planStatus(plan);
       const patch: ObjectPatch = { fields: { steps: next.map(stepToField) } };
       if (status !== "zaplanowane" && status !== "odrzucone") patch.status = "zaplanowane";
-      const updated = await backend.update(plan.path, patch);
-      plans = plans.map((x) => (x.path === plan.path ? updated : x));
+      const updated = await saveObject(plan.path, patch, baseOf(plan, patch));
+      if (updated) plans = plans.map((x) => (x.path === plan.path ? updated : x));
       tasks = created.reduce((acc, t) => upsert(acc, t), tasks);
     });
     busy = false;
@@ -169,8 +170,8 @@
       });
       const patch: ObjectPatch = { fields: { decision: `[[${a.slug}]]` } };
       if (planStatus(plan) === "pomysl" || planStatus(plan) === "research") patch.status = "decyzja";
-      const updated = await backend.update(plan.path, patch);
-      plans = plans.map((x) => (x.path === plan.path ? updated : x));
+      const updated = await saveObject(plan.path, patch, baseOf(plan, patch));
+      if (updated) plans = plans.map((x) => (x.path === plan.path ? updated : x));
     });
     busy = false;
   }
@@ -182,7 +183,7 @@
     const p = plans.find((x) => x.path === path);
     if (p && planStatus(p) !== status) {
       plans = plans.map((x) => (x.path === path ? { ...x, status } : x));
-      save(p.path, { status });
+      save(p.path, { status }, baseOf(p, { status }));
     }
   }
 
@@ -319,7 +320,7 @@
         autofocus={focusNew}
         {expanded}
         ontoggleexpand={() => (expanded = !expanded)}
-        onsave={(patch) => save(selected.path, patch)}
+        onsave={save}
         onremove={() => remove(selected.path)}
         onclose={() => (selectedPath = null)}
         oncreatetasks={() => createTasks(selected)}

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import { baseOf, saveObject } from "./saves.svelte";
   import PartDetail from "./PartDetail.svelte";
   import {
     PART_STATUSES,
@@ -125,8 +126,8 @@
     focusNew = true;
   }
 
-  async function save(path: string, patch: ObjectPatch) {
-    const p = await run(() => backend.update(path, patch));
+  async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
+    const p = await saveObject(path, patch, base);
     if (p) parts = parts.map((x) => (x.path === path ? p : x));
   }
 
@@ -152,7 +153,7 @@
       patch.fields = { ordered: new Date().toISOString().slice(0, 10) };
     }
     parts = parts.map((x) => (x.path === path ? { ...x, status } : x));
-    save(p.path, patch);
+    save(p.path, patch, baseOf(p, patch));
   }
 
   /** Druga linia w tabeli: producent i numer katalogowy. */
@@ -354,7 +355,7 @@
         autofocus={focusNew}
         {expanded}
         ontoggleexpand={() => (expanded = !expanded)}
-        onsave={(patch) => save(selected.path, patch)}
+        onsave={save}
         onremove={() => remove(selected.path)}
         onclose={() => (selectedPath = null)}
       />

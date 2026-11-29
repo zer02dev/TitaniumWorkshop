@@ -4,6 +4,7 @@
 //! vaulta, np. `![[projects/e36/regions/silnik/files/montaz-turbo.jpg]]`.
 
 use crate::error::{Error, Result};
+use crate::fsutil::write_atomic;
 use crate::store::slugify;
 use crate::vault::Vault;
 use std::fs;
@@ -33,10 +34,7 @@ impl Vault {
             s => s.to_string(),
         };
         let name = unique_name(&dir, &base, &ext);
-        let full = dir.join(&name);
-        let tmp = dir.join(format!(".{name}.tmp"));
-        fs::write(&tmp, bytes)?;
-        fs::rename(&tmp, &full)?;
+        write_atomic(&dir.join(&name), bytes)?;
         Ok(format!("{dir_rel}/{name}"))
     }
 

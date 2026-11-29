@@ -7,6 +7,7 @@ pub mod attachments;
 pub mod canvas;
 pub mod error;
 pub mod frontmatter;
+mod fsutil;
 pub mod links;
 pub mod model;
 pub mod projects;
@@ -17,7 +18,7 @@ pub mod vault;
 
 pub use canvas::CanvasInfo;
 pub use error::{Error, Result};
-pub use model::{new_id, Meta, Object, ObjectData, ObjectPatch, ObjectRef, ObjectType};
+pub use model::{new_id, Meta, Object, ObjectBase, ObjectData, ObjectPatch, ObjectRef, ObjectType};
 pub use search::SearchHit;
 pub use settings::{SettingsPatch, TrashInfo, VaultSettings, MODULE_KEYS};
 pub use store::slugify;

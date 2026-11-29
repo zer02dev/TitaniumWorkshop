@@ -1,14 +1,15 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { ObjectData, ObjectPatch } from "./api";
+  import type { ObjectBase, ObjectData, ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
+  import { createEdit } from "./saves.svelte";
   import { dayParts, entryDate, hours } from "./log";
   import { toNumber } from "./plans";
 
   let {
-    entry,
+    entry: incoming,
     autofocus = false,
     expanded = false,
     ontoggleexpand,
@@ -20,10 +21,17 @@
     autofocus?: boolean;
     expanded?: boolean;
     ontoggleexpand: () => void;
-    onsave: (patch: ObjectPatch) => void;
+    onsave: (path: string, patch: ObjectPatch, base: ObjectBase) => void;
     onremove: () => void;
     onclose: () => void;
   } = $props();
+
+  // Podczas edycji zmiany z dysku czekają (zob. createEdit).
+  const edit = createEdit(
+    () => incoming,
+    (path, patch, base) => onsave(path, patch, base),
+  );
+  const entry = $derived(edit.current);
 
   let title = $state("");
   let date = $state("");
@@ -61,21 +69,21 @@
       title = entry.title;
       return;
     }
-    if (t !== entry.title) onsave({ title: t });
+    if (t !== entry.title) edit.save({ title: t });
   }
 
   function saveDate() {
-    if (date && date !== entryDate(entry)) onsave({ fields: { date } });
+    if (date && date !== entryDate(entry)) edit.save({ fields: { date } });
   }
 
   function saveHours() {
     const n = toNumber(hrs);
     const next = n !== null && n > 0 ? n : null;
-    if (next !== hours(entry)) onsave({ fields: { hours: next } });
+    if (next !== hours(entry)) edit.save({ fields: { hours: next } });
   }
 </script>
 
-<div class="detail" class:expanded>
+<div use:edit.track class="detail" class:expanded>
   <div class="head">
     <span class="tag">Wpis w dzienniku</span>
     <span class="head-actions">
@@ -126,9 +134,10 @@
   <div class="editor">
     {#key entry.id}
       <RichText
-        value={entry.body.trim()}
+        path={entry.path}
+        source={entry.body}
         placeholder="Co zostało zrobione, co wyszło, co dalej… wpisz [[ żeby podlinkować część albo zadanie"
-        onchange={(md) => onsave({ body: `\n${md.trim()}\n` })}
+        onsave={edit.saveBody}
       />
     {/key}
   </div>

@@ -7,7 +7,8 @@
 //! poprawny JSON Canvas), więc pola, których apka nie zna, zostają.
 
 use crate::error::{Error, Result};
-use crate::store::check_segment;
+use crate::fsutil::{replace_if_unchanged, write_atomic};
+use crate::store::{check_segment, MAX_WRITE_ATTEMPTS};
 use crate::vault::Vault;
 use serde::Serialize;
 use serde_json::Value;
@@ -49,7 +50,7 @@ impl Vault {
         fs::create_dir_all(&full_dir)?;
         let name = unique_name(&full_dir, &clean_name(title)?);
         let rel = format!("{dir}/{name}.{EXT}");
-        write_atomic(&self.root().join(&rel), EMPTY)?;
+        write_atomic(&self.root().join(&rel), EMPTY.as_bytes())?;
         self.canvas_info(&rel)
     }
 
@@ -59,11 +60,24 @@ impl Vault {
     }
 
     /// Zapisuje zawartość tablicy, jeśli to poprawny JSON Canvas.
-    pub fn write_canvas(&self, rel: &str, content: &str) -> Result<()> {
+    /// `base` to treść, od której zaczęto edycję: gdy w pliku jest już inna,
+    /// zwraca [`Error::Conflict`] i niczego nie zmienia.
+    pub fn write_canvas(&self, rel: &str, content: &str, base: Option<&str>) -> Result<()> {
         let full = self.canvas_path(rel)?;
         validate(content)?;
         let text = if content.ends_with('\n') { content.to_string() } else { format!("{content}\n") };
-        write_atomic(&full, &text)
+        for _ in 0..MAX_WRITE_ATTEMPTS {
+            let current = fs::read(&full)?;
+            if let Some(base) = base {
+                if !same_canvas(&current, base) && !same_canvas(&current, content) {
+                    return Err(Error::Conflict("tablicę zmieniono w innym miejscu".into()));
+                }
+            }
+            if replace_if_unchanged(&full, &current, text.as_bytes())? {
+                return Ok(());
+            }
+        }
+        Err(Error::Conflict("plik ciągle zmienia się w innym programie".into()))
     }
 
     /// Zmiana nazwy (= tytułu) tablicy. Zwraca nowe informacje o pliku.
@@ -87,12 +101,7 @@ impl Vault {
     /// Przenosi tablicę do `.titanium/trash/`.
     pub fn delete_canvas(&self, rel: &str) -> Result<()> {
         let full = self.canvas_path(rel)?;
-        let trash = self.root().join(".titanium").join("trash");
-        fs::create_dir_all(&trash)?;
-        let stamp = time::OffsetDateTime::now_utc().unix_timestamp();
-        let name = full.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        fs::rename(&full, trash.join(format!("{stamp}-{name}")))?;
-        Ok(())
+        self.move_to_trash(&full)
     }
 
     /// Liczba tablic w regionie (do liczników na panelach).
@@ -183,12 +192,15 @@ fn validate(content: &str) -> Result<()> {
     Ok(())
 }
 
-fn write_atomic(path: &Path, content: &str) -> Result<()> {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = path.with_file_name(format!(".{name}.tmp"));
-    fs::write(&tmp, content)?;
-    fs::rename(&tmp, path)?;
-    Ok(())
+/// Ta sama tablica: identyczny tekst albo ten sam JSON w innym formatowaniu.
+fn same_canvas(current: &[u8], other: &str) -> bool {
+    if current.trim_ascii() == other.as_bytes().trim_ascii() {
+        return true;
+    }
+    match (serde_json::from_slice::<Value>(current), serde_json::from_str::<Value>(other)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -214,19 +226,27 @@ mod tests {
         assert_eq!(v.list_canvases("e36", "silnik").unwrap().len(), 2);
 
         let doc = r#"{"nodes":[{"id":"n1","type":"text","text":"Turbo","x":0,"y":0,"width":200,"height":80,"custom":1}],"edges":[]}"#;
-        v.write_canvas(&a.path, doc).unwrap();
+        v.write_canvas(&a.path, doc, None).unwrap();
         assert!(v.read_canvas(&a.path).unwrap().contains("\"custom\":1"));
         assert_eq!(v.list_canvases("e36", "silnik").unwrap()[0].nodes, 1);
 
         // Zły JSON i węzły bez id/type są odrzucane, plik zostaje nietknięty.
-        assert!(v.write_canvas(&a.path, "{nie json").is_err());
-        assert!(v.write_canvas(&a.path, r#"{"nodes":[{"type":"text"}]}"#).is_err());
-        assert!(v.write_canvas(&a.path, r#"{"nodes":[{"id":"x"}]}"#).is_err());
+        assert!(v.write_canvas(&a.path, "{nie json", None).is_err());
+        assert!(v.write_canvas(&a.path, r#"{"nodes":[{"type":"text"}]}"#, None).is_err());
+        assert!(v.write_canvas(&a.path, r#"{"nodes":[{"id":"x"}]}"#, None).is_err());
         assert!(v.read_canvas(&a.path).unwrap().contains("Turbo"));
+
+        // Nieaktualny punkt wyjścia nie nadpisuje pliku.
+        let mine = r#"{"nodes":[],"edges":[]}"#;
+        assert!(matches!(v.write_canvas(&a.path, mine, Some(EMPTY)), Err(Error::Conflict(_))));
+        assert!(v.read_canvas(&a.path).unwrap().contains("Turbo"));
+        // Inne formatowanie tego samego JSON-a to nie konflikt.
+        let pretty = serde_json::to_string_pretty(&serde_json::from_str::<Value>(doc).unwrap()).unwrap();
+        v.write_canvas(&a.path, doc, Some(&pretty)).unwrap();
 
         // Tylko pliki .canvas wewnątrz vaulta.
         assert!(v.read_canvas("../x.canvas").is_err());
-        assert!(v.write_canvas("projects/e36/project.md", "{}").is_err());
+        assert!(v.write_canvas("projects/e36/project.md", "{}", None).is_err());
 
         let renamed = v.rename_canvas(&a.path, "Plan doładowania").unwrap();
         assert_eq!(renamed.title, "Plan doładowania");

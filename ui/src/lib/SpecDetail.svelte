@@ -1,13 +1,14 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { ObjectData, ObjectPatch } from "./api";
+  import type { ObjectBase, ObjectData, ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
+  import { createEdit } from "./saves.svelte";
   import { SPEC_CATEGORIES, category, isEmptyItem, itemToField, items, type SpecItem } from "./specs";
 
   let {
-    spec,
+    spec: incoming,
     autofocus = false,
     expanded = false,
     ontoggleexpand,
@@ -19,10 +20,17 @@
     autofocus?: boolean;
     expanded?: boolean;
     ontoggleexpand: () => void;
-    onsave: (patch: ObjectPatch) => void;
+    onsave: (path: string, patch: ObjectPatch, base: ObjectBase) => void;
     onremove: () => void;
     onclose: () => void;
   } = $props();
+
+  // Podczas edycji zmiany z dysku czekają (zob. createEdit).
+  const edit = createEdit(
+    () => incoming,
+    (path, patch, base) => onsave(path, patch, base),
+  );
+  const spec = $derived(edit.current);
 
   let title = $state("");
   let source = $state("");
@@ -60,13 +68,13 @@
       title = spec.title;
       return;
     }
-    if (t !== spec.title) onsave({ title: t });
+    if (t !== spec.title) edit.save({ title: t });
   }
 
   function saveSource() {
     const next = source.trim() || null;
     const before = typeof spec.fields.source === "string" ? spec.fields.source : null;
-    if (next !== before) onsave({ fields: { source: next } });
+    if (next !== before) edit.save({ fields: { source: next } });
   }
 
   /** Zapisuje wiersze, jeśli coś się zmieniło. Stary zapis `value` zamieniamy na `items`. */
@@ -77,7 +85,7 @@
       .map(itemToField);
     // Nic się nie zmieniło (także prosty zapis `value`): nie ruszamy pliku.
     if (JSON.stringify(clean) === JSON.stringify(before)) return;
-    onsave({ fields: { items: clean.length > 0 ? clean : null, value: null } });
+    edit.save({ fields: { items: clean.length > 0 ? clean : null, value: null } });
   }
 
   function addRow() {
@@ -104,7 +112,7 @@
   }
 </script>
 
-<div class="detail" class:expanded>
+<div use:edit.track class="detail" class:expanded>
   <div class="head">
     <span class="tag">Specyfikacja</span>
     <span class="head-actions">
@@ -136,7 +144,7 @@
         <button
           class="cat"
           class:active={cat.key === c.key}
-          onclick={() => cat.key !== c.key && onsave({ fields: { category: c.key } })}
+          onclick={() => cat.key !== c.key && edit.save({ fields: { category: c.key } })}
         >
           <Icon name={c.icon} size={13} />
           {c.label}
@@ -185,9 +193,10 @@
     <span class="label">Notatka</span>
     {#key spec.id}
       <RichText
-        value={spec.body.trim()}
+        path={spec.path}
+        source={spec.body}
         placeholder="Kolejność dokręcania, uwagi, zdjęcia… wpisz [[ żeby podlinkować"
-        onchange={(md) => onsave({ body: `\n${md.trim()}\n` })}
+        onsave={edit.saveBody}
       />
     {/key}
   </div>

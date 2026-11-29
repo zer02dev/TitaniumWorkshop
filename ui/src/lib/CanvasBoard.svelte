@@ -7,6 +7,7 @@
   import type { IconName } from "./icons";
   import { fileUrl, openLightbox } from "./files";
   import { getLinkContext } from "./links";
+  import { registerEditor, saveCanvas, unsaved } from "./saves.svelte";
   import { TYPE_LABELS, fold } from "./wikilink";
   import {
     PRESET_COLORS,
@@ -53,10 +54,19 @@
   let board: HTMLDivElement | undefined = $state();
   let imageInput: HTMLInputElement | undefined = $state();
 
+  /** Treść pliku, od której zaczęto edycję (po zapisie: zapisana). */
   let lastSaved = "";
+  /** Zmiany, których jeszcze nie ma w pliku. */
   let dirty = false;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let loadedPath = "";
+  /** Vault, z którego wczytano tablicę. */
+  let root = "";
+  /** Niezapisana zmiana tej tablicy w `unsaved`. */
+  let draftId = $state<string | null>(null);
+  let running: Promise<void> | null = null;
+  /** Plik zmienił się w trakcie edycji: wczytamy go, gdy nic się nie dzieje. */
+  let needsReload = false;
 
   type Drag =
     | { kind: "pan"; sx: number; sy: number; vx: number; vy: number }
@@ -77,33 +87,61 @@
 
   // --- Wczytywanie i zapis ---
 
+  // Tablica jest osobna dla każdej ścieżki ({#key} w CanvasView).
   $effect(() => {
     void version;
     const p = path;
-    if (p !== loadedPath) {
-      flush();
+    if (!loadedPath) {
       loadedPath = p;
-      doc = null;
-      selected = [];
-      selectedEdge = null;
-      editing = null;
-      load(p, true);
-    } else if (!dirty) {
-      load(p, false);
+      root = unsaved.root;
+      load(true);
+    } else {
+      load(false);
     }
   });
+
+  // Po wyborze wersji w oknie niezapisanych zmian wczytujemy plik od nowa.
+  $effect(() => {
+    if (draftId && !unsaved.list.some((d) => d.id === draftId)) {
+      if (running) return;
+      draftId = null;
+      clearTimeout(saveTimer);
+      dirty = false;
+      editing = null;
+      load(false);
+    }
+  });
+
+  /** Trwa edycja albo zapis: treść z pliku nie może teraz zastąpić tablicy. */
+  const busy = () => dirty || running !== null || editing !== null || connecting !== null || (drag !== null && drag.kind !== "pan");
+
+  function reloadIfNeeded() {
+    if (needsReload && !busy()) load(false);
+  }
 
   $effect(() => {
     void version;
     backend.projectObjects(project).then((r) => (refs = r)).catch(() => {});
   });
 
-  async function load(p: string, fit: boolean) {
+  async function load(fit: boolean) {
+    if (busy()) {
+      needsReload = true;
+      return;
+    }
+    needsReload = false;
+    const before = lastSaved;
     try {
-      const text = await backend.readCanvas(p);
-      if (p !== path || (doc && text === lastSaved)) return;
-      lastSaved = text;
+      const text = await backend.readCanvas(loadedPath);
+      // W czasie odczytu mogła zacząć się edycja albo skończyć zapis.
+      if (busy() || lastSaved !== before) {
+        needsReload = true;
+        reloadIfNeeded();
+        return;
+      }
+      if (doc && text.trimEnd() === lastSaved.trimEnd()) return;
       doc = parseCanvas(text);
+      lastSaved = text;
       error = null;
       loadImages();
       if (fit) {
@@ -121,24 +159,44 @@
     saveTimer = setTimeout(flush, 500);
   }
 
-  async function flush() {
+  /** Zapisuje zmiany. „Zapisane” są dopiero po udanym zapisie. */
+  function flush(): Promise<void> {
     clearTimeout(saveTimer);
-    if (!dirty || !doc) return;
-    dirty = false;
-    const text = serializeCanvas($state.snapshot(doc) as CanvasDoc);
-    if (text === lastSaved) return;
-    lastSaved = text;
-    saving = true;
-    try {
-      await backend.writeCanvas(loadedPath, text);
-    } catch (e) {
-      error = String(e);
-    } finally {
-      saving = false;
+    if (!running) {
+      running = write().finally(() => {
+        running = null;
+        saving = false;
+        if (dirty && !draftId) flush();
+        else reloadIfNeeded();
+      });
+    }
+    return running;
+  }
+
+  async function write() {
+    // Zmiany zrobione w trakcie zapisu zapisujemy zaraz po nim.
+    while (dirty && doc) {
+      const text = serializeCanvas($state.snapshot(doc) as CanvasDoc);
+      dirty = false;
+      if (text.trimEnd() === lastSaved.trimEnd() && !draftId) return;
+      saving = true;
+      const failed = await saveCanvas(root, loadedPath, text, lastSaved, draftId);
+      draftId = failed;
+      if (failed) {
+        // Zmiany zrobione w trakcie próby też muszą trafić do zachowanej wersji.
+        const changed = dirty;
+        dirty = true;
+        if (changed) continue;
+        return;
+      }
+      lastSaved = text;
     }
   }
 
+  const unregister = registerEditor(flush);
+
   onDestroy(() => {
+    unregister();
     flush();
   });
 
@@ -315,6 +373,7 @@
     }
     if (drag && (drag.kind === "resize" || (drag.kind === "move" && drag.moved))) schedule();
     drag = null;
+    reloadIfNeeded();
   }
 
   // --- Edycja i dodawanie ---

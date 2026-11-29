@@ -56,6 +56,23 @@ export interface ObjectPatch {
   body?: string;
   /** `null` usuwa pole. */
   fields?: Record<string, unknown>;
+  /** Wartości, od których zaczęto edycję: inne na dysku = konflikt. */
+  base?: ObjectBase;
+}
+
+/** Punkt wyjścia edycji, tylko dla zmienianych wartości. */
+export interface ObjectBase {
+  title?: string;
+  /** Pusty tekst = brak statusu. */
+  status?: string;
+  body?: string;
+  /** `null` = pola nie było. */
+  fields?: Record<string, unknown>;
+}
+
+/** Czy zapis odrzucono, bo plik zmienił się w innym miejscu (`Error::Conflict`). */
+export function isConflict(e: unknown): boolean {
+  return String(e).replace(/^Error: /, "").startsWith("konflikt zapisu");
 }
 
 export interface RegionSummary {
@@ -178,7 +195,9 @@ export interface Backend {
     title: string,
     status?: string,
   ): Promise<ObjectData>;
-  update(path: string, patch: ObjectPatch): Promise<ObjectData>;
+  read(path: string): Promise<ObjectData>;
+  /** `root`: vault, w którym zaczęto edycję (inny otwarty = błąd). Edytory używają `saveObject`. */
+  update(path: string, patch: ObjectPatch, root?: string): Promise<ObjectData>;
   remove(path: string): Promise<void>;
   /** Obiekty na poziomie projektu (poza regionami), np. założenia projektu. */
   listProject(project: string, objectType: ObjectType): Promise<ObjectData[]>;
@@ -187,7 +206,8 @@ export interface Backend {
   listCanvases(project: string, region: string): Promise<CanvasInfo[]>;
   createCanvas(project: string, region: string, title: string): Promise<CanvasInfo>;
   readCanvas(path: string): Promise<string>;
-  writeCanvas(path: string, content: string): Promise<void>;
+  /** `base`: treść, od której zaczęto edycję; `root` jak w `update`. */
+  writeCanvas(path: string, content: string, base?: string, root?: string): Promise<void>;
   renameCanvas(path: string, title: string): Promise<CanvasInfo>;
   deleteCanvas(path: string): Promise<void>;
   createProjectFolder(title: string): Promise<ObjectData>;
@@ -233,14 +253,16 @@ const tauriBackend: Backend = {
   list: (project, region, objectType) => invoke("list_objects", { project, region, objectType }),
   create: (project, region, objectType, title, status) =>
     invoke("create_object", { project, region, objectType, title, status: status ?? null }),
-  update: (path, patch) => invoke("update_object", { path, patch }),
+  read: (path) => invoke("read_object", { path }),
+  update: (path, patch, root) => invoke("update_object", { path, patch, root: root ?? null }),
   remove: (path) => invoke("delete_object", { path }),
   projectObjects: (project) => invoke("project_objects", { project }),
   search: (query, limit) => invoke("search", { query, limit: limit ?? null }),
   listCanvases: (project, region) => invoke("list_canvases", { project, region }),
   createCanvas: (project, region, title) => invoke("create_canvas", { project, region, title }),
   readCanvas: (path) => invoke("read_canvas", { path }),
-  writeCanvas: (path, content) => invoke("write_canvas", { path, content }),
+  writeCanvas: (path, content, base, root) =>
+    invoke("write_canvas", { path, content, base: base ?? null, root: root ?? null }),
   renameCanvas: (path, title) => invoke("rename_canvas", { path, title }),
   deleteCanvas: (path) => invoke("delete_canvas", { path }),
   createProjectFolder: (title) => invoke("create_project", { title }),

@@ -5,6 +5,7 @@
   import { onMount, tick } from "svelte";
   import { backend, type KnownVault, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
+  import { settle } from "./saves.svelte";
   import { inICloud, joinPath, prettyPath, vaultError } from "./vaults";
 
   let {
@@ -61,13 +62,18 @@
   function create() {
     if (!canCreate || !parent) return;
     const p = parent;
-    run(() => backend.createVault(p, trimmed));
+    run(async () => {
+      await settle();
+      return backend.createVault(p, trimmed);
+    });
   }
 
   function openExisting() {
     run(async () => {
       const picked = await backend.pickFolder("Wybierz folder vaulta");
-      return picked ? backend.openVault(picked) : null;
+      if (!picked) return null;
+      await settle();
+      return backend.openVault(picked);
     });
   }
 

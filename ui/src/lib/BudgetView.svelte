@@ -1,8 +1,9 @@
 <script lang="ts">
   import { currencySymbol } from "./settings.svelte";
-  import { backend, type ObjectData, type ObjectPatch, type ObjectRef } from "./api";
+  import { backend, type ObjectBase, type ObjectData, type ObjectPatch, type ObjectRef } from "./api";
   import ExpenseDetail from "./ExpenseDetail.svelte";
   import Icon from "./Icon.svelte";
+  import { baseOf, saveObject } from "./saves.svelte";
   import LimitBar from "./LimitBar.svelte";
   import { getLinkContext } from "./links";
   import { EXPENSE_CATEGORIES, budgetTotals, findLimit, ledger } from "./budget";
@@ -121,8 +122,8 @@
     newDate = today();
   }
 
-  async function save(path: string, patch: ObjectPatch) {
-    const e = await run(() => backend.update(path, patch));
+  async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
+    const e = await saveObject(path, patch, base);
     if (e) expenses = expenses.map((x) => (x.path === path ? e : x));
   }
 
@@ -138,7 +139,8 @@
     await run(async () => {
       if (limit) {
         const t = limit.obj.title.startsWith("Budżet") ? title : undefined;
-        await backend.update(limit.obj.path, { title: t, fields: { budget: value } });
+        const patch = { title: t, fields: { budget: value } };
+        await saveObject(limit.obj.path, patch, baseOf(limit.obj, patch));
       } else {
         const a = await backend.create(project, region, "assumption", title, "aktywne");
         await backend.update(a.path, { fields: { kind: "ograniczenie", budget: value } });
@@ -293,7 +295,7 @@
       <ExpenseDetail
         expense={selected}
         autofocus={focusNew}
-        onsave={(patch) => save(selected.path, patch)}
+        onsave={save}
         onremove={() => remove(selected.path)}
         onclose={() => (selectedPath = null)}
       />

@@ -26,6 +26,11 @@ pub enum Error {
     #[error("niedozwolona ścieżka: {0}")]
     InvalidPath(String),
 
+    /// Wartość na dysku jest inna niż ta, od której zaczęto edycję.
+    /// UI rozpoznaje ten błąd po początku komunikatu (`isConflict` w `api.ts`).
+    #[error("konflikt zapisu: {0}")]
+    Conflict(String),
+
     #[error("niepoprawne dane: {0}")]
     InvalidInput(String),
 }

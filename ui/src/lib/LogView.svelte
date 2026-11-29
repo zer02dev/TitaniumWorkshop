@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import { saveObject } from "./saves.svelte";
   import LogDetail from "./LogDetail.svelte";
   import Thumb from "./Thumb.svelte";
   import {
@@ -131,8 +132,8 @@
     focusNew = false;
   }
 
-  async function save(path: string, patch: ObjectPatch) {
-    const e = await run(() => backend.update(path, patch));
+  async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
+    const e = await saveObject(path, patch, base);
     if (e) entries = entries.map((x) => (x.path === path ? e : x));
   }
 
@@ -252,7 +253,7 @@
         autofocus={focusNew}
         {expanded}
         ontoggleexpand={() => (expanded = !expanded)}
-        onsave={(patch) => save(selected.path, patch)}
+        onsave={save}
         onremove={() => remove(selected.path)}
         onclose={() => (selectedPath = null)}
       />

@@ -121,6 +121,26 @@ pub struct ObjectPatch {
     /// Dodatkowe pola do ustawienia; `null` usuwa pole.
     #[serde(default)]
     pub fields: BTreeMap<String, serde_yaml::Value>,
+    /// Wartości, od których zaczęto edycję. Gdy na dysku jest już coś innego,
+    /// zapis kończy się konfliktem. Brak = zapis bez sprawdzania.
+    #[serde(default)]
+    pub base: Option<ObjectBase>,
+}
+
+/// Punkt wyjścia edycji. Sprawdzamy tylko wartości, które zmienia `ObjectPatch`,
+/// więc zmiana statusu nie koliduje z treścią zmienioną w innym programie.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ObjectBase {
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Pusty tekst = brak statusu.
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    /// `null` = pola nie było.
+    #[serde(default)]
+    pub fields: BTreeMap<String, serde_yaml::Value>,
 }
 
 impl Object {

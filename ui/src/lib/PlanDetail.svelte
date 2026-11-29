@@ -1,10 +1,11 @@
 <script lang="ts">
   import { currencySymbol } from "./settings.svelte";
   import { tick } from "svelte";
-  import type { ObjectData, ObjectPatch } from "./api";
+  import type { ObjectBase, ObjectData, ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
+  import { createEdit } from "./saves.svelte";
   import { getLinkContext } from "./links";
   import {
     PLAN_STATUSES,
@@ -24,7 +25,7 @@
   import { statusLabel, taskStatus } from "./tasks";
 
   let {
-    plan,
+    plan: incoming,
     tasks,
     busy = false,
     autofocus = false,
@@ -43,12 +44,19 @@
     autofocus?: boolean;
     expanded?: boolean;
     ontoggleexpand: () => void;
-    onsave: (patch: ObjectPatch) => void;
+    onsave: (path: string, patch: ObjectPatch, base: ObjectBase) => void;
     onremove: () => void;
     onclose: () => void;
     oncreatetasks: () => void;
     onrecorddecision: () => void;
   } = $props();
+
+  // Podczas edycji zmiany z dysku czekają (zob. createEdit).
+  const edit = createEdit(
+    () => incoming,
+    (path, patch, base) => onsave(path, patch, base),
+  );
+  const plan = $derived(edit.current);
 
   const links = getLinkContext();
 
@@ -107,7 +115,7 @@
       title = plan.title;
       return;
     }
-    if (t !== plan.title) onsave({ title: t });
+    if (t !== plan.title) edit.save({ title: t });
   }
 
   function saveEstimates() {
@@ -118,13 +126,13 @@
     if (t !== (typeof plan.fields.time_estimate === "string" ? plan.fields.time_estimate : null)) {
       fields.time_estimate = t;
     }
-    if (Object.keys(fields).length > 0) onsave({ fields });
+    if (Object.keys(fields).length > 0) edit.save({ fields });
   }
 
   function saveVariants() {
     const clean = vs.filter((v) => v.name.trim()).map(variantToField);
     if (JSON.stringify(clean) !== JSON.stringify(variants(plan).map(variantToField))) {
-      onsave({ fields: { variants: clean.length > 0 ? clean : null } });
+      edit.save({ fields: { variants: clean.length > 0 ? clean : null } });
     }
   }
 
@@ -144,17 +152,17 @@
     if (JSON.stringify(clean) === JSON.stringify(variants(plan).map(variantToField))) return;
     const fields: Record<string, unknown> = { variants: clean.length > 0 ? clean : null };
     if (removed.name && removed.name === pick) fields.chosen = null;
-    onsave({ fields });
+    edit.save({ fields });
   }
 
   function choose(name: string) {
     if (!name.trim()) return;
-    onsave({ fields: { chosen: name === pick ? null : name } });
+    edit.save({ fields: { chosen: name === pick ? null : name } });
   }
 
   function saveSteps(next: Step[]) {
     st = next;
-    onsave({ fields: { steps: next.length > 0 ? next.map(stepToField) : null } });
+    edit.save({ fields: { steps: next.length > 0 ? next.map(stepToField) : null } });
   }
 
   function addStep() {
@@ -169,7 +177,7 @@
   }
 </script>
 
-<div class="detail" class:expanded>
+<div use:edit.track class="detail" class:expanded>
   <div class="head">
     <span class="tag">Plan</span>
     <span class="head-actions">
@@ -202,7 +210,7 @@
         class="stage"
         class:active={status === s.key}
         class:rejected={s.key === "odrzucone"}
-        onclick={() => status !== s.key && onsave({ status: s.key })}
+        onclick={() => status !== s.key && edit.save({ status: s.key })}
       >
         <span class="status-dot {s.key}"></span>
         {s.label}
@@ -357,9 +365,10 @@
         <span class="label">Notatka / research</span>
         {#key plan.id}
           <RichText
-            value={plan.body.trim()}
+            path={plan.path}
+            source={plan.body}
             placeholder="Cel, ustalenia, linki z forów… wpisz [[ żeby podlinkować"
-            onchange={(md) => onsave({ body: `\n${md.trim()}\n` })}
+            onsave={edit.saveBody}
           />
         {/key}
       </div>

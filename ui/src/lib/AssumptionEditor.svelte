@@ -2,16 +2,17 @@
   import { currencySymbol } from "./settings.svelte";
   // Panel edycji założenia (wysuwany z prawej strony).
   import { tick } from "svelte";
-  import type { ObjectData, ObjectPatch } from "./api";
+  import type { ObjectBase, ObjectData, ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
+  import { createEdit } from "./saves.svelte";
   import { getLinkContext } from "./links";
   import { KINDS, STATUSES, amountInText, kindOf } from "./assumptions";
   import { formatMoney, linkSlug, toNumber } from "./plans";
 
   let {
-    assumption,
+    assumption: incoming,
     supersededTitle = null,
     autofocus = false,
     onsave,
@@ -23,7 +24,7 @@
     /** Tytuł założenia, które to zastępuje (gdy jest w tej samej liście). */
     supersededTitle?: string | null;
     autofocus?: boolean;
-    onsave: (patch: ObjectPatch) => void;
+    onsave: (path: string, patch: ObjectPatch, base: ObjectBase) => void;
     /** Nowa wersja założenia. `original` to brzmienie i limit z chwili otwarcia panelu:
      *  stara wersja wraca do nich i dostaje status "zmienione". */
     onsupersede: (
@@ -33,6 +34,13 @@
     onremove: () => void;
     onclose: () => void;
   } = $props();
+
+  // Podczas edycji zmiany z dysku czekają (zob. createEdit).
+  const edit = createEdit(
+    () => incoming,
+    (path, patch, base) => onsave(path, patch, base),
+  );
+  const assumption = $derived(edit.current);
 
   const links = getLinkContext();
 
@@ -133,9 +141,9 @@
     const a = kindOf(assumption) === "ograniczenie" ? amountInText(t) : null;
     if (a !== null && a !== toNumber(assumption.fields.budget)) {
       budget = String(a);
-      onsave({ title: t, fields: { budget: a } });
+      edit.save({ title: t, fields: { budget: a } });
     } else {
-      onsave({ title: t });
+      edit.save({ title: t });
     }
   }
 
@@ -150,12 +158,12 @@
   function saveBudget() {
     const n = toNumber(budget);
     const next = n !== null && n > 0 ? n : null;
-    if (next !== toNumber(assumption.fields.budget)) onsave({ fields: { budget: next } });
+    if (next !== toNumber(assumption.fields.budget)) edit.save({ fields: { budget: next } });
   }
 
   function saveDecided() {
     const before = typeof assumption.fields.decided === "string" ? assumption.fields.decided.slice(0, 10) : "";
-    if (decided !== before) onsave({ fields: { decided: decided || null } });
+    if (decided !== before) edit.save({ fields: { decided: decided || null } });
   }
 </script>
 
@@ -164,7 +172,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="overlay" onclick={onclose}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <aside class="drawer" onclick={(e) => e.stopPropagation()}>
+  <aside use:edit.track class="drawer" onclick={(e) => e.stopPropagation()}>
     <div class="head">
       <span class="tag">Założenie</span>
       <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
@@ -245,7 +253,7 @@
       <span class="label">Rodzaj</span>
       <div class="chips">
         {#each KINDS as k (k.key)}
-          <button class="chip" class:active={kind === k.key} onclick={() => kind !== k.key && onsave({ fields: { kind: k.key } })}>
+          <button class="chip" class:active={kind === k.key} onclick={() => kind !== k.key && edit.save({ fields: { kind: k.key } })}>
             {k.label}
           </button>
         {/each}
@@ -256,7 +264,7 @@
       <span class="label">Status</span>
       <div class="chips">
         {#each STATUSES as s (s.key)}
-          <button class="chip st-{s.key}" class:active={status === s.key} onclick={() => status !== s.key && onsave({ status: s.key })}>
+          <button class="chip st-{s.key}" class:active={status === s.key} onclick={() => status !== s.key && edit.save({ status: s.key })}>
             {s.label}
           </button>
         {/each}
@@ -280,7 +288,7 @@
           <span>
             W nazwie jest {formatMoney(mismatch.inTitle)}, a limit wynosi {formatMoney(mismatch.limit)}.
           </span>
-          <button class="btn" onclick={() => ((budget = String(mismatch.inTitle)), onsave({ fields: { budget: mismatch.inTitle } }))}>
+          <button class="btn" onclick={() => ((budget = String(mismatch.inTitle)), edit.save({ fields: { budget: mismatch.inTitle } }))}>
             Ustaw limit {formatMoney(mismatch.inTitle)}
           </button>
         </div>
@@ -306,9 +314,10 @@
       <span class="label">Uzasadnienie i szczegóły</span>
       {#key assumption.id}
         <RichText
-          value={assumption.body.trim()}
+          path={assumption.path}
+          source={assumption.body}
           placeholder="Dlaczego tak? Jakie były opcje? Co z tego wynika?"
-          onchange={(md) => onsave({ body: `\n${md.trim()}\n` })}
+          onsave={edit.saveBody}
         />
       {/key}
     </div>

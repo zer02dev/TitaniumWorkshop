@@ -1,15 +1,16 @@
 <script lang="ts">
   import { currencySymbol } from "./settings.svelte";
   import { tick } from "svelte";
-  import type { ObjectData, ObjectPatch } from "./api";
+  import type { ObjectBase, ObjectData, ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
+  import { createEdit } from "./saves.svelte";
   import { EXPENSE_CATEGORIES, amount, expenseCategory } from "./budget";
   import { toNumber } from "./plans";
 
   let {
-    expense,
+    expense: incoming,
     autofocus = false,
     onsave,
     onremove,
@@ -17,10 +18,17 @@
   }: {
     expense: ObjectData;
     autofocus?: boolean;
-    onsave: (patch: ObjectPatch) => void;
+    onsave: (path: string, patch: ObjectPatch, base: ObjectBase) => void;
     onremove: () => void;
     onclose: () => void;
   } = $props();
+
+  // Podczas edycji zmiany z dysku czekają (zob. createEdit).
+  const edit = createEdit(
+    () => incoming,
+    (path, patch, base) => onsave(path, patch, base),
+  );
+  const expense = $derived(edit.current);
 
   let title = $state("");
   let value = $state("");
@@ -62,17 +70,17 @@
       title = expense.title;
       return;
     }
-    if (t !== expense.title) onsave({ title: t });
+    if (t !== expense.title) edit.save({ title: t });
   }
 
   function saveField(key: string, next: unknown) {
     const before = expense.fields[key] ?? null;
     const after = next === "" || next === null ? null : next;
-    if (String(before ?? "") !== String(after ?? "")) onsave({ fields: { [key]: after } });
+    if (String(before ?? "") !== String(after ?? "")) edit.save({ fields: { [key]: after } });
   }
 </script>
 
-<div class="detail">
+<div use:edit.track class="detail">
   <div class="head">
     <span class="tag">Wydatek</span>
     <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
@@ -121,7 +129,7 @@
     <span class="label">Kategoria</span>
     <div class="cats">
       {#each EXPENSE_CATEGORIES as c (c.key)}
-        <button class="cat" class:active={cat.key === c.key} onclick={() => cat.key !== c.key && onsave({ fields: { category: c.key } })}>
+        <button class="cat" class:active={cat.key === c.key} onclick={() => cat.key !== c.key && edit.save({ fields: { category: c.key } })}>
           {c.label}
         </button>
       {/each}
@@ -132,9 +140,10 @@
     <span class="label">Notatka i paragon</span>
     {#key expense.id}
       <RichText
-        value={expense.body.trim()}
+        path={expense.path}
+        source={expense.body}
         placeholder="Szczegóły; zdjęcie paragonu: przycisk zdjęcia w pasku, wklej albo przeciągnij"
-        onchange={(md) => onsave({ body: `\n${md.trim()}\n` })}
+        onsave={edit.saveBody}
       />
     {/key}
   </div>

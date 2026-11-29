@@ -1,8 +1,9 @@
 <script lang="ts">
   // Założenia projektu (region = null) albo regionu: lista + dodawanie i edycja.
-  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import AssumptionEditor from "./AssumptionEditor.svelte";
   import Icon from "./Icon.svelte";
+  import { baseOf, saveObject } from "./saves.svelte";
   import { KIND_LABELS, isActive, kindOf, sortAssumptions } from "./assumptions";
   import { formatMoney, linkSlug, toNumber } from "./plans";
   import { upsert } from "./text";
@@ -92,8 +93,8 @@
     openPath = a.path;
   }
 
-  async function save(path: string, patch: ObjectPatch) {
-    const a = await run(() => backend.update(path, patch));
+  async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
+    const a = await saveObject(path, patch, base);
     if (a) items = items.map((x) => (x.path === path ? a : x));
   }
 
@@ -118,7 +119,7 @@
       const restore: ObjectPatch = { status: "zmienione" };
       if (original.title && original.title !== old.title) restore.title = original.title;
       if (original.budget !== (toNumber(old.fields.budget) ?? null)) restore.fields = { budget: original.budget };
-      const prev = await run(() => backend.update(old.path, restore));
+      const prev = await saveObject(old.path, restore, baseOf(old, restore));
       items = upsert(prev ? items.map((x) => (x.path === old.path ? prev : x)) : items, next);
       openPath = null;
       justChanged = next.path;
@@ -182,7 +183,7 @@
     assumption={opened}
     supersededTitle={items.find((a) => a.slug === sup)?.title ?? null}
     autofocus={focusNew}
-    onsave={(patch) => save(opened.path, patch)}
+    onsave={save}
     onsupersede={(changes, original) => supersede(opened, changes, original)}
     onremove={() => remove(opened.path)}
     onclose={() => (openPath = null)}

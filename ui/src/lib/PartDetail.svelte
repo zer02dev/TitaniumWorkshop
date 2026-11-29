@@ -1,15 +1,16 @@
 <script lang="ts">
   import { currencySymbol } from "./settings.svelte";
   import { tick } from "svelte";
-  import type { ObjectData, ObjectPatch } from "./api";
+  import type { ObjectBase, ObjectData, ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
+  import { createEdit } from "./saves.svelte";
   import { PART_STATUSES, fieldStr, partStatus, quantity, total, unitPrice } from "./parts";
   import { formatMoney, toNumber } from "./plans";
 
   let {
-    part,
+    part: incoming,
     autofocus = false,
     expanded = false,
     ontoggleexpand,
@@ -21,10 +22,17 @@
     autofocus?: boolean;
     expanded?: boolean;
     ontoggleexpand: () => void;
-    onsave: (patch: ObjectPatch) => void;
+    onsave: (path: string, patch: ObjectPatch, base: ObjectBase) => void;
     onremove: () => void;
     onclose: () => void;
   } = $props();
+
+  // Podczas edycji zmiany z dysku czekają (zob. createEdit).
+  const edit = createEdit(
+    () => incoming,
+    (path, patch, base) => onsave(path, patch, base),
+  );
+  const part = $derived(edit.current);
 
   // Pola tekstowe edytowane w formularzu: klucz w pliku → etykieta.
   const TEXT_FIELDS = [
@@ -76,14 +84,14 @@
       title = part.title;
       return;
     }
-    if (t !== part.title) onsave({ title: t });
+    if (t !== part.title) edit.save({ title: t });
   }
 
   /** Zapisuje pole tylko, gdy wartość się zmieniła; pusta wartość usuwa pole. */
   function saveField(key: string, value: unknown) {
     const before = part.fields[key] ?? null;
     const after = value === "" || value === null ? null : value;
-    if (String(before ?? "") !== String(after ?? "")) onsave({ fields: { [key]: after } });
+    if (String(before ?? "") !== String(after ?? "")) edit.save({ fields: { [key]: after } });
   }
 
   function saveStatus(next: string) {
@@ -93,11 +101,11 @@
     if (next === "zamowiona" && !fieldStr(part, "ordered")) {
       patch.fields = { ordered: new Date().toISOString().slice(0, 10) };
     }
-    onsave(patch);
+    edit.save(patch);
   }
 </script>
 
-<div class="detail" class:expanded>
+<div use:edit.track class="detail" class:expanded>
   <div class="head">
     <span class="tag">Część</span>
     <span class="head-actions">
@@ -209,9 +217,10 @@
       <span class="label">Notatka</span>
       {#key part.id}
         <RichText
-          value={part.body.trim()}
+          path={part.path}
+          source={part.body}
           placeholder="Uwagi, wymiary, zamienniki… wpisz [[ żeby podlinkować"
-          onchange={(md) => onsave({ body: `\n${md.trim()}\n` })}
+          onsave={edit.saveBody}
         />
       {/key}
     </div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     backend,
     type ObjectType,
@@ -23,6 +23,8 @@
   import CanvasView from "./lib/CanvasView.svelte";
   import WelcomeScreen from "./lib/WelcomeScreen.svelte";
   import VaultSetup from "./lib/VaultSetup.svelte";
+  import UnsavedDialog from "./lib/UnsavedDialog.svelte";
+  import { currentDrafts, setVaultRoot, settle } from "./lib/saves.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import { applyVaultSettings, settings, zoomFor, type TextSize } from "./lib/settings.svelte";
   import { inICloud, prettyPath, setICloudDirs, vaultError } from "./lib/vaults";
@@ -66,6 +68,13 @@
   /** Moduły bez tych, które użytkownik ukrył w ustawieniach. */
   const visibleModules = $derived(MODULES.filter((m) => !settings.hiddenModules.includes(m.key)));
   let settingsOpen = $state(false);
+  let unsavedOpen = $state(false);
+  const drafts = $derived(currentDrafts());
+
+  // Okno otwiera tylko użytkownik: kolejny konflikt nie może przerwać pracy.
+  $effect(() => {
+    if (drafts.length === 0) unsavedOpen = false;
+  });
 
   $effect(() => {
     if (activeModule !== "panel" && settings.hiddenModules.includes(activeModule)) activeModule = "panel";
@@ -210,6 +219,10 @@
     switcherOpen = false;
     show(v);
     version++;
+    // Dopiero gdy edytory poprzedniego vaulta się zamkną: ich spóźniony zapis
+    // nie może trafić do nowego vaulta.
+    await tick();
+    setVaultRoot(v.root);
     await Promise.all([loadVaultList(), loadSettings()]);
   }
 
@@ -225,6 +238,7 @@
     switcherOpen = false;
     if (path === vault?.root) return;
     try {
+      await settle();
       await entered(await backend.openVault(path));
     } catch (e) {
       error = vaultError(e);
@@ -434,6 +448,17 @@
 {:else if !booting}
 {#if settingsOpen && vault}
   <SettingsDialog {vault} modules={MODULES} onclose={() => (settingsOpen = false)} ontextsize={setTextSize} />
+{/if}
+{#if drafts.length > 0}
+  <!-- Poza układem strony: pojawia się po wyjściu z edytora, więc nie może przesunąć klikanego elementu. -->
+  <div class="alert unsaved" role="status">
+    <Icon name="warning" size={15} />
+    <span>Niezapisane zmiany: {drafts.length}. Są zachowane w aplikacji, ale nie ma ich jeszcze w pliku.</span>
+    <button class="btn" onclick={() => (unsavedOpen = true)}>Sprawdź</button>
+  </div>
+{/if}
+{#if unsavedOpen && drafts.length > 0}
+  <UnsavedDialog {version} onclose={() => (unsavedOpen = false)} />
 {/if}
 {#if setup === "add"}
   <VaultSetup mode="add" onopen={entered} oncancel={() => (setup = null)} />
@@ -702,7 +727,7 @@
         {:else}
 
         <!-- Założenia (z edycją) -->
-        {#key `${project.slug}/${region?.slug ?? ""}`}
+        {#key `${vault?.root}/${project.slug}/${region?.slug ?? ""}`}
           <AssumptionsCard project={project.slug} region={region?.slug ?? null} {version} {focus} />
         {/key}
 
@@ -1607,6 +1632,16 @@
     border-radius: var(--radius);
     background: var(--danger-soft);
     color: var(--danger);
+  }
+
+  .alert.unsaved {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 70;
+    max-width: calc(100vw - 40px);
+    margin: 0;
+    box-shadow: 0 8px 24px rgba(20, 30, 40, 0.18);
   }
 
   .error-row {

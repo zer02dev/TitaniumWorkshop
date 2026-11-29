@@ -59,17 +59,22 @@ impl Vault {
 
     /// Archiwizuje albo przywraca projekt (`region` = None) lub region.
     pub fn set_archived(&self, project: &str, region: Option<&str>, archived: bool) -> Result<()> {
-        let mut obj = self.container_object(project, region)?;
-        if archived {
-            let today = now_rfc3339().chars().take(10).collect::<String>();
-            obj.meta.extra.insert("archived".into(), Value::String(today));
-        } else {
-            obj.meta.extra.remove("archived");
+        let container = self.container_object(project, region)?;
+        let rel = container.path.clone();
+        // Folder bez `project.md` / `region.md`: najpierw zakładamy plik.
+        if !self.root().join(&rel).exists() {
+            self.write_object(&container)?;
         }
-        obj.meta
-            .extra
-            .insert("updated".into(), Value::String(now_rfc3339()));
-        self.write_object(&obj)
+        let today = now_rfc3339().chars().take(10).collect::<String>();
+        self.modify_object(&rel.to_string_lossy(), |obj| {
+            if archived {
+                obj.meta.extra.insert("archived".into(), Value::String(today.clone()));
+            } else {
+                obj.meta.extra.remove("archived");
+            }
+            Ok(())
+        })?;
+        Ok(())
     }
 
     /// Usuwa (do `.titanium/trash/`) zarchiwizowany projekt lub region.
@@ -81,15 +86,7 @@ impl Vault {
             ));
         }
         let dir = self.root().join(obj.path.parent().unwrap_or(Path::new("")));
-        let trash = self.root().join(".titanium").join("trash");
-        fs::create_dir_all(&trash)?;
-        let stamp = time::OffsetDateTime::now_utc().unix_timestamp();
-        let name = match region {
-            Some(r) => format!("{stamp}-{project}-{r}"),
-            None => format!("{stamp}-{project}"),
-        };
-        fs::rename(dir, trash.join(name))?;
-        Ok(())
+        self.move_to_trash(&dir)
     }
 
     /// `project.md` / `region.md`; gdy pliku brak (folder istnieje), tworzy go.

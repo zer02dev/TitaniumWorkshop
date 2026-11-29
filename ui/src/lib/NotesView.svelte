@@ -1,8 +1,9 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
+  import { createEdit, saveObject } from "./saves.svelte";
   import RichText from "./RichText.svelte";
   import { plural, upsert } from "./text";
   import { fold } from "./wikilink";
@@ -30,7 +31,9 @@
   let titleInput: HTMLInputElement | undefined = $state();
   let pendingFocus: string | null = null;
 
-  const selected = $derived(notes.find((n) => n.path === selectedPath) ?? null);
+  // Podczas edycji zmiany z dysku czekają (zob. createEdit).
+  const edit = createEdit(() => notes.find((n) => n.path === selectedPath) ?? null, save);
+  const selected = $derived(edit.current);
   const updated = (n: ObjectData) => (typeof n.fields.updated === "string" ? n.fields.updated : "");
   const visible = $derived(
     [...notes]
@@ -115,8 +118,8 @@
     titleInput?.select();
   }
 
-  async function save(path: string, patch: ObjectPatch) {
-    const n = await run(() => backend.update(path, patch));
+  async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
+    const n = await saveObject(path, patch, base);
     if (n) notes = notes.map((x) => (x.path === path ? n : x));
   }
 
@@ -133,7 +136,7 @@
       title = selected.title;
       return;
     }
-    if (t !== selected.title) save(selected.path, { title: t });
+    if (t !== selected.title) edit.save({ title: t });
   }
 
   /** Krótki podgląd treści bez znaczników Markdown. */
@@ -193,7 +196,7 @@
     </div>
   </aside>
 
-  <section class="card page">
+  <section use:edit.track class="card page">
     {#if error}
       <div class="alert small"><Icon name="warning" size={14} /> {error}</div>
     {/if}
@@ -233,9 +236,10 @@
       <div class="editor">
         {#key selected.id}
           <RichText
-            value={selected.body.trim()}
+            path={selected.path}
+            source={selected.body}
             placeholder="Pisz… wpisz [[ żeby podlinkować zadanie, część albo inną notatkę"
-            onchange={(md) => save(selected.path, { body: `\n${md.trim()}\n` })}
+            onsave={edit.saveBody}
           />
         {/key}
       </div>

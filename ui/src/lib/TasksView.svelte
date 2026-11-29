@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import { baseOf, saveObject } from "./saves.svelte";
   import TaskDetail from "./TaskDetail.svelte";
   import { plural, upsert } from "./text";
   import {
@@ -120,8 +121,8 @@
     focusNew = true;
   }
 
-  async function save(path: string, patch: ObjectPatch) {
-    const t = await run(() => backend.update(path, patch));
+  async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
+    const t = await saveObject(path, patch, base);
     if (t) tasks = tasks.map((x) => (x.path === path ? t : x));
   }
 
@@ -144,7 +145,7 @@
     if (t && taskStatus(t) !== status) {
       // Od razu przesuwamy kartę, zapis leci w tle.
       tasks = tasks.map((x) => (x.path === path ? { ...x, status } : x));
-      save(t.path, { status });
+      save(t.path, { status }, baseOf(t, { status }));
     }
   }
 </script>
@@ -279,7 +280,7 @@
         autofocus={focusNew}
         {expanded}
         ontoggleexpand={() => (expanded = !expanded)}
-        onsave={(patch) => save(selected.path, patch)}
+        onsave={save}
         onremove={() => remove(selected.path)}
         onclose={() => (selectedPath = null)}
       />

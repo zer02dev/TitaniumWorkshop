@@ -13,27 +13,49 @@
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import { getLinkContext } from "./links";
+  import { isHeld, registerEditor, unsaved } from "./saves.svelte";
   import { WikiLink } from "./wikilink";
   import { Callout } from "./callout";
 
   const links = getLinkContext();
 
   let {
-    value,
+    path,
+    source,
+    extract = (body) => body.trim(),
+    compose = (_body, md) => `\n${md.trim()}\n`,
     placeholder = "",
-    onchange,
+    onsave,
   }: {
-    value: string;
+    /** Plik, do którego należy treść. */
+    path: string;
+    /** Cała treść obiektu. Edytor pamięta tę, od której zaczęto pisać. */
+    source: string;
+    /** Część treści pokazywana w edytorze (np. notatka bez checklisty). */
+    extract?: (body: string) => string;
+    /** Cała treść z nowym tekstem z edytora. */
+    compose?: (body: string, markdown: string) => string;
     placeholder?: string;
-    /** Wywoływane po wyjściu z edytora, tylko gdy tekst się zmienił. */
-    onchange: (markdown: string) => void;
+    /** Wywoływane po wyjściu z edytora, tylko gdy tekst się zmienił.
+     *  `base` to treść, od której zaczęto edycję. */
+    onsave: (path: string, body: string, base: string) => void;
   } = $props();
 
   let el: HTMLDivElement;
   let editor = $state<Editor | null>(null);
   /** Rośnie przy każdej zmianie w edytorze: odświeża stan przycisków. */
   let revision = $state(0);
+  /** Tekst pokazany w edytorze. */
   let lastValue = "";
+  /** Cała treść, od której zaczęto edycję (po zapisie: ta wysłana). */
+  let baseSource = "";
+  /** Ostatnia treść z zewnątrz, którą edytor już uwzględnił. */
+  let seen = "";
+  /** Plik edytora z chwili otwarcia: przy zamykaniu `path` może już wskazywać inny. */
+  let ownPath = "";
+  let focused = $state(false);
+  /** Były niezapisane zmiany: po ich rozwiązaniu wczytujemy treść od nowa. */
+  let hadDraft = false;
   /**
    * Markdown tuż po wczytaniu, w postaci, jaką zapisałby edytor.
    * Zapisujemy tylko, gdy treść różni się od niej, więc samo otwarcie
@@ -45,15 +67,17 @@
   let fileInput: HTMLInputElement | undefined = $state();
   const canAttach = () => !!links?.attachTarget();
 
-  /** Zapis bez czekania na wyjście z edytora (np. po wstawieniu zdjęcia). */
+  /** Zapisuje treść, jeśli się zmieniła. */
   function flush() {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     const md = serialize(editor);
-    if (md !== baseline) {
-      baseline = md;
-      lastValue = md;
-      onchange(md);
-    }
+    if (md === baseline) return;
+    const base = baseSource;
+    const next = compose(base, md);
+    baseline = md;
+    lastValue = extract(next);
+    baseSource = next;
+    onsave(ownPath, next, base);
   }
 
   /** Zapisuje pliki w vaulcie i wstawia je do treści jako ![[ścieżka]]. */
@@ -112,7 +136,9 @@
   }
 
   onMount(() => {
-    lastValue = value;
+    ownPath = path;
+    baseSource = seen = source;
+    lastValue = extract(source);
     editor = new Editor({
       element: el,
       extensions: [
@@ -132,7 +158,7 @@
           onOpen: (target) => links?.open(target),
         }),
       ],
-      content: value,
+      content: lastValue,
       contentType: "markdown",
       editorProps: {
         // Wklejenie zdjęcia ze schowka (np. zrzut ekranu).
@@ -158,28 +184,50 @@
       onCreate: ({ editor }) => {
         baseline = serialize(editor);
       },
-      onBlur: ({ editor }) => {
-        const md = serialize(editor);
-        if (md !== baseline) {
-          baseline = md;
-          lastValue = md;
-          onchange(md);
-        }
+      onUpdate: ({ editor }) => {
+        // Tekst może dojść już po wyjściu z edytora (np. autokorekta, dyktowanie).
+        if (!focused && !editor.isFocused) queueMicrotask(flush);
+      },
+      onFocus: () => {
+        focused = true;
+      },
+      onBlur: () => {
+        flush();
+        focused = false;
       },
     });
+    return registerEditor(flush);
   });
 
-  onDestroy(() => editor?.destroy());
+  onDestroy(() => {
+    // Np. obiekt zniknął z listy w trakcie pisania: tekst i tak trafia do zapisu.
+    flush();
+    editor?.destroy();
+  });
 
-  // Zmiana z zewnątrz (inne zadanie, zmiana pliku na dysku): podmieniamy treść,
-  // ale nigdy w trakcie pisania.
+  // Zmiana z zewnątrz (zmiana pliku na dysku): podmieniamy treść, ale nigdy
+  // w trakcie pisania, zapisu ani gdy są niezapisane zmiany.
   $effect(() => {
-    const v = value;
-    if (editor && v !== lastValue && !editor.isFocused) {
-      lastValue = v;
-      editor.commands.setContent(v, { contentType: "markdown", emitUpdate: false });
-      baseline = serialize(editor);
+    const next = source;
+    const busy = focused;
+    const held = isHeld(path);
+    const draft = unsaved.list.some((d) => d.root === unsaved.root && d.path === path);
+    if (!editor) return;
+    if (draft) hadDraft = true;
+    // Zmieniła się tylko inna część treści (np. checklista): tekst zostaje.
+    if (next !== seen && extract(next) === extract(baseSource)) {
+      seen = next;
+      baseSource = next;
     }
+    if (busy || held || (next === seen && !hadDraft)) return;
+    seen = next;
+    hadDraft = false;
+    baseSource = next;
+    const text = extract(next);
+    if (text === lastValue) return;
+    lastValue = text;
+    editor.commands.setContent(text, { contentType: "markdown", emitUpdate: false });
+    baseline = serialize(editor);
   });
 
   type Tool = {

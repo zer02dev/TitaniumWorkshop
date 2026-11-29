@@ -407,6 +407,24 @@ let demoAgentsCurrent = false;
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((cb) => cb());
 
+/** Jak `check_base` w rdzeniu: zmieniane wartości muszą być takie jak na początku edycji. */
+function checkBase(o: ObjectData, patch: ObjectPatch) {
+  const base = patch.base;
+  if (!base) return;
+  const norm = (v: unknown) => (typeof v === "string" ? v.trim() : JSON.stringify(v ?? null));
+  const check = (what: string, now: unknown, old: unknown, next: unknown) => {
+    if (norm(now) !== norm(old) && norm(now) !== norm(next)) {
+      throw new Error(`konflikt zapisu: ${what} zmieniono w innym miejscu`);
+    }
+  };
+  if (patch.title !== undefined && base.title !== undefined) check("tytuł", o.title, base.title, patch.title);
+  if (patch.status !== undefined && base.status !== undefined) check("status", o.status ?? "", base.status, patch.status);
+  if (patch.body !== undefined && base.body !== undefined) check("treść", o.body, base.body, patch.body);
+  for (const [k, v] of Object.entries(patch.fields ?? {})) {
+    if (base.fields && k in base.fields) check(`pole \`${k}\``, o.fields[k], base.fields[k], v);
+  }
+}
+
 export const demoBackend: Backend = {
   demo: true,
   async vaultList() {
@@ -509,9 +527,15 @@ export const demoBackend: Backend = {
     changed();
     return clone(o);
   },
+  async read(path) {
+    const o = objects.find((x) => x.path === path);
+    if (!o) throw new Error(`Nie znaleziono: ${path}`);
+    return clone(o);
+  },
   async update(path, patch: ObjectPatch) {
     const o = objects.find((x) => x.path === path);
     if (!o) throw new Error(`Nie znaleziono: ${path}`);
+    checkBase(o, patch);
     if (patch.title !== undefined) {
       if (!patch.title.trim()) throw new Error("tytuł nie może być pusty");
       o.title = patch.title.trim();
@@ -581,9 +605,13 @@ export const demoBackend: Backend = {
     if (c === undefined) throw new Error(`Brak tablicy: ${path}`);
     return c;
   },
-  async writeCanvas(path, content) {
-    if (!canvases.has(path)) throw new Error(`Brak tablicy: ${path}`);
+  async writeCanvas(path, content, base) {
+    const now = canvases.get(path);
+    if (now === undefined) throw new Error(`Brak tablicy: ${path}`);
     JSON.parse(content);
+    if (base !== undefined && now.trim() !== base.trim() && now.trim() !== content.trim()) {
+      throw new Error("konflikt zapisu: tablicę zmieniono w innym miejscu");
+    }
     canvases.set(path, content);
     changed();
   },

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { backend, type ObjectData, type ObjectPatch } from "./api";
+  import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import { saveObject } from "./saves.svelte";
   import SpecDetail from "./SpecDetail.svelte";
   import { SPEC_CATEGORIES, category, items, searchText } from "./specs";
   import { plural, upsert } from "./text";
@@ -120,8 +121,8 @@
     focusNew = true;
   }
 
-  async function save(path: string, patch: ObjectPatch) {
-    const s = await run(() => backend.update(path, patch));
+  async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
+    const s = await saveObject(path, patch, base);
     if (s) specs = specs.map((x) => (x.path === path ? s : x));
   }
 
@@ -251,7 +252,7 @@
         autofocus={focusNew}
         {expanded}
         ontoggleexpand={() => (expanded = !expanded)}
-        onsave={(patch) => save(selected.path, patch)}
+        onsave={save}
         onremove={() => remove(selected.path)}
         onclose={() => (selectedPath = null)}
       />

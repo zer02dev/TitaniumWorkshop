@@ -2,6 +2,7 @@
 //! kosz vaulta i instrukcja dla AI (`AGENTS.md`).
 
 use crate::error::{Error, Result};
+use crate::fsutil::write_atomic;
 use crate::vault::{Vault, AGENTS_MD};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -127,10 +128,7 @@ impl Vault {
     /// Nadpisuje `AGENTS.md` aktualną instrukcją z aplikacji.
     pub fn refresh_agents_md(&self) -> Result<()> {
         let path = self.root().join("AGENTS.md");
-        let tmp = self.root().join(".AGENTS.md.tmp");
-        fs::write(&tmp, AGENTS_MD)?;
-        fs::rename(tmp, path)?;
-        Ok(())
+        Ok(write_atomic(&path, AGENTS_MD.as_bytes())?)
     }
 
     /// Czy `AGENTS.md` w vaulcie jest taki sam jak instrukcja z aplikacji.
