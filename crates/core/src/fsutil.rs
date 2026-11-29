@@ -1,4 +1,4 @@
-//! Bezpieczny zapis plików, wspólny dla całego rdzenia.
+//! Bezpieczny zapis plików i kosz, wspólne dla rdzenia i synchronizacji.
 //!
 //! Nowa treść trafia najpierw do pliku tymczasowego o unikalnej nazwie,
 //! jest wypychana na dysk (`fsync`) i dopiero wtedy podmienia plik docelowy.
@@ -10,7 +10,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 /// Zapisuje plik atomowo i trwale.
-pub(crate) fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
+pub fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
     let tmp = TempFile::write(path, content)?;
     tmp.replace(path)
 }
@@ -64,13 +64,34 @@ impl Drop for TempFile {
 
 /// Utrwala zmianę nazwy w katalogu. Plik jest już podmieniony, a nie każdy
 /// system plików (i Windows) to obsługuje, więc błąd nie unieważnia zapisu.
-pub(crate) fn sync_parent(path: &Path) {
+pub fn sync_parent(path: &Path) {
     #[cfg(unix)]
     if let Some(dir) = path.parent() {
         let _ = fs::File::open(dir).and_then(|d| d.sync_all());
     }
     #[cfg(not(unix))]
     let _ = path;
+}
+
+/// Przenosi plik lub folder do kosza. Nazwa zaczyna się od ULID, więc nic
+/// w koszu nie zostanie nadpisane.
+pub fn move_to_trash(trash: &Path, full: &Path) -> io::Result<()> {
+    fs::create_dir_all(trash)?;
+    let name = full.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let target = trash.join(format!("{}-{}", new_id(), name_tail(&name, 200)));
+    fs::rename(full, &target)?;
+    sync_parent(&target);
+    sync_parent(full);
+    Ok(())
+}
+
+/// Końcówka nazwy (z rozszerzeniem) o długości co najwyżej `max` bajtów.
+pub fn name_tail(name: &str, max: usize) -> &str {
+    let mut start = name.len().saturating_sub(max);
+    while !name.is_char_boundary(start) {
+        start += 1;
+    }
+    &name[start..]
 }
 
 #[cfg(test)]

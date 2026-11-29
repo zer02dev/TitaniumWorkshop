@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "app"]
+members = ["crates/core", "crates/sync", "app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -25,3 +25,7 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Liczenie skrótów bez optymalizacji jest kilkadziesiąt razy wolniejsze.
+[profile.dev.package.sha2]
+opt-level = 3

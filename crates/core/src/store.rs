@@ -6,7 +6,7 @@
 
 use crate::error::{Error, Result};
 use crate::frontmatter;
-use crate::fsutil::{replace_if_unchanged, sync_parent, write_atomic};
+use crate::fsutil::{self, replace_if_unchanged, write_atomic};
 use crate::model::{new_id, Meta, Object, ObjectPatch, ObjectType};
 use crate::vault::Vault;
 use serde_yaml::Value;
@@ -208,17 +208,7 @@ impl Vault {
     /// Przenosi plik lub folder do kosza. ULID na początku nazwy sprawia, że
     /// elementy o tej samej nazwie nigdy się nie nadpiszą.
     pub(crate) fn move_to_trash(&self, full: &Path) -> Result<()> {
-        let trash = self.trash_dir();
-        fs::create_dir_all(&trash)?;
-        let name = full
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let target = trash.join(format!("{}-{}", new_id(), name_tail(&name, 200)));
-        fs::rename(full, &target)?;
-        sync_parent(&target);
-        sync_parent(full);
-        Ok(())
+        Ok(fsutil::move_to_trash(&self.trash_dir(), full)?)
     }
 
     /// Nazwy (bez .md, małymi literami) wszystkich plików Markdown w projekcie.
@@ -268,15 +258,6 @@ pub(crate) fn check_segment(s: &str) -> Result<()> {
     } else {
         Err(Error::InvalidPath(s.to_string()))
     }
-}
-
-/// Końcówka nazwy (z rozszerzeniem) o długości co najwyżej `max` bajtów.
-fn name_tail(name: &str, max: usize) -> &str {
-    let mut start = name.len().saturating_sub(max);
-    while !name.is_char_boundary(start) {
-        start += 1;
-    }
-    &name[start..]
 }
 
 /// Sprawdza, czy zmieniane wartości są na dysku takie jak na początku edycji.
@@ -681,9 +662,9 @@ mod tests {
         }
         assert_eq!(fs::read_dir(t.vault.trash_dir()).unwrap().count(), 3);
 
-        assert_eq!(name_tail("krótka.md", 200), "krótka.md");
+        assert_eq!(fsutil::name_tail("krótka.md", 200), "krótka.md");
         let long = "ż".repeat(120) + ".md";
-        let tail = name_tail(&long, 200);
+        let tail = fsutil::name_tail(&long, 200);
         assert!(tail.len() <= 200 && tail.ends_with(".md"));
     }
 }

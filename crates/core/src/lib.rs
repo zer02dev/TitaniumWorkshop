@@ -7,7 +7,7 @@ pub mod attachments;
 pub mod canvas;
 pub mod error;
 pub mod frontmatter;
-mod fsutil;
+pub mod fsutil;
 pub mod links;
 pub mod model;
 pub mod projects;
