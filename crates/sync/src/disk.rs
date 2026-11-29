@@ -414,6 +414,26 @@ impl VaultFs for DiskFs {
 }
 
 impl DiskFs {
+    /// Jak `stage`, ale treść bierze z pliku. Na Btrfs i APFS `fs::copy`
+    /// współdzieli jego miejsce na dysku, a gdzie indziej zwyczajnie kopiuje.
+    /// Późniejsza zmiana jednego pliku nie zmienia drugiego.
+    pub fn stage_copy(&mut self, blob: &Blob, source: &Path) -> io::Result<Staged> {
+        let id = Ulid::new().to_string();
+        let tmp = self.make_dir(".titanium/tmp")?.join(&id);
+        let result = fs::copy(source, &tmp).and_then(|_| {
+            // Sprawdzamy gotową kopię, bo `source` mógł być uszkodzony.
+            if !has_content(&tmp, blob)? {
+                return Err(ErrorKind::InvalidData.into());
+            }
+            OpenOptions::new().write(true).open(&tmp)?.sync_all()
+        });
+        if let Err(e) = result {
+            let _ = fs::remove_file(&tmp);
+            return Err(e);
+        }
+        Ok(Staged { id, blob: blob.clone() })
+    }
+
     /// Konflikty leżą w ukrytym folderze, a dozwolone jest tylko `<id>/<plik>`.
     fn scan_dir_conflicts(&mut self, dir: &Path, scan: &mut Scan, cache: &mut HashMap<PathBuf, (Stamp, Blob)>) -> io::Result<()> {
         for entry in fs::read_dir(dir).map_err(|e| in_dir(CONFLICTS, e))? {

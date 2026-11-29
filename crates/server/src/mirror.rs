@@ -7,8 +7,8 @@
 use crate::db::{Db, MirrorTask};
 use crate::error::{Error, Result};
 use crate::storage::{copy_durable, create_dirs, Storage};
-use std::fs::{self, File};
-use std::io::{self, ErrorKind};
+use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
 use titanium_core::fsutil::name_tail;
@@ -69,8 +69,7 @@ fn update(db: &Db, storage: &Storage, vault: &str, disk: &mut DiskFs, task: &Mir
         let outcome = match (&task.wanted, &found) {
             (Some(wanted), _) => {
                 storage.check_space(wanted.size)?;
-                let mut source = File::open(storage.blob_path(vault, &wanted.hash))?;
-                let staged = disk.stage(wanted, &mut |out| io::copy(&mut source, out).map(drop))?;
+                let staged = disk.stage_copy(wanted, &storage.blob_path(vault, &wanted.hash))?;
                 disk.put(&task.path, staged, found.as_ref())?
             }
             (None, Some(found)) => disk.remove(&task.path, found)?,
@@ -205,5 +204,25 @@ mod tests {
         fs::write(lost, "a").unwrap();
         assert_eq!(x.refresh(), [""; 0]);
         assert!(x.file("inbox/a.md").exists());
+    }
+
+    #[test]
+    fn copy_is_independent_and_damaged_content_is_not_used() {
+        let mut x = Setup::new();
+        let a = x.change("inbox/a.md", None, Some("aaaa"));
+        x.refresh();
+        // Zmiana pliku w miejscu nie może dotrzeć do historii.
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new().write(true).open(x.file("inbox/a.md")).unwrap();
+        file.write_all(b"X").unwrap();
+        assert_eq!(fs::read_to_string(x.file("inbox/a.md")).unwrap(), "Xaaa");
+        assert_eq!(fs::read_to_string(x.s.blob_path("V1", &Hash::of(b"aaaa"))).unwrap(), "aaaa");
+
+        // Uszkodzona treść (ten sam rozmiar) nie zastępuje pliku w kopii.
+        x.change("inbox/a.md", Some(&a), Some("bbbb"));
+        fs::write(x.s.blob_path("V1", &Hash::of(b"bbbb")), "bbbX").unwrap();
+        assert_eq!(x.refresh().len(), 1);
+        assert_eq!(fs::read_to_string(x.file("inbox/a.md")).unwrap(), "Xaaa");
+        assert_eq!(fs::read_dir(x.file(".titanium/tmp")).unwrap().count(), 0);
     }
 }
