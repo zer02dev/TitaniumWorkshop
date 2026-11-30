@@ -48,6 +48,26 @@ export function toggleChecklistLine(body: string, line: number): string {
   return lines.join("\n");
 }
 
+/** Linia punktu. Gdy lista się przesunęła, szukamy go po treści. */
+function findItem(body: string, item: CheckItem): number | undefined {
+  const same = parseChecklist(body).filter((i) => i.text === item.text);
+  return (same.find((i) => i.line === item.line) ?? same[0])?.line;
+}
+
+/** Zmienia treść punktu. Jeśli już go nie ma, dodaje nowy, żeby tekst nie zginął. */
+export function editChecklistItem(body: string, item: CheckItem, text: string): string {
+  const line = findItem(body, item);
+  if (line === undefined) return addChecklistItem(body, text);
+  const lines = body.split("\n");
+  lines[line] = lines[line].replace(CHECK_RE, (_all, start, mark) => `${start}${mark}] ${text}`);
+  return lines.join("\n");
+}
+
+export function removeChecklistItem(body: string, item: CheckItem): string {
+  const line = findItem(body, item);
+  return line === undefined ? body : body.split("\n").filter((_, i) => i !== line).join("\n");
+}
+
 /** Dodaje punkt pod ostatnim punktem checklisty albo (pierwszy) na początku treści. */
 export function addChecklistItem(body: string, text: string): string {
   const lines = body.split("\n");

@@ -361,7 +361,7 @@
     {#if uploading > 0}
       <span class="upload small muted">Zapisywanie zdjęć…</span>
     {:else if uploadError}
-      <span class="upload small error" title={uploadError}>Błąd zapisu pliku</span>
+      <span class="upload small error" title={uploadError}>{uploadError}</span>
     {/if}
   </div>
   <div class="content" bind:this={el}></div>
@@ -372,6 +372,7 @@
     display: flex;
     flex-direction: column;
     flex: 1;
+    min-width: 0;
     min-height: 0;
     border: 1px solid var(--line-strong);
     border-radius: 6px;
@@ -385,6 +386,7 @@
 
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 1px;
     padding: 3px;
@@ -444,6 +446,10 @@
 
   .upload.error {
     color: var(--danger);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .sep {
@@ -522,6 +528,11 @@
 
   .content :global(a) {
     color: var(--accent);
+  }
+
+  /* Szeroka tabela przewija się w poziomie, zamiast rozpychać edytor. */
+  .content :global(.tableWrapper) {
+    overflow-x: auto;
   }
 
   .content :global(table) {

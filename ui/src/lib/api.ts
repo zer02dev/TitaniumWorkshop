@@ -288,7 +288,11 @@ const tauriBackend: Backend = {
         "x-name": encodeURIComponent(file.name || "plik"),
       },
     }),
-  readFile: async (path) => new Blob([await invoke<ArrayBuffer>("read_file", { path })]),
+  readFile: async (path) => {
+    // Na zapasowej drodze Tauri zamiast bufora przychodzi lista liczb.
+    const data = await invoke<ArrayBuffer | number[]>("read_file", { path });
+    return new Blob([Array.isArray(data) ? new Uint8Array(data) : data]);
+  },
   onChange: (cb) => listen("vault-changed", () => cb()),
   onClose: (cb) =>
     listen("close-requested", () => {

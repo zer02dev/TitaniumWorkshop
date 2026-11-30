@@ -281,7 +281,11 @@ export function createEdit<T extends ObjectData | null>(
     track(el: HTMLElement) {
       node = el;
       const onIn = (e: FocusEvent) => (typing = isField(e.target));
-      const onOut = (e: FocusEvent) => (typing = isField(e.relatedTarget) && el.contains(e.relatedTarget as Node));
+      const onOut = (e: FocusEvent) => {
+        const next = isField(e.relatedTarget) && el.contains(e.relatedTarget as Node);
+        // Znikający przycisk też traci fokus, a Svelte nie pozwala wtedy nic zapisać.
+        if (next !== typing) typing = next;
+      };
       el.addEventListener("focusin", onIn);
       el.addEventListener("focusout", onOut);
       if (el.contains(document.activeElement)) typing = isField(document.activeElement);

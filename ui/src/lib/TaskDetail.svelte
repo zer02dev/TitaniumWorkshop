@@ -9,11 +9,14 @@
     TASK_STATUSES,
     addChecklistItem,
     dueDate,
+    editChecklistItem,
     parseChecklist,
+    removeChecklistItem,
     taskNote,
     taskStatus,
     toggleChecklistLine,
     withNote,
+    type CheckItem,
   } from "./tasks";
 
   let {
@@ -45,6 +48,9 @@
   let title = $state("");
   let due = $state("");
   let newItem = $state("");
+  /** Edytowany punkt checklisty (taki jak na początku edycji). */
+  let editing = $state.raw<CheckItem | null>(null);
+  let itemText = $state("");
   let confirmDelete = $state(false);
   let titleInput: HTMLInputElement | undefined = $state();
 
@@ -61,6 +67,7 @@
     if (newTask) {
       confirmDelete = false;
       newItem = "";
+      editing = null;
     }
   });
 
@@ -98,6 +105,32 @@
 
   function toggle(line: number) {
     edit.save({ body: toggleChecklistLine(body, line) });
+  }
+
+  function startItem(item: CheckItem) {
+    editing = item;
+    itemText = item.text;
+  }
+
+  function saveItem() {
+    const item = editing;
+    editing = null;
+    // Punkt to jedna linia pliku.
+    const text = itemText.replace(/\s+/g, " ").trim();
+    if (item && text && text !== item.text) edit.save({ body: editChecklistItem(body, item, text) });
+  }
+
+  /** Ustawia kursor na końcu tekstu i dopasowuje wysokość pola. */
+  function itemField(node: HTMLTextAreaElement) {
+    const fit = () => {
+      node.style.height = "auto";
+      node.style.height = `${node.scrollHeight}px`;
+    };
+    fit();
+    node.focus();
+    node.setSelectionRange(node.value.length, node.value.length);
+    node.addEventListener("input", fit);
+    return { destroy: () => node.removeEventListener("input", fit) };
   }
 
   function addItem() {
@@ -179,10 +212,40 @@
     </span>
     <div class="checklist">
       {#each checklist as item (item.line)}
-        <label class="check-item" class:done={item.done}>
-          <input type="checkbox" checked={item.done} onchange={() => toggle(item.line)} />
-          <span>{item.text}</span>
-        </label>
+        <div class="check-item" class:done={item.done}>
+          <input type="checkbox" checked={item.done} aria-label={item.text} onchange={() => toggle(item.line)} />
+          {#if editing?.line === item.line}
+            <textarea
+              class="item-text"
+              rows="1"
+              aria-label="Treść punktu"
+              bind:value={itemText}
+              use:itemField
+              onblur={saveItem}
+              onkeydown={(e) => {
+                if (e.isComposing) return;
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  saveItem();
+                  // Pole musi stracić fokus, zanim zniknie (zob. createEdit).
+                  e.currentTarget.blur();
+                }
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  editing = null;
+                  e.currentTarget.blur();
+                }
+              }}
+            ></textarea>
+          {:else}
+            <button class="item-text" title="Edytuj punkt" onclick={() => startItem(item)}>{item.text || "(pusty punkt)"}</button>
+          {/if}
+          <button
+            class="item-remove"
+            title="Usuń punkt"
+            onclick={() => edit.save({ body: removeChecklistItem(body, item) })}><Icon name="close" size={12} /></button
+          >
+        </div>
       {/each}
       <form
         class="add-item"
@@ -409,17 +472,57 @@
     align-items: flex-start;
     gap: 8px;
     padding: 3px 2px;
-    cursor: pointer;
   }
 
   .check-item input {
+    flex-shrink: 0;
     margin-top: 2px;
     accent-color: var(--accent);
   }
 
-  .check-item.done span {
+  .item-text {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    resize: none;
+    cursor: text;
+  }
+
+  textarea.item-text {
+    outline: none;
+    box-shadow: 0 1px 0 var(--accent);
+  }
+
+  .check-item.done button.item-text {
     color: var(--faint);
     text-decoration: line-through;
+  }
+
+  .item-remove {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding: 3px;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: var(--faint);
+    opacity: 0;
+  }
+
+  .check-item:hover .item-remove,
+  .check-item:focus-within .item-remove {
+    opacity: 1;
+  }
+
+  .item-remove:hover {
+    color: var(--danger);
   }
 
   .add-item {

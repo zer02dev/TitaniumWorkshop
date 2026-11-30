@@ -433,9 +433,7 @@ fn backlinks(state: State<'_, AppState>, project: String, slug: String) -> CmdRe
 /// a projekt, region i nazwa pliku w nagłówkach (zakodowane jak w URL).
 #[tauri::command]
 fn save_attachment(state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> CmdResult<String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Oczekiwano zawartości pliku".into());
-    };
+    let bytes = body_bytes(request.body())?;
     let header = |name: &str| -> CmdResult<String> {
         let raw = request
             .headers()
@@ -445,7 +443,17 @@ fn save_attachment(state: State<'_, AppState>, request: tauri::ipc::Request<'_>)
         Ok(percent_decode(raw))
     };
     let (project, region, name) = (header("x-project")?, header("x-region")?, header("x-name")?);
-    with_vault(&state, |v| v.save_attachment(&project, &region, &name, bytes))
+    with_vault(&state, |v| v.save_attachment(&project, &region, &name, &bytes))
+}
+
+/// Gdy WebView blokuje protokół `ipc:`, Tauri zamienia bajty na listę liczb.
+fn body_bytes(body: &tauri::ipc::InvokeBody) -> CmdResult<std::borrow::Cow<'_, [u8]>> {
+    match body {
+        tauri::ipc::InvokeBody::Raw(bytes) => Ok(bytes.into()),
+        tauri::ipc::InvokeBody::Json(value) => serde_json::from_value::<Vec<u8>>(value.clone())
+            .map(Into::into)
+            .map_err(|_| "Oczekiwano zawartości pliku".into()),
+    }
 }
 
 /// Odczyt pliku z vaulta jako surowe bajty (UI robi z nich obrazek).
@@ -592,8 +600,19 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_internal, percent_decode, same_root};
+    use super::{body_bytes, is_internal, percent_decode, same_root};
     use std::path::Path;
+
+    #[test]
+    fn accepts_file_content_from_both_ipc_paths() {
+        use tauri::ipc::InvokeBody;
+        let bytes = vec![0, 127, 255];
+        assert_eq!(*body_bytes(&InvokeBody::Raw(bytes.clone())).unwrap(), bytes);
+        assert_eq!(*body_bytes(&InvokeBody::Json(serde_json::json!([0, 127, 255]))).unwrap(), bytes);
+        for bad in [serde_json::json!([256]), serde_json::json!({ "0": 1 })] {
+            assert!(body_bytes(&InvokeBody::Json(bad)).is_err());
+        }
+    }
 
     #[test]
     fn recognizes_the_vault_where_editing_started() {
