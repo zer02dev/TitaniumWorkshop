@@ -4,6 +4,7 @@
 //! Nie ma opcji pomijania tego sprawdzenia. Funkcje czekają na odpowiedź,
 //! więc trzeba je wywoływać poza wątkiem interfejsu.
 
+pub mod agent;
 mod tls;
 
 use reqwest::blocking::{Body, Client as Http, RequestBuilder, Response};

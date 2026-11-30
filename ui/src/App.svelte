@@ -24,7 +24,11 @@
   import WelcomeScreen from "./lib/WelcomeScreen.svelte";
   import VaultSetup from "./lib/VaultSetup.svelte";
   import UnsavedDialog from "./lib/UnsavedDialog.svelte";
-  import { currentDrafts, setVaultRoot, settle } from "./lib/saves.svelte";
+  import SyncDialog from "./lib/SyncDialog.svelte";
+  import ServerPanel from "./lib/ServerPanel.svelte";
+  import ConflictsDialog from "./lib/ConflictsDialog.svelte";
+  import { needsAttention, syncLabel, type Conflict, type SyncOverview } from "./lib/sync";
+  import { currentDrafts, setVaultRoot, settle, unsaved } from "./lib/saves.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import { applyVaultSettings, settings, zoomFor, type TextSize } from "./lib/settings.svelte";
   import { inICloud, prettyPath, setICloudDirs, vaultError } from "./lib/vaults";
@@ -212,6 +216,8 @@
       selectedProject = null;
       selectRegion(null);
       archiveOpen = false;
+      conflicts = [];
+      conflictsOpen = false;
     }
     error = null;
     setup = null;
@@ -223,7 +229,82 @@
     // nie może trafić do nowego vaulta.
     await tick();
     setVaultRoot(v.root);
-    await Promise.all([loadVaultList(), loadSettings()]);
+    await Promise.all([loadVaultList(), loadSettings(), loadSync(), loadConflicts()]);
+  }
+
+  // --- Synchronizacja ---
+
+  let sync = $state.raw<SyncOverview | null>(null);
+  let syncFailure = $state<string | null>(null);
+  let syncReady = $state(false);
+  let syncOpen = $state(false);
+  let serverOpen = $state(false);
+  let conflicts = $state.raw<Conflict[]>([]);
+  let conflictsOpen = $state(false);
+  const syncWarning = $derived(syncReady && (needsAttention(sync) || conflicts.length > 0));
+
+  /** Jedno wywołanie naraz. Zmiana w trakcie = jeszcze jedno na końcu. */
+  function coalesced(fn: () => Promise<void>): () => Promise<void> {
+    let running: Promise<void> | null = null;
+    let again = false;
+    return () => {
+      if (running) {
+        again = true;
+        return running;
+      }
+      running = (async () => {
+        do {
+          again = false;
+          await fn();
+        } while (again);
+      })().finally(() => (running = null));
+      return running;
+    };
+  }
+
+  const loadSync = coalesced(async () => {
+    try {
+      sync = await backend.sync.overview();
+      syncFailure = null;
+    } catch (e) {
+      sync = null;
+      syncFailure = String(e);
+    }
+    syncReady = true;
+  });
+
+  const loadConflicts = coalesced(async () => {
+    const root = vault?.root;
+    if (!root) return;
+    try {
+      const found = await backend.sync.conflicts(root);
+      if (root === vault?.root) conflicts = found;
+    } catch {
+      // Chwilowy błąd odczytu: zostaje poprzednia lista, a kolejna zmiana odświeży.
+    }
+  });
+
+  let closing = false;
+
+  /** Zapisuje otwarte edytory i dopiero wtedy zamyka aplikację. */
+  async function closeApp() {
+    if (closing) return;
+    closing = true;
+    try {
+      const timeout = new Promise<false>((done) => setTimeout(() => done(false), 15_000));
+      if (!(await Promise.race([settle().then(() => true), timeout]))) {
+        error = "Zapis jeszcze trwa. Spróbuj zamknąć aplikację ponownie za chwilę.";
+      } else if (currentDrafts().length > 0 && !unsaved.persisted) {
+        // Te zmiany są tylko w pamięci, więc zamknięcie by je skasowało.
+        unsavedOpen = true;
+      } else {
+        await backend.closeApp();
+      }
+    } catch (e) {
+      error = `Nie udało się zapisać zmian przed zamknięciem: ${e}`;
+    } finally {
+      closing = false;
+    }
   }
 
   async function loadVaultList() {
@@ -365,12 +446,21 @@
 
   onMount(() => {
     let unlisten: (() => void) | undefined;
+    let unlistenClose: (() => void) | undefined;
+    let unlistenSync: (() => void) | undefined;
     (async () => {
+      unlistenClose = await backend.onClose(closeApp);
       unlisten = await backend.onChange(() => {
         version++;
         refresh();
         loadSettings();
+        loadConflicts();
       });
+      unlistenSync = await backend.sync.onChange(() => {
+        loadSync();
+        loadConflicts();
+      });
+      loadSync();
       if (settings.textSize !== "normal") backend.setZoom(zoomFor(settings.textSize)).catch(() => {});
       demo = backend.demo;
       try {
@@ -382,7 +472,11 @@
         booting = false;
       }
     })();
-    return () => unlisten?.();
+    return () => {
+      unlisten?.();
+      unlistenClose?.();
+      unlistenSync?.();
+    };
   });
 </script>
 
@@ -435,6 +529,45 @@
   />
 {/if}
 
+{#if syncOpen}
+  <SyncDialog
+    {vault}
+    overview={sync}
+    failure={syncFailure}
+    conflicts={conflicts.length}
+    onopen={entered}
+    onconflicts={() => {
+      syncOpen = false;
+      conflictsOpen = true;
+    }}
+    onpanel={() => {
+      syncOpen = false;
+      serverOpen = true;
+    }}
+    onclose={() => (syncOpen = false)}
+  />
+{/if}
+{#if serverOpen}
+  <ServerPanel
+    {sync}
+    vaultId={vault?.id ?? null}
+    onsync={() => {
+      serverOpen = false;
+      syncOpen = true;
+    }}
+    onclose={() => (serverOpen = false)}
+  />
+{/if}
+{#if conflictsOpen && vault}
+  <ConflictsDialog
+    root={vault.root}
+    {conflicts}
+    {version}
+    onchange={loadConflicts}
+    onclose={() => (conflictsOpen = false)}
+  />
+{/if}
+
 {#if setup === "first"}
   <div class="setup-page">
     <VaultSetup
@@ -443,6 +576,7 @@
       notice={setupNotice}
       onopen={entered}
       onforget={forgetVault}
+      onsync={() => (syncOpen = true)}
     />
   </div>
 {:else if !booting}
@@ -625,6 +759,19 @@
           </button>
         </div>
       {/if}
+      {#if syncReady}
+        <button
+          class="vault-row"
+          class:attention={syncWarning}
+          title="Synchronizacja"
+          onclick={() => (conflicts.length > 0 && !needsAttention(sync) ? (conflictsOpen = true) : (syncOpen = true))}
+        >
+          <Icon name={syncWarning ? "warning" : "sync"} size={14} />
+          <span class="vault-name">
+            {conflicts.length > 0 && !needsAttention(sync) ? `Konflikty: ${conflicts.length}` : syncLabel(sync)}
+          </span>
+        </button>
+      {/if}
       <div class="vault-bar">
       <button
         class="vault-row"
@@ -637,6 +784,9 @@
         <Icon name={vault && inICloud(vault.root) ? "cloud" : "folder"} size={14} />
         <span class="vault-name">{vaultName}</span>
         <Icon name="selector" size={13} />
+      </button>
+      <button class="gear" title="Serwer" onclick={() => (serverOpen = true)}>
+        <Icon name="server" size={15} />
       </button>
       <button class="gear" title="Ustawienia (⌘,)" disabled={!vault} onclick={() => (settingsOpen = true)}>
         <Icon name="settings" size={15} />
@@ -1206,6 +1356,10 @@
     border-color: var(--line-strong);
     background: var(--surface);
     color: var(--text);
+  }
+
+  .vault-row.attention {
+    color: var(--danger);
   }
 
   .vault-name {

@@ -60,6 +60,23 @@ pub enum Join {
     Done,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    /// Usunięcia z serwera na tym urządzeniu.
+    Here,
+    /// Usunięcia wysłane na serwer.
+    There,
+}
+
+/// Niedawne usunięcie bez pytania. Dzięki nim duże usuwanie
+/// podzielone na wiele przebiegów też wymaga zgody.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deleted {
+    pub hash: Hash,
+    pub at_ms: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct State {
     pub vault_id: String,
@@ -73,6 +90,8 @@ pub struct State {
     pub files: BTreeMap<SyncPath, FileState>,
     /// Operacje zapisane przed wysłaniem. Wynik może być jeszcze nieznany.
     pub outbox: Vec<Op>,
+    #[serde(default)]
+    pub deleted: BTreeMap<Side, BTreeMap<SyncPath, Deleted>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +104,8 @@ pub enum Change {
     Queue(Op),
     /// Operacja ma już wynik albo trzeba ją przygotować od nowa.
     Unqueue(String),
+    /// Cała nowa lista niedawnych usunięć.
+    Deleted(Side, BTreeMap<SyncPath, Deleted>),
 }
 
 impl State {
@@ -100,6 +121,7 @@ impl State {
             join: Join::Pending,
             files: BTreeMap::new(),
             outbox: Vec::new(),
+            deleted: BTreeMap::new(),
         }
     }
 
@@ -120,6 +142,7 @@ impl State {
             Change::File(path, file) => drop(self.files.insert(path, file)),
             Change::Queue(op) => self.outbox.push(op),
             Change::Unqueue(id) => self.outbox.retain(|op| op.op_id != id),
+            Change::Deleted(side, deleted) => drop(self.deleted.insert(side, deleted)),
         }
     }
 

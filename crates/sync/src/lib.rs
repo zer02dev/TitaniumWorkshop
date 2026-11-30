@@ -8,6 +8,7 @@
 //! i scalanie nie używają plików ani sieci.
 
 pub mod api;
+pub mod conflicts;
 pub mod disk;
 pub mod engine;
 pub mod fs;

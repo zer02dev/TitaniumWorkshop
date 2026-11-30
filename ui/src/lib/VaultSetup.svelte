@@ -15,6 +15,7 @@
     onopen,
     oncancel,
     onforget,
+    onsync,
   }: {
     mode: "first" | "add";
     known?: KnownVault[];
@@ -22,6 +23,8 @@
     onopen: (summary: VaultSummary) => void;
     oncancel?: () => void;
     onforget?: (path: string) => void;
+    /** Otwiera okno synchronizacji, np. żeby pobrać vault z serwera. */
+    onsync?: () => void;
   } = $props();
 
   let name = $state("Warsztat");
@@ -157,6 +160,10 @@
     {/if}
 
     {@render form()}
+
+    {#if onsync}
+      <button class="btn" onclick={onsync}><Icon name="sync" size={14} /> Pobierz vault ze swojego serwera…</button>
+    {/if}
 
     {#if known.length > 0}
       <div class="card known">

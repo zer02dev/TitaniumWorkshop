@@ -19,5 +19,8 @@ tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
 titanium-core = { path = "../crates/core" }
+titanium-client = { path = "../crates/client" }
+titanium-sync = { path = "../crates/sync" }
 notify-debouncer-mini = "0.8"
 tauri-plugin-dialog = "2"
+keyring = "4.2.0"

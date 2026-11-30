@@ -67,8 +67,13 @@
   let fileInput: HTMLInputElement | undefined = $state();
   const canAttach = () => !!links?.attachTarget();
 
+  /** Zapis po chwili przerwy w pisaniu: nagłe zamknięcie nie zabierze więcej. */
+  const PAUSE = 2000;
+  let pauseTimer: ReturnType<typeof setTimeout> | undefined;
+
   /** Zapisuje treść, jeśli się zmieniła. */
   function flush() {
+    clearTimeout(pauseTimer);
     if (!editor || editor.isDestroyed) return;
     const md = serialize(editor);
     if (md === baseline) return;
@@ -187,6 +192,10 @@
       onUpdate: ({ editor }) => {
         // Tekst może dojść już po wyjściu z edytora (np. autokorekta, dyktowanie).
         if (!focused && !editor.isFocused) queueMicrotask(flush);
+        else {
+          clearTimeout(pauseTimer);
+          pauseTimer = setTimeout(flush, PAUSE);
+        }
       },
       onFocus: () => {
         focused = true;

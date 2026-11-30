@@ -10,6 +10,8 @@ import type {
   VaultSettings,
   VaultSummary,
 } from "./api";
+import { demoServer } from "./demoServer";
+import { demoSync } from "./demoSync";
 
 const FOLDERS: Partial<Record<ObjectType, string>> = {
   assumption: "assumptions",
@@ -750,4 +752,9 @@ export const demoBackend: Backend = {
     listeners.add(cb);
     return () => listeners.delete(cb);
   },
+  // W przeglądarce kartę zamyka przeglądarka.
+  onClose: async () => () => {},
+  closeApp: async () => {},
+  sync: demoSync,
+  server: demoServer,
 };

@@ -1,5 +1,7 @@
 //! Prawdziwy program serwera, HTTPS i silnik synchronizacji na folderach.
 
+mod agent;
+
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};

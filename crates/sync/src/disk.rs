@@ -72,13 +72,46 @@ impl DiskFs {
         lock: Arc<Mutex<()>>,
         max_size: u64,
     ) -> io::Result<Self> {
+        let disk = Self::attach(root, recovery, lock, max_size)?;
+        disk.clean()?;
+        Ok(disk)
+    }
+
+    /// Jak `new`, ale bez sprzątania. Można używać w trakcie synchronizacji,
+    /// bo nie usuwa jej plików roboczych.
+    pub fn attach(
+        root: impl Into<PathBuf>,
+        recovery: impl Into<PathBuf>,
+        lock: Arc<Mutex<()>>,
+        max_size: u64,
+    ) -> io::Result<Self> {
         let disk = Self { root: root.into(), recovery: recovery.into(), lock, max_size, cache: HashMap::new() };
         if !fs::metadata(&disk.root)?.is_dir() {
             return Err(io::Error::new(ErrorKind::NotADirectory, "vault nie jest folderem"));
         }
         fs::create_dir_all(&disk.recovery)?;
-        disk.clean()?;
         Ok(disk)
+    }
+
+    /// Skanuje tylko folder konfliktów. Synchronizacja może w tym czasie
+    /// zapisywać pliki, dlatego nieudany odczyt powtarzamy pod blokadą.
+    pub fn scan_conflicts(&mut self) -> io::Result<Scan> {
+        match self.try_scan_conflicts() {
+            Ok(scan) if scan.held.is_empty() => Ok(scan),
+            _ => {
+                let lock = Arc::clone(&self.lock);
+                let _guard = locked(&lock);
+                self.try_scan_conflicts()
+            }
+        }
+    }
+
+    fn try_scan_conflicts(&mut self) -> io::Result<Scan> {
+        let mut scan = Scan::default();
+        if let Some(dir) = self.find_dir(CONFLICTS)? {
+            self.scan_dir_conflicts(&dir, &mut scan, &mut HashMap::new())?;
+        }
+        Ok(scan)
     }
 
     /// Usuwa pliki robocze po przerwanym przebiegu i stare kopie.

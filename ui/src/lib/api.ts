@@ -8,6 +8,8 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { demoBackend } from "./demoBackend";
+import { tauriServer, type ServerBackend } from "./server";
+import { tauriSync, type SyncBackend } from "./sync";
 
 export type ObjectType =
   | "project"
@@ -226,6 +228,11 @@ export interface Backend {
   readFile(path: string): Promise<Blob>;
   /** Wywołuje `cb` po każdej zmianie plików w vaulcie. Zwraca funkcję wyłączającą. */
   onChange(cb: () => void): Promise<() => void>;
+  /** Użytkownik zamyka aplikację: `cb` zapisuje zmiany i woła `closeApp`. */
+  onClose(cb: () => void): Promise<() => void>;
+  closeApp(): Promise<void>;
+  readonly sync: SyncBackend;
+  readonly server: ServerBackend;
 }
 
 const tauriBackend: Backend = {
@@ -283,6 +290,15 @@ const tauriBackend: Backend = {
     }),
   readFile: async (path) => new Blob([await invoke<ArrayBuffer>("read_file", { path })]),
   onChange: (cb) => listen("vault-changed", () => cb()),
+  onClose: (cb) =>
+    listen("close-requested", () => {
+      // Bez tej odpowiedzi aplikacja zamknęłaby się sama po kilku sekundach.
+      invoke("close_started");
+      cb();
+    }),
+  closeApp: () => invoke("close_app"),
+  sync: tauriSync,
+  server: tauriServer,
 };
 
 /** Czy UI działa wewnątrz aplikacji Tauri (a nie w zwykłej przeglądarce). */

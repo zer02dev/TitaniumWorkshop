@@ -375,6 +375,58 @@ fn mass_deletes_need_an_exact_approval() {
 }
 
 #[test]
+fn slow_mass_deletion_also_needs_approval() {
+    let d = many_pair(30);
+    let run = |d: &Device| d.run(&Approval::default()).unwrap();
+    // Przebiegi w trakcie usuwania, także po ponownym uruchomieniu aplikacji.
+    for i in 0..20 {
+        d[0].delete(&format!("inbox/{i:02}.md"));
+        assert!(matches!(run(&d[0]), SyncResult::Done(_)), "{i}");
+        d[0].restart();
+    }
+    d[0].delete("inbox/20.md");
+    let SyncResult::Paused(Paused::DeleteThere(paths)) = run(&d[0]) else {
+        panic!("bez pytania");
+    };
+    assert_eq!(paths.len(), 1);
+    assert_eq!(d[0].server.borrow().files().len(), 11);
+
+    // Po zgodzie liczymy od nowa.
+    let approval = Approval { delete_there: paths, ..Approval::default() };
+    assert!(matches!(d[0].run(&approval).unwrap(), SyncResult::Done(_)));
+    d[0].delete("inbox/21.md");
+    assert!(matches!(run(&d[0]), SyncResult::Done(_)));
+}
+
+#[test]
+fn slow_incoming_deletions_also_need_approval() {
+    let d = many_pair(30);
+    for i in 0..20 {
+        d[0].delete(&format!("inbox/{i:02}.md"));
+        d[0].sync().unwrap();
+        assert!(matches!(d[1].run(&Approval::default()).unwrap(), SyncResult::Done(_)), "{i}");
+        d[1].restart();
+    }
+    d[0].delete("inbox/20.md");
+    d[0].sync().unwrap();
+    assert!(matches!(d[1].run(&Approval::default()).unwrap(), SyncResult::Paused(Paused::DeleteHere(_))));
+    assert_eq!(d[1].names().len(), 10);
+}
+
+#[test]
+fn slow_moves_and_restored_files_are_not_a_mass_delete() {
+    let d = many_pair(30);
+    for (i, (name, content)) in many(30).into_iter().enumerate() {
+        d[0].delete(&name);
+        d.iter().for_each(|d| assert!(matches!(d.run(&Approval::default()).unwrap(), SyncResult::Done(_)), "{name}"));
+        let back = if i % 2 == 0 { name.clone() } else { name.replace("inbox", "projects/nowy") };
+        d[0].write(&back, content);
+        d.iter().for_each(|d| assert!(matches!(d.run(&Approval::default()).unwrap(), SyncResult::Done(_)), "{name}"));
+    }
+    converge(&d);
+}
+
+#[test]
 fn moving_a_folder_is_not_a_mass_delete() {
     let d = many_pair(30);
     for (name, content) in many(30) {

@@ -7,12 +7,12 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+titanium-core = { path = "../core" }
 titanium-sync = { path = "../sync" }
 serde.workspace = true
+serde_json.workspace = true
+ulid.workspace = true
 thiserror.workspace = true
 getrandom = "0.4"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "query", "rustls-no-provider"] }
-
-[dev-dependencies]
-ulid.workspace = true

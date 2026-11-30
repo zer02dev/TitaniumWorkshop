@@ -1,7 +1,7 @@
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
+use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEventBatch, Debouncer};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use titanium_core::{
@@ -9,8 +9,11 @@ use titanium_core::{
     VaultSettings, VaultSummary,
 };
 
+mod closing;
+mod sync;
 mod vaults;
 
+use sync::Sync;
 use vaults::{VaultList, Vaults};
 
 /// Otwarty vault + obserwator zmian w jego folderze + lista znanych vaultów.
@@ -18,6 +21,15 @@ struct AppState {
     vault: Mutex<Option<Vault>>,
     watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
     vaults: Vaults,
+    /// Blokada plików wspólna z synchronizacją. Bierzemy ją zawsze po `vault`.
+    files: Arc<Mutex<()>>,
+}
+
+impl AppState {
+    /// Panika innego wątku nie psuje plików, więc nie blokuje kolejnych zapisów.
+    fn lock_files(&self) -> MutexGuard<'_, ()> {
+        self.files.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 type CmdResult<T> = Result<T, String>;
@@ -28,6 +40,7 @@ fn with_vault<T>(
 ) -> CmdResult<T> {
     let guard = state.vault.lock().map_err(|_| "Błąd stanu aplikacji".to_string())?;
     let vault = guard.as_ref().ok_or("Nie otwarto vaulta")?;
+    let _files = state.lock_files();
     f(vault).map_err(|e| e.to_string())
 }
 
@@ -37,6 +50,7 @@ fn with_vault_mut<T>(
 ) -> CmdResult<T> {
     let mut guard = state.vault.lock().map_err(|_| "Błąd stanu aplikacji".to_string())?;
     let vault = guard.as_mut().ok_or("Nie otwarto vaulta")?;
+    let _files = state.lock_files();
     f(vault).map_err(|e| e.to_string())
 }
 
@@ -49,6 +63,7 @@ fn with_vault_at<T>(
 ) -> CmdResult<T> {
     let guard = state.vault.lock().map_err(|_| "Błąd stanu aplikacji".to_string())?;
     let vault = guard.as_ref().ok_or("Nie otwarto vaulta")?;
+    let _files = state.lock_files();
     if root.is_some_and(|r| !same_root(vault.root(), r)) {
         return Err("Otwarto inny vault, więc zmiana nie została zapisana".into());
     }
@@ -217,8 +232,16 @@ fn activate(app: &AppHandle, state: &State<'_, AppState>, vault: Vault) -> CmdRe
 
     let handle = app.clone();
     let mut debouncer = new_debouncer(Duration::from_millis(300), move |res: DebounceEventResult| {
-        if res.is_ok() {
+        // Pliki robocze i kosz nie zmieniają tego, co widać w aplikacji.
+        let changed = match res {
+            Ok(DebouncedEventBatch::Events(events)) => events.iter().any(|e| !is_internal(&e.path)),
+            // Np. `Rescan`: część zdarzeń przepadła, więc mogło zmienić się wszystko.
+            Ok(_) => true,
+            Err(_) => false,
+        };
+        if changed {
             let _ = handle.emit("vault-changed", ());
+            handle.state::<Sync>().files_changed();
         }
     })
     .map_err(|e| e.to_string())?;
@@ -230,8 +253,18 @@ fn activate(app: &AppHandle, state: &State<'_, AppState>, vault: Vault) -> CmdRe
     // Lista vaultów to wygoda: błąd zapisu nie blokuje otwarcia.
     let _ = state.vaults.remember(vault.root());
     *state.watcher.lock().map_err(|_| "Błąd stanu aplikacji")? = Some(debouncer);
+    let root = vault.root().to_path_buf();
     *state.vault.lock().map_err(|_| "Błąd stanu aplikacji")? = Some(vault);
+    // Synchronizacja poprzedniego vaulta się zatrzymuje. Znała tylko jego
+    // folder, więc nie mogła zmienić plików nowego.
+    app.state::<Sync>().open(&root);
     Ok(summary)
+}
+
+/// `.titanium/tmp` i `.titanium/trash`.
+fn is_internal(path: &std::path::Path) -> bool {
+    let parts: Vec<_> = path.iter().collect();
+    parts.windows(2).any(|w| w[0] == ".titanium" && (w[1] == "tmp" || w[1] == "trash"))
 }
 
 #[tauri::command]
@@ -457,18 +490,59 @@ fn expand_home(path: &str) -> PathBuf {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(closing::menu).on_menu_event(|app, event| {
+        if event.id() == closing::QUIT {
+            closing::request(app);
+        }
+    });
+    builder
         .plugin(tauri_plugin_dialog::init())
+        .manage(closing::Closing::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                closing::request(window.app_handle());
+            }
+        })
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
+            let files = Arc::new(Mutex::new(()));
+            app.manage(Sync::new(app.handle(), files.clone()));
             app.manage(AppState {
                 vault: Mutex::new(None),
                 watcher: Mutex::new(None),
                 vaults: Vaults::new(config_dir),
+                files,
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            closing::close_started,
+            closing::close_app,
+            sync::sync_overview,
+            sync::sync_pair,
+            sync::sync_forget_server,
+            sync::sync_vaults,
+            sync::sync_create_code,
+            sync::sync_link,
+            sync::sync_unlink,
+            sync::sync_reconnect,
+            sync::sync_answer,
+            sync::sync_now,
+            sync::sync_download,
+            sync::list_conflicts,
+            sync::read_conflict,
+            sync::resolve_conflict,
+            sync::server_overview,
+            sync::server_devices,
+            sync::update_device,
+            sync::revoke_device,
+            sync::server_events,
+            sync::server_history,
+            sync::preview_version,
+            sync::restore_version,
             open_vault,
             create_vault,
             vault_list,
@@ -507,13 +581,18 @@ pub fn run() {
             save_attachment,
             read_file
         ])
-        .run(tauri::generate_context!())
-        .expect("błąd podczas uruchamiania TitaniumWorkshop");
+        .build(tauri::generate_context!())
+        .expect("błąd podczas uruchamiania TitaniumWorkshop")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<Sync>().shutdown();
+            }
+        });
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{percent_decode, same_root};
+    use super::{is_internal, percent_decode, same_root};
     use std::path::Path;
 
     #[test]
@@ -522,6 +601,14 @@ mod tests {
         assert!(same_root(open, "/Users/x/Vault A"));
         assert!(same_root(open, "/Users/x/Vault A/"));
         assert!(!same_root(open, "/Users/x/Vault B"));
+    }
+
+    #[test]
+    fn working_files_do_not_refresh_the_app() {
+        assert!(is_internal(Path::new("/v/.titanium/tmp/01ABC")));
+        assert!(is_internal(Path::new("/v/.titanium/trash")));
+        assert!(!is_internal(Path::new("/v/.titanium/conflicts/a/other.md")));
+        assert!(!is_internal(Path::new("/v/projects/tmp/a.md")));
     }
 
     #[test]

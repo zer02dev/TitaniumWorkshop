@@ -1,0 +1,105 @@
+<script lang="ts">
+  // Jednorazowy kod dla nowego urządzenia.
+  import { backend } from "./api";
+  import Icon from "./Icon.svelte";
+  import type { Role, ServerVault } from "./sync";
+
+  let { vaults }: { vaults: ServerVault[] } = $props();
+
+  let role = $state<Role>("member");
+  let allowed = $state<string[]>([]);
+  let code = $state.raw<{ code: string; expires_ms: number } | null>(null);
+  let copied = $state(false);
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+
+  async function create() {
+    busy = true;
+    error = null;
+    copied = false;
+    code = null;
+    try {
+      code = await backend.sync.createCode(role, role === "admin" ? [] : [...allowed]);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function copy() {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code.code);
+      copied = true;
+    } catch (e) {
+      error = `Nie udało się skopiować: ${e}`;
+    }
+  }
+
+  const time = (ms: number) => new Date(ms).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+</script>
+
+<div class="form">
+  <label class="option">
+    <input type="radio" value="member" bind:group={role} /> Zwykłe urządzenie: tylko wybrane vaulty
+  </label>
+  {#if role === "member"}
+    {#each vaults as v (v.id)}
+      <label class="option nested"><input type="checkbox" value={v.id} bind:group={allowed} /> {v.name}</label>
+    {:else}
+      <p class="small muted nested">Na serwerze nie ma jeszcze vaultów.</p>
+    {/each}
+  {/if}
+  <label class="option">
+    <input type="radio" value="admin" bind:group={role} /> Administrator: wszystkie vaulty i zarządzanie serwerem
+  </label>
+  <div>
+    <button class="btn primary" disabled={busy || (role === "member" && allowed.length === 0)} onclick={create}>
+      Utwórz kod
+    </button>
+  </div>
+  {#if error}<p class="small error">{error}</p>{/if}
+  {#if code}
+    <code>{code.code}</code>
+    <div class="option">
+      <button class="btn" onclick={copy}><Icon name="copy" size={13} /> {copied ? "Skopiowano" : "Kopiuj kod"}</button>
+      <span class="small muted">Ważny do {time(code.expires_ms)}, tylko raz. Wklej go wyłącznie na nowym urządzeniu.</span>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .nested {
+    padding-left: 22px;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .error {
+    color: var(--danger);
+  }
+
+  code {
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+</style>

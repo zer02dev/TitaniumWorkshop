@@ -13,10 +13,13 @@ use crate::merge::{self, is_mergeable, Merge};
 use crate::names::{Clash, Names};
 use crate::path::{SyncPath, CONFLICTS, VAULT_TOML};
 use crate::protocol::{Blob, Op, OpResult, Remote, RemoteError, Version};
-use crate::state::{Change, FileState, Join, JoinKind, Rev, State, StateError, StateResult, StateStore};
+use crate::state::{
+    Change, Deleted, FileState, Join, JoinKind, Rev, Side, State, StateError, StateResult, StateStore,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use titanium_core::frontmatter;
 use ulid::Ulid;
 
@@ -26,8 +29,9 @@ const MAX_ROUNDS: usize = 5;
 const BATCH: usize = 100;
 /// Po tylu plikach zapisujemy stan.
 const SAVE_EVERY: usize = 64;
-/// Więcej usunięć naraz (i ponad 25% plików) wymaga zgody.
+/// Więcej usunięć (i ponad 25% plików) w czasie `RECENT_MS` wymaga zgody.
 const MANY_DELETES: usize = 20;
+const RECENT_MS: u64 = 60 * 60 * 1000;
 
 /// Zgody użytkownika na to, co zatrzymało poprzedni przebieg.
 #[derive(Debug, Clone, Default)]
@@ -540,22 +544,78 @@ impl Run<'_> {
         }))
     }
 
-    fn check_incoming_deletes(&self) -> Step {
+    fn check_incoming_deletes(&mut self) -> Step {
         let mut deletes = BTreeMap::new();
         let mut created = Vec::new();
         for (path, file) in self.state.files.iter().filter(|(p, f)| !f.settled() && !self.scan.is_held(p)) {
             let local = self.scan.files.get(path);
             match (local, file.remote_blob()) {
-                (Some(l), None) if file.base_blob() == Some(l) => drop(deletes.insert(path, l)),
-                (None, Some(r)) => created.push(&r.hash),
+                (Some(l), None) if file.base_blob() == Some(l) => {
+                    deletes.insert(path.clone(), l.hash.clone());
+                }
+                (None, Some(r)) => created.push(r.hash.clone()),
                 _ => {}
             }
         }
-        let total = self.scan.files.keys();
-        match too_many(&deletes, &created, total, &self.approval.delete_here) {
-            Some(paths) => Err(Stop::Paused(Paused::DeleteHere(paths))),
-            None => Ok(()),
+        let total = self.scan.files.keys().cloned().collect();
+        if let Some(paths) = self.too_many(Side::Here, deletes, &created, total) {
+            return Err(Stop::Paused(Paused::DeleteHere(paths)));
         }
+        // Lista musi być na dysku, zanim zaczniemy usuwać.
+        Ok(self.save()?)
+    }
+
+    /// Czy usunięć, razem z niedawnymi, jest tyle, że trzeba zapytać.
+    /// Zwraca te, które jeszcze czekają. Gdy nie trzeba pytać, zapamiętuje je.
+    ///
+    /// Przeniesienie to usunięcie i nowy plik o tej samej treści, więc się nie
+    /// liczy, także gdy nowy plik pojawi się dopiero w kolejnym przebiegu.
+    fn too_many(
+        &mut self,
+        side: Side,
+        deletes: BTreeMap<SyncPath, Hash>,
+        created: &[Hash],
+        mut total: BTreeSet<SyncPath>,
+    ) -> Option<BTreeSet<SyncPath>> {
+        let now = now_ms();
+        let before = self.state.deleted.get(&side).cloned().unwrap_or_default();
+        let mut lost = before.clone();
+        // Przywrócony plik nie jest już usunięty.
+        lost.retain(|path, d| now.saturating_sub(d.at_ms) < RECENT_MS && !self.scan.files.contains_key(path));
+        total.extend(lost.keys().cloned());
+        lost.extend(deletes.iter().map(|(path, hash)| (path.clone(), Deleted { hash: hash.clone(), at_ms: now })));
+
+        let mut moves: BTreeMap<&Hash, usize> = BTreeMap::new();
+        for hash in created {
+            *moves.entry(hash).or_default() += 1;
+        }
+        lost.retain(|_, d| match moves.get_mut(&d.hash).filter(|n| **n > 0) {
+            Some(n) => {
+                *n -= 1;
+                false
+            }
+            None => true,
+        });
+
+        let content = total.iter().filter(|p| p.is_content()).count();
+        let lost_content = lost.keys().filter(|p| p.is_content()).count();
+        let many = lost.len() > MANY_DELETES && lost.len() * 4 > total.len();
+        let everything = content > 0 && lost_content == content;
+        if (many || everything) && deletes.keys().any(|p| lost.contains_key(p)) {
+            let approved = match side {
+                Side::Here => &self.approval.delete_here,
+                Side::There => &self.approval.delete_there,
+            };
+            if !deletes.keys().all(|p| approved.contains(p)) {
+                return Some(deletes.into_keys().collect());
+            }
+            // Po zgodzie liczymy od nowa.
+            lost.clear();
+        }
+        if lost != before {
+            self.set(Change::Deleted(side, lost));
+        }
+        None
     }
 
     // --- Porównanie wersji ---
@@ -1044,11 +1104,11 @@ impl Run<'_> {
             }
         }
 
-        let gone = deletes.iter().filter_map(|(p, f)| Some((p, f.base_blob()?))).collect();
-        let created: Vec<&Hash> =
-            writes.iter().filter(|(_, f, _)| f.base_blob().is_none()).map(|(_, _, b)| &b.hash).collect();
-        let total = self.state.files.iter().filter(|(_, f)| f.base_blob().is_some()).map(|(p, _)| p);
-        if let Some(paths) = too_many(&gone, &created, total, &self.approval.delete_there) {
+        let gone = deletes.iter().filter_map(|(p, f)| Some((p.clone(), f.base_blob()?.hash.clone()))).collect();
+        let created: Vec<Hash> =
+            writes.iter().filter(|(_, f, _)| f.base_blob().is_none()).map(|(_, _, b)| b.hash.clone()).collect();
+        let total = self.state.files.iter().filter(|(_, f)| f.base_blob().is_some()).map(|(p, _)| p.clone()).collect();
+        if let Some(paths) = self.too_many(Side::There, gone, &created, total) {
             return Err(Stop::Paused(Paused::DeleteThere(paths)));
         }
 
@@ -1188,36 +1248,8 @@ pub fn vault_id(content: &[u8]) -> Option<String> {
     Some(table.get("id")?.as_str()?.to_string())
 }
 
-/// Czy usunięć jest tyle, że trzeba zapytać. Zwraca pełną listę.
-///
-/// Przeniesienie to usunięcie i nowy plik o tej samej treści, więc się nie liczy.
-fn too_many<'a>(
-    deletes: &BTreeMap<&SyncPath, &Blob>,
-    created: &[&Hash],
-    total: impl Iterator<Item = &'a SyncPath>,
-    approved: &BTreeSet<SyncPath>,
-) -> Option<BTreeSet<SyncPath>> {
-    let mut moves: BTreeMap<&Hash, usize> = BTreeMap::new();
-    for hash in created {
-        *moves.entry(hash).or_default() += 1;
-    }
-    let mut lost = Vec::new();
-    for (path, blob) in deletes {
-        match moves.get_mut(&blob.hash).filter(|n| **n > 0) {
-            Some(n) => *n -= 1,
-            None => lost.push(*path),
-        }
-    }
-    let (mut all, mut content) = (0, 0);
-    for path in total {
-        all += 1;
-        content += usize::from(path.is_content());
-    }
-    let lost_content = lost.iter().filter(|p| p.is_content()).count();
-    let many = lost.len() > MANY_DELETES && lost.len() * 4 > all;
-    let everything = content > 0 && lost_content == content;
-    let approved = deletes.keys().all(|p| approved.contains(*p));
-    ((many || everything) && !approved).then(|| deletes.keys().map(|p| (*p).clone()).collect())
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
 fn is_markdown(path: &SyncPath) -> bool {
