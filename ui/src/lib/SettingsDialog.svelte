@@ -4,10 +4,10 @@
   import { onMount } from "svelte";
   import { backend, type AppInfo, type McpAccess, type McpInfo, type ObjectType, type SettingsPatch, type TrashInfo, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
+  import RegionCategories from "./RegionCategories.svelte";
   import type { IconName } from "./icons";
   import {
     CURRENCIES,
-    DEFAULT_REGIONS,
     TEXT_SIZES,
     applyVaultSettings,
     formatAmount,
@@ -61,7 +61,6 @@
   let info = $state<AppInfo | null>(null);
   let mcp = $state<McpInfo | null>(null);
   let copied = $state<"json" | "claude" | null>(null);
-  let newRegion = $state("");
   let customCurrency = $state("");
 
   const isMac = navigator.platform.toLowerCase().includes("mac") || navigator.userAgent.includes("Mac OS");
@@ -82,14 +81,16 @@
     trash = await backend.trashInfo().catch(() => null);
   }
 
-  async function save(patch: SettingsPatch) {
-    if (saving) return;
+  async function save(patch: SettingsPatch): Promise<boolean> {
+    if (saving) return false;
     saving = true;
     error = null;
     try {
       applyVaultSettings(await backend.updateVaultSettings(patch));
+      return true;
     } catch (e) {
       error = String(e).replace(/^niepoprawne dane: /, "");
+      return false;
     } finally {
       saving = false;
     }
@@ -99,36 +100,6 @@
     error = null;
     fn().catch((e) => (error = String(e)));
   }
-
-  // --- Regiony nowego projektu ---
-
-  function moveRegion(i: number, d: -1 | 1) {
-    const list = [...settings.newProjectRegions];
-    const j = i + d;
-    if (j < 0 || j >= list.length) return;
-    [list[i], list[j]] = [list[j], list[i]];
-    save({ new_project_regions: list });
-  }
-
-  function removeRegion(i: number) {
-    save({ new_project_regions: settings.newProjectRegions.filter((_, k) => k !== i) });
-  }
-
-  function addRegion() {
-    const r = newRegion.trim();
-    if (!r) return;
-    if (settings.newProjectRegions.some((x) => x.toLowerCase() === r.toLowerCase())) {
-      error = `Region „${r}” jest już na liście`;
-      return;
-    }
-    newRegion = "";
-    save({ new_project_regions: [...settings.newProjectRegions, r] });
-  }
-
-  const regionsAreDefault = $derived(
-    settings.newProjectRegions.length === DEFAULT_REGIONS.length &&
-      settings.newProjectRegions.every((r, i) => r === DEFAULT_REGIONS[i]),
-  );
 
   // --- Moduły ---
 
@@ -213,6 +184,7 @@
   const SHORTCUTS = [
     { keys: `${modKey}K`, label: "Szukaj i polecenia" },
     { keys: `${modKey},`, label: "Ustawienia" },
+    { keys: `${modKey}\\`, label: "Zwiń lub rozwiń panel boczny" },
     { keys: "[[", label: "Link do innego obiektu (w edytorze)" },
     { keys: "Esc", label: "Zamknij okno lub panel" },
   ];
@@ -279,57 +251,11 @@
           </section>
 
           <section>
-            <h3>Regiony nowego projektu</h3>
+            <h3>Regiony</h3>
             <p class="small muted">
-              Zakładane, gdy przy tworzeniu projektu zaznaczysz „Dodaj regiony”. Zmień je, jeśli budujesz coś innego niż
-              auto.
+              Tworząc projekt, wybierasz kategorię i jej regiony. Zmiany tutaj nie ruszają istniejących projektów.
             </p>
-            <div class="list">
-              {#each settings.newProjectRegions as r, i (r)}
-                <div class="list-row">
-                  <span class="num faint idx">{i + 1}</span>
-                  <span class="grow">{r}</span>
-                  <button class="icon-btn" title="W górę" disabled={i === 0 || saving} onclick={() => moveRegion(i, -1)}>
-                    <Icon name="arrowUp" size={13} />
-                  </button>
-                  <button
-                    class="icon-btn"
-                    title="W dół"
-                    disabled={i === settings.newProjectRegions.length - 1 || saving}
-                    onclick={() => moveRegion(i, 1)}
-                  >
-                    <Icon name="arrowDown" size={13} />
-                  </button>
-                  <button class="icon-btn" title="Usuń z listy" disabled={saving} onclick={() => removeRegion(i)}>
-                    <Icon name="close" size={13} />
-                  </button>
-                </div>
-              {:else}
-                <div class="list-row muted small">Brak: nowy projekt powstanie bez regionów.</div>
-              {/each}
-            </div>
-            <form
-              class="add-row"
-              onsubmit={(e) => {
-                e.preventDefault();
-                addRegion();
-              }}
-            >
-              <input class="input" bind:value={newRegion} placeholder="Nowy region, np. Kadłub" maxlength="60" />
-              <button class="btn" type="submit" disabled={!newRegion.trim() || saving}>
-                <Icon name="plus" size={13} /> Dodaj
-              </button>
-              {#if !regionsAreDefault}
-                <button
-                  class="btn ghost"
-                  type="button"
-                  disabled={saving}
-                  onclick={() => save({ new_project_regions: [...DEFAULT_REGIONS] })}
-                >
-                  Przywróć regiony auta
-                </button>
-              {/if}
-            </form>
+            <RegionCategories {saving} onsave={save} onerror={(message) => (error = message)} />
           </section>
 
           <section>
@@ -779,12 +705,6 @@
     background: var(--surface-sunken);
   }
 
-  .idx {
-    width: 16px;
-    font-size: 11px;
-    text-align: right;
-  }
-
   .grow {
     flex: 1;
     min-width: 0;
@@ -793,24 +713,6 @@
   .small-badge {
     width: 26px;
     height: 26px;
-  }
-
-  .add-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .add-row .input {
-    flex: 1;
-    min-width: 180px;
-  }
-
-  .ghost {
-    border-color: transparent;
-    background: none;
-    box-shadow: none;
-    color: var(--muted);
   }
 
   .confirm {

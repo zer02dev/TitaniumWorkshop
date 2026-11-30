@@ -4,6 +4,7 @@
   import { onDestroy, tick } from "svelte";
   import { backend, type ObjectRef, type ObjectType } from "./api";
   import Icon from "./Icon.svelte";
+  import { copyText, isMenuClick, openMenu, type MenuEntry } from "./menu.svelte";
   import type { IconName } from "./icons";
   import { fileUrl, openLightbox } from "./files";
   import { getLinkContext } from "./links";
@@ -274,7 +275,7 @@
   // --- Mysz: tło, węzły, uchwyty ---
 
   function onBoardDown(e: PointerEvent) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || isMenuClick(e)) return;
     if (editing) commitEdit();
     picker = null;
     if (!e.shiftKey) {
@@ -285,7 +286,7 @@
   }
 
   function onNodeDown(e: PointerEvent, n: CanvasNode) {
-    if (e.button !== 0 || editing === n.id) return;
+    if (e.button !== 0 || isMenuClick(e) || editing === n.id) return;
     e.stopPropagation();
     if (editing) commitEdit();
     picker = null;
@@ -308,11 +309,13 @@
   }
 
   function onResizeDown(e: PointerEvent, n: CanvasNode) {
+    if (isMenuClick(e)) return;
     e.stopPropagation();
     drag = { kind: "resize", id: n.id, sx: e.clientX, sy: e.clientY, w: n.width, h: n.height };
   }
 
   function onSideDown(e: PointerEvent, n: CanvasNode, side: Side) {
+    if (isMenuClick(e)) return;
     e.stopPropagation();
     const p = toWorld(e.clientX, e.clientY);
     connecting = { from: n.id, side, x: p.x, y: p.y };
@@ -427,6 +430,11 @@
   }
 
   function atCenter(w: number, h: number) {
+    if (menuSpot) {
+      const { x, y } = menuSpot;
+      menuSpot = null;
+      return { x: Math.round(x - w / 2), y: Math.round(y - h / 2), width: w, height: h };
+    }
     const c = viewportCenter();
     // Kolejne nowe karty lekko przesunięte, żeby nie lądowały jedna na drugiej.
     const offset = ((doc?.nodes.length ?? 0) % 5) * 24;
@@ -482,6 +490,77 @@
         error = `Nie udało się dodać zdjęcia: ${e}`;
       }
     }
+  }
+
+  // --- Menu kontekstowe ---
+
+  /** Miejsce kliknięte prawym przyciskiem: tam trafi element dodany z menu. */
+  let menuSpot: { x: number; y: number } | null = null;
+
+  function addMenu(e: MouseEvent): MenuEntry[] {
+    const spot = toWorld(e.clientX, e.clientY);
+    const at = (add: () => void) => () => {
+      menuSpot = spot;
+      add();
+    };
+    return [
+      { label: "Nowa karta", icon: "note", run: at(addText) },
+      { label: "Obiekt z projektu…", icon: "link", run: at(() => (picker = { kind: "object", q: "" })) },
+      { label: "Zdjęcie…", icon: "image", run: at(() => imageInput?.click()) },
+      { label: "Link do strony…", icon: "search", run: at(() => (picker = { kind: "link", q: "" })) },
+      {
+        label: "Nowa grupa",
+        icon: "panel",
+        run: at(() => {
+          selected = [];
+          addGroup();
+        }),
+      },
+      "separator",
+      { label: "Dopasuj do ekranu", icon: "expand", run: fitView },
+    ];
+  }
+
+  function onBoardMenu(e: MouseEvent) {
+    if (doc) openMenu(e, addMenu(e));
+  }
+
+  function onNodeMenu(e: MouseEvent, n: CanvasNode) {
+    if (editing === n.id) return;
+    if (!selected.includes(n.id)) selected = [n.id];
+    selectedEdge = null;
+    const many = selected.length > 1;
+    const entries: MenuEntry[] = [];
+    if (!many) {
+      const label = n.type === "text" ? "Edytuj tekst" : n.type === "group" ? "Zmień nazwę" : "Otwórz";
+      entries.push({ label, icon: label === "Otwórz" ? "enter" : "pencil", run: () => onNodeDouble(n) });
+      const text = n.type === "text" ? n.text : n.type === "link" ? n.url : "";
+      if (text) {
+        const what = n.type === "link" ? "Kopiuj adres" : "Kopiuj tekst";
+        entries.push({ label: what, icon: "copy", run: () => copyText(text) });
+      }
+    }
+    if (n.type !== "group" || many) entries.push({ label: "Obejmij grupą", icon: "panel", run: () => ((menuSpot = null), addGroup()) });
+    const gone = many ? `zaznaczone elementy (${selected.length})` : n.type === "group" ? "grupę" : "kartę";
+    entries.push("separator", {
+      label: many ? "Usuń zaznaczone" : "Usuń",
+      icon: "trash",
+      danger: true,
+      confirm: `Usunąć ${gone} z tablicy?${n.type === "group" && !many ? " Karty w środku zostaną." : ""}`,
+      run: removeSelected,
+    });
+    openMenu(e, entries);
+  }
+
+  function onEdgeMenu(e: MouseEvent, id: string) {
+    selected = [];
+    selectedEdge = id;
+    const labelled = !!doc?.edges.find((x) => x.id === id)?.label;
+    openMenu(e, [
+      { label: labelled ? "Zmień podpis" : "Dodaj podpis", icon: "text", run: () => editLabel(id) },
+      "separator",
+      { label: "Usuń", icon: "trash", danger: true, confirm: "Usunąć strzałkę z tablicy?", run: removeSelected },
+    ]);
   }
 
   function commitEdit() {
@@ -626,19 +705,19 @@
 <div class="canvas-wrap">
   <!-- Pasek narzędzi -->
   <div class="tools">
-    <button class="tool" title="Karta tekstowa (albo podwójne kliknięcie w tło)" onclick={addText}>
+    <button class="tool" title="Karta tekstowa (albo podwójne kliknięcie w tło)" onclick={() => ((menuSpot = null), addText())}>
       <Icon name="note" size={15} /><span>Karta</span>
     </button>
-    <button class="tool" title="Zadanie, część, notatka… z projektu" onclick={() => (picker = { kind: "object", q: "" })}>
+    <button class="tool" title="Zadanie, część, notatka… z projektu" onclick={() => ((menuSpot = null), (picker = { kind: "object", q: "" }))}>
       <Icon name="link" size={15} /><span>Obiekt</span>
     </button>
-    <button class="tool" title="Zdjęcie" onclick={() => imageInput?.click()}>
+    <button class="tool" title="Zdjęcie" onclick={() => ((menuSpot = null), imageInput?.click())}>
       <Icon name="image" size={15} /><span>Zdjęcie</span>
     </button>
-    <button class="tool" title="Link do strony" onclick={() => (picker = { kind: "link", q: "" })}>
+    <button class="tool" title="Link do strony" onclick={() => ((menuSpot = null), (picker = { kind: "link", q: "" }))}>
       <Icon name="search" size={15} /><span>Link</span>
     </button>
-    <button class="tool" title="Grupa (obejmie zaznaczone karty)" onclick={addGroup}>
+    <button class="tool" title="Grupa (obejmie zaznaczone karty)" onclick={() => ((menuSpot = null), addGroup())}>
       <Icon name="panel" size={15} /><span>Grupa</span>
     </button>
     <input
@@ -720,6 +799,7 @@
     bind:this={board}
     onpointerdown={onBoardDown}
     ondblclick={onBoardDouble}
+    oncontextmenu={onBoardMenu}
     {onwheel}
     style:background-position="{view.x}px {view.y}px"
     style:background-size="{24 * view.z}px {24 * view.z}px"
@@ -741,6 +821,7 @@
               {d}
               onpointerdown={(ev) => onEdgeDown(ev, e.id)}
               ondblclick={() => editLabel(e.id)}
+              oncontextmenu={(ev) => onEdgeMenu(ev, e.id)}
             />
             <path
               class="edge"
@@ -757,7 +838,8 @@
                 x={mid.x}
                 y={mid.y}
                 onpointerdown={(ev) => onEdgeDown(ev, e.id)}
-                ondblclick={() => editLabel(e.id)}>{e.label}</text
+                ondblclick={() => editLabel(e.id)}
+                oncontextmenu={(ev) => onEdgeMenu(ev, e.id)}>{e.label}</text
               >
             {/if}
           {/each}
@@ -779,6 +861,7 @@
             style:height="{n.height}px"
             style:--c={col ?? "var(--metal-border)"}
             onpointerdown={(e) => onNodeDown(e, n)}
+            oncontextmenu={(e) => onNodeMenu(e, n)}
             ondblclick={(e) => {
               e.stopPropagation();
               onNodeDouble(n);

@@ -55,10 +55,64 @@ const paths = {
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   expand:'<path d="M14 4h6v6M10 20H4v-6"/><path d="M20 4l-6.5 6.5M4 20l6.5-6.5"/>',
   collapse: '<path d="M20 10h-6V4M4 14h6v6"/><path d="M14 10l6.5-6.5M10 14l-6.5 6.5"/>',
+  pencil: '<path d="m4.5 19.5 1-4L16 5l3 3L8.5 18.5z"/><path d="m13.5 7.5 3 3"/>',
+  sidebar: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+  car: '<path d="M4 16.5v-4l1.8-4.7A2 2 0 0 1 7.7 6.5h8.6a2 2 0 0 1 1.9 1.3l1.8 4.7v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4.2 12.2h15.6M7.3 14.9h.01M16.7 14.9h.01M6 17.5v2M18 17.5v2"/>',
+  truck: '<path d="M5.2 17H3V6.5h10.5V17H9"/><path d="M13.5 10h4l3.5 3.5V17h-2M15.2 17h-1.7"/><circle cx="7.1" cy="17.2" r="1.9"/><circle cx="17.1" cy="17.2" r="1.9"/>',
+  bike: '<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="m6 16 3.5-7h5.3L18 16M9.5 9l3 7H6M12.5 16l2.3-7-.8-2.5h2.5M8 9h3"/>',
+  plane: '<path d="M12 3c-1 0-1.6 1-1.6 2.2v4L3.5 13.5v2l6.9-2v4l-2.2 1.7V21l3.8-1 3.8 1v-1.8l-2.2-1.7v-4l6.9 2v-2l-6.9-4.3v-4C13.6 4 13 3 12 3z"/>',
+  boat: '<path d="M3.5 15.5h17l-2.2 4H5.7z"/><path d="M12 3.5v12M12 4.5l5.5 8H12M12 7l-4 5.5h4"/>',
+  compass: '<circle cx="12" cy="12" r="8.5"/><path d="m15.8 8.2-2.2 5.4-5.4 2.2 2.2-5.4z"/>',
+  mountain: '<path d="m2.5 19 6.8-12 4 7 2.3-3.5L21.5 19z"/><path d="m7.3 10.6 2 1.4 1.9-1.6"/>',
+  tent: '<path d="M12 5 3 19.5h18z"/><path d="m12 11-4 8.5M12 11l4 8.5M12 5l1-1.5M12 5l-1-1.5"/>',
+  home: '<path d="m3.5 11.5 8.5-7 8.5 7"/><path d="M6 9.8v9.7h12V9.8"/><path d="M10 19.5v-5h4v5"/>',
+  hammer: '<path d="m12.7 9.3-8.4 8.4 2 2 8.4-8.4"/><path d="m10.5 7.1 3.3-3.3h3.4l3.3 3.3-1.3 1.4v1.9l-2.6 2.6z"/>',
+  chip: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 7V4M14 7V4M10 20v-3M14 20v-3M7 10H4M7 14H4M20 10h-3M20 14h-3"/>',
+  monitor: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M12 16v3.5M8.5 19.5h7"/>',
+  camera: '<path d="M4.5 7.5h3l1.5-2.5h6l1.5 2.5h3a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.3"/>',
+  book: '<path d="M12 6.5C10 5 7 4.5 3.5 4.8v13.4c3.5-.3 6.5.2 8.5 1.8 2-1.6 5-2.1 8.5-1.8V4.8C17 4.5 14 5 12 6.5z"/><path d="M12 6.5V20"/>',
+  briefcase: '<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5A1 1 0 0 1 10 4.5h4a1 1 0 0 1 1 1v2M3.5 12.5h17M12 11.5v2"/>',
+  leaf: '<path d="M5.5 18.5C4 11 8.5 5 19.5 4.5 20 15 14 20 5.5 18.5z"/><path d="M4 20.5c2-4 5.5-7.5 10-10"/>',
+  music: '<circle cx="7" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/><path d="M9.5 17.5V6.5l10-2v11"/>',
+  star: '<path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
+  heart: '<path d="M12 19.5C6 15.5 3.5 12.5 3.5 9.2A4.3 4.3 0 0 1 12 7.8a4.3 4.3 0 0 1 8.5 1.4c0 3.3-2.5 6.3-8.5 10.3z"/>',
 } as const;
 
 export type IconName = keyof typeof paths;
 
 export function iconSvg(name: IconName, size = 16): string {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
+}
+
+/** Ikony projektu do wyboru. Nazwa trafia do pola `icon` w project.md, więc jej nie zmieniaj. */
+export const PROJECT_ICONS: { name: IconName; label: string }[] = [
+  { name: "project", label: "Domyślna" },
+  { name: "car", label: "Samochód" },
+  { name: "truck", label: "Ciężarówka" },
+  { name: "bike", label: "Rower" },
+  { name: "boat", label: "Łódź" },
+  { name: "plane", label: "Samolot" },
+  { name: "compass", label: "Kompas" },
+  { name: "mountain", label: "Góry" },
+  { name: "tent", label: "Namiot" },
+  { name: "home", label: "Dom" },
+  { name: "hammer", label: "Młotek" },
+  { name: "wrench", label: "Klucz" },
+  { name: "ruler", label: "Miarka" },
+  { name: "zap", label: "Prąd" },
+  { name: "chip", label: "Elektronika" },
+  { name: "monitor", label: "Komputer" },
+  { name: "camera", label: "Aparat" },
+  { name: "music", label: "Muzyka" },
+  { name: "book", label: "Książka" },
+  { name: "briefcase", label: "Praca" },
+  { name: "calendar", label: "Kalendarz" },
+  { name: "leaf", label: "Ogród" },
+  { name: "star", label: "Gwiazda" },
+  { name: "heart", label: "Serce" },
+];
+
+/** Ikona projektu. Nieznana nazwa (np. z nowszej wersji) = domyślna. */
+export function projectIcon(name: string | null | undefined): IconName {
+  return PROJECT_ICONS.find((i) => i.name === name)?.name ?? "project";
 }

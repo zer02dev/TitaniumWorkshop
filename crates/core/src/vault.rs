@@ -69,7 +69,24 @@ pub struct VaultConfig {
     /// Moduły ukryte w aplikacji.
     #[serde(default)]
     pub hidden_modules: Vec<String>,
+    /// Kategorie regionów: własne i zmienione wbudowane. Lista motoryzacyjna
+    /// jest w `new_project_regions`, więc znają ją też starsze wersje aplikacji.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub region_categories: Vec<RegionCategory>,
     /// Pola, których ta wersja aplikacji nie zna: zostają przy zapisie.
+    #[serde(flatten)]
+    pub extra: toml::Table,
+}
+
+/// Nazwana lista regionów do wyboru w nowym projekcie.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RegionCategory {
+    /// Stały identyfikator (klucz wbudowanej kategorii albo losowy).
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub regions: Vec<String>,
+    /// Pola z nowszej wersji aplikacji: zostają przy zapisie.
     #[serde(flatten)]
     pub extra: toml::Table,
 }
@@ -110,6 +127,8 @@ pub struct VaultSummary {
 pub struct ProjectSummary {
     pub slug: String,
     pub title: String,
+    /// Nazwa ikony (pole `icon` w project.md). Brak = ikona domyślna.
+    pub icon: Option<String>,
     pub status: Option<String>,
     /// Projekt zarchiwizowany (pole `archived` w project.md).
     pub archived: bool,
@@ -166,6 +185,7 @@ impl Vault {
             currency: default_currency(),
             new_project_regions: default_new_project_regions(),
             hidden_modules: Vec::new(),
+            region_categories: Vec::new(),
             extra: toml::Table::new(),
         };
         write_atomic(&cfg_path, toml::to_string(&config)?.as_bytes())?;
@@ -253,6 +273,7 @@ impl Vault {
                 ["projects", proj, "project.md"] => {
                     let acc = project_entry(&mut projects, proj);
                     acc.title = obj.meta.title.clone();
+                    acc.icon = obj.meta.extra.get("icon").and_then(|v| v.as_str()).map(str::to_string);
                     acc.status = obj.meta.status.clone();
                     acc.archived = is_archived(obj);
                 }
@@ -299,6 +320,7 @@ impl Vault {
                 ProjectSummary {
                     slug,
                     title: acc.title,
+                    icon: acc.icon,
                     status: acc.status,
                     archived: acc.archived,
                     assumptions: acc.assumptions,
@@ -318,6 +340,7 @@ impl Vault {
 
 struct ProjectAcc {
     title: String,
+    icon: Option<String>,
     status: Option<String>,
     archived: bool,
     assumptions: Vec<ObjectRef>,
@@ -327,6 +350,7 @@ struct ProjectAcc {
 fn project_entry<'a>(map: &'a mut BTreeMap<String, ProjectAcc>, slug: &str) -> &'a mut ProjectAcc {
     map.entry(slug.to_string()).or_insert_with(|| ProjectAcc {
         title: slug.to_string(),
+        icon: None,
         status: None,
         archived: false,
         assumptions: Vec::new(),

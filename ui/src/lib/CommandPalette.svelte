@@ -3,7 +3,7 @@
   import { tick } from "svelte";
   import { backend, type ObjectType, type SearchHit, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
-  import type { IconName } from "./icons";
+  import { projectIcon, type IconName } from "./icons";
   import { TYPE_LABELS, fold } from "./wikilink";
 
   let {
@@ -24,7 +24,7 @@
 
   type Item =
     | { kind: "command"; key: "new-project" | "new-region"; label: string; icon: IconName }
-    | { kind: "project"; slug: string; title: string }
+    | { kind: "project"; slug: string; title: string; icon: string | null }
     | { kind: "region"; project: string; slug: string; title: string; projectTitle: string }
     | { kind: "hit"; hit: SearchHit };
 
@@ -98,7 +98,7 @@
     ];
 
     const places: Item[] = active.flatMap((p) => [
-      { kind: "project" as const, slug: p.slug, title: p.title },
+      { kind: "project" as const, slug: p.slug, title: p.title, icon: p.icon },
       ...p.regions
         .filter((r) => !r.archived)
         .map((r) => ({ kind: "region" as const, project: p.slug, slug: r.slug, title: r.title, projectTitle: p.title })),
@@ -192,7 +192,7 @@
               {#if h.snippet}<span class="snippet">{h.snippet}</span>{/if}
             </span>
           {:else if item.kind === "project"}
-            <span class="ic"><Icon name="project" size={15} /></span>
+            <span class="ic"><Icon name={projectIcon(item.icon)} size={15} /></span>
             <span class="main"><span class="t">{item.title}</span><span class="meta">Projekt</span></span>
           {:else if item.kind === "region"}
             <span class="ic"><Icon name="panel" size={15} /></span>

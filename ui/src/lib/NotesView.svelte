@@ -3,6 +3,7 @@
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
+  import { objectMenu, openMenu } from "./menu.svelte";
   import { createEdit, saveObject } from "./saves.svelte";
   import RichText from "./RichText.svelte";
   import { plural, upsert } from "./text";
@@ -126,7 +127,7 @@
   async function remove(path: string) {
     await run(() => backend.remove(path));
     notes = notes.filter((x) => x.path !== path);
-    selectedPath = null;
+    if (selectedPath === path) selectedPath = null;
   }
 
   function saveTitle() {
@@ -177,7 +178,13 @@
     </div>
     <div class="items">
       {#each visible as n (n.path)}
-        <button class="item" class:active={n.path === selectedPath} onclick={() => (selectedPath = n.path)}>
+        <button
+          class="item"
+          class:active={n.path === selectedPath}
+          onclick={() => (selectedPath = n.path)}
+          oncontextmenu={(e) =>
+            openMenu(e, objectMenu(n, { open: () => (selectedPath = n.path), remove: () => remove(n.path) }))}
+        >
           <span class="item-top">
             <span class="item-title">{n.title}</span>
             <span class="item-date num">{shortDate(updated(n))}</span>

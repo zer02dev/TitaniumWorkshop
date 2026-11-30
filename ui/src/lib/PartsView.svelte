@@ -1,6 +1,7 @@
 <script lang="ts">
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import { copyText, objectMenu, openMenu } from "./menu.svelte";
   import { baseOf, saveObject } from "./saves.svelte";
   import PartDetail from "./PartDetail.svelte";
   import {
@@ -147,13 +148,30 @@
     dragging = null;
     dropTarget = null;
     const p = parts.find((x) => x.path === path);
-    if (!p || partStatus(p) === status) return;
+    if (p && partStatus(p) !== status) setStatus(p, status);
+  }
+
+  function setStatus(p: ObjectData, status: PartStatus) {
     const patch: ObjectPatch = { status };
     if (status === "zamowiona" && !fieldStr(p, "ordered")) {
       patch.fields = { ordered: new Date().toISOString().slice(0, 10) };
     }
-    parts = parts.map((x) => (x.path === path ? { ...x, status } : x));
+    parts = parts.map((x) => (x.path === p.path ? { ...x, status } : x));
     save(p.path, patch, baseOf(p, patch));
+  }
+
+  function menuFor(p: ObjectData) {
+    const url = linkOf(p);
+    const number = fieldStr(p, "part_number");
+    return objectMenu(p, {
+      open: () => open(p),
+      remove: () => remove(p.path),
+      status: { list: PART_STATUSES, current: partStatus(p), set: (s) => setStatus(p, s) },
+      extra: [
+        ...(url ? [{ label: "Otwórz stronę sklepu", icon: "link" as const, run: () => window.open(url, "_blank") }] : []),
+        ...(number ? [{ label: "Kopiuj numer części", icon: "hash" as const, run: () => copyText(number) }] : []),
+      ],
+    });
   }
 
   /** Druga linia w tabeli: producent i numer katalogowy. */
@@ -256,6 +274,7 @@
             role="button"
             tabindex="0"
             onclick={() => open(p)}
+            oncontextmenu={(e) => openMenu(e, menuFor(p))}
             onkeydown={(e) => (e.key === "Enter" || e.key === " ") && open(p)}
           >
             <span class="name">
@@ -331,7 +350,7 @@
                     dropTarget = null;
                   }}
                 >
-                  <button class="card-btn" onclick={() => open(p)}>
+                  <button class="card-btn" onclick={() => open(p)} oncontextmenu={(e) => openMenu(e, menuFor(p))}>
                     <span class="name-title">{p.title}</span>
                     <span class="card-meta">
                       {#if t !== null}<span class="num">{formatMoney(t)}</span>{/if}

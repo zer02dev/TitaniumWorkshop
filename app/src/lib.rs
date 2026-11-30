@@ -383,6 +383,18 @@ fn create_region(state: State<'_, AppState>, project: String, title: String) -> 
     with_vault(&state, |v| Ok(v.create_region(&project, &title)?.to_data()))
 }
 
+/// Nowa nazwa albo ikona projektu (region = null) albo regionu.
+#[tauri::command]
+fn update_container(
+    state: State<'_, AppState>,
+    project: String,
+    region: Option<String>,
+    patch: ObjectPatch,
+    root: String,
+) -> CmdResult<()> {
+    with_vault_at(&state, Some(&root), |v| v.update_container(&project, region.as_deref(), patch).map(|_| ()))
+}
+
 /// Archiwizacja / przywrócenie projektu (region = null) albo regionu.
 #[tauri::command]
 fn set_archived(
@@ -599,6 +611,7 @@ pub fn run() {
             delete_canvas,
             create_project,
             create_region,
+            update_container,
             set_archived,
             delete_container,
             backlinks,

@@ -3,6 +3,7 @@
   import { backend, type CanvasInfo } from "./api";
   import CanvasBoard from "./CanvasBoard.svelte";
   import Icon from "./Icon.svelte";
+  import { openMenu, type MenuEntry } from "./menu.svelte";
   import { plural } from "./text";
 
   let {
@@ -75,6 +76,25 @@
     renameValue = c.title;
   }
 
+  function startRename(c: CanvasInfo) {
+    renaming = c.path;
+    renameValue = c.title;
+  }
+
+  const menuFor = (c: CanvasInfo): MenuEntry[] => [
+    { label: "Otwórz", icon: "enter", run: () => (selectedPath = c.path) },
+    { label: "Zmień nazwę", icon: "pencil", run: () => startRename(c) },
+    "separator",
+    {
+      label: "Przenieś do kosza",
+      icon: "trash",
+      danger: true,
+      confirm: `Przenieść tablicę „${c.title}” do kosza?`,
+      confirmLabel: "Przenieś",
+      run: () => remove(c),
+    },
+  ];
+
   async function rename(c: CanvasInfo) {
     const title = renameValue.trim();
     renaming = null;
@@ -127,24 +147,17 @@
               <button
                 class="item-btn"
                 onclick={() => (selectedPath = c.path)}
-                ondblclick={() => {
-                  renaming = c.path;
-                  renameValue = c.title;
-                }}
+                ondblclick={() => startRename(c)}
+                oncontextmenu={(e) => openMenu(e, menuFor(c))}
                 title="Kliknij dwukrotnie, żeby zmienić nazwę"
               >
                 <span class="i-title">{c.title}</span>
                 <span class="i-meta small faint">{c.nodes} {plural(c.nodes, "element", "elementy", "elementów")}</span>
               </button>
               <span class="i-actions">
-                <button
-                  class="icon-btn"
-                  title="Zmień nazwę"
-                  onclick={() => {
-                    renaming = c.path;
-                    renameValue = c.title;
-                  }}><Icon name="note" size={12} /></button
-                >
+                <button class="icon-btn" title="Zmień nazwę" onclick={() => startRename(c)}>
+                  <Icon name="pencil" size={12} />
+                </button>
                 <button class="icon-btn" title="Usuń" onclick={() => (confirmDelete = c.path)}><Icon name="trash" size={12} /></button>
               </span>
             {/if}

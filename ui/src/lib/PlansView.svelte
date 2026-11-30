@@ -1,6 +1,7 @@
 <script lang="ts">
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import { objectMenu, openMenu } from "./menu.svelte";
   import { baseOf, saveObject } from "./saves.svelte";
   import PlanDetail from "./PlanDetail.svelte";
   import {
@@ -181,11 +182,25 @@
     dragging = null;
     dropTarget = null;
     const p = plans.find((x) => x.path === path);
-    if (p && planStatus(p) !== status) {
-      plans = plans.map((x) => (x.path === path ? { ...x, status } : x));
-      save(p.path, { status }, baseOf(p, { status }));
-    }
+    if (p && planStatus(p) !== status) setStatus(p, status);
   }
+
+  function setStatus(p: ObjectData, status: PlanStatus) {
+    plans = plans.map((x) => (x.path === p.path ? { ...x, status } : x));
+    save(p.path, { status }, baseOf(p, { status }));
+  }
+
+  function open(p: ObjectData) {
+    focusNew = false;
+    selectedPath = p.path;
+  }
+
+  const menuFor = (p: ObjectData) =>
+    objectMenu(p, {
+      open: () => open(p),
+      remove: () => remove(p.path),
+      status: { list: PLAN_STATUSES, current: planStatus(p), set: (s) => setStatus(p, s) },
+    });
 
   function stepProgress(p: ObjectData): { done: number; total: number } {
     const linked = steps(p).filter((s) => s.task);
@@ -278,13 +293,7 @@
                     dropTarget = null;
                   }}
                 >
-                  <button
-                    class="card-btn"
-                    onclick={() => {
-                      focusNew = false;
-                      selectedPath = p.path;
-                    }}
-                  >
+                  <button class="card-btn" onclick={() => open(p)} oncontextmenu={(e) => openMenu(e, menuFor(p))}>
                     <span class="plan-title" class:rejected={s.key === "odrzucone"}>{p.title}</span>
                     {#if pick}
                       <span class="pick-line"><Icon name="check" size={11} /> {pick}</span>

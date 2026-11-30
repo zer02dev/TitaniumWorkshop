@@ -1,6 +1,7 @@
 <script lang="ts">
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import { objectMenu, openMenu } from "./menu.svelte";
   import { baseOf, saveObject } from "./saves.svelte";
   import TaskDetail from "./TaskDetail.svelte";
   import { plural, upsert } from "./text";
@@ -142,12 +143,21 @@
     dragging = null;
     dropTarget = null;
     const t = tasks.find((x) => x.path === path);
-    if (t && taskStatus(t) !== status) {
-      // Od razu przesuwamy kartę, zapis leci w tle.
-      tasks = tasks.map((x) => (x.path === path ? { ...x, status } : x));
-      save(t.path, { status }, baseOf(t, { status }));
-    }
+    if (t && taskStatus(t) !== status) setStatus(t, status);
   }
+
+  function setStatus(t: ObjectData, status: TaskStatus) {
+    // Od razu przesuwamy kartę, zapis leci w tle.
+    tasks = tasks.map((x) => (x.path === t.path ? { ...x, status } : x));
+    save(t.path, { status }, baseOf(t, { status }));
+  }
+
+  const menuFor = (t: ObjectData) =>
+    objectMenu(t, {
+      open: () => open(t),
+      remove: () => remove(t.path),
+      status: { list: TASK_STATUSES, current: taskStatus(t), set: (s) => setStatus(t, s) },
+    });
 </script>
 
 {#snippet meta(t: ObjectData)}
@@ -246,7 +256,7 @@
                     dropTarget = null;
                   }}
                 >
-                  <button class="card-btn" onclick={() => open(t)}>
+                  <button class="card-btn" onclick={() => open(t)} oncontextmenu={(e) => openMenu(e, menuFor(t))}>
                     <span class="task-title" class:done={s.key === "zrobione"}>{t.title}</span>
                     <span class="task-meta">{@render meta(t)}</span>
                   </button>
@@ -260,7 +270,12 @@
       <div class="card list">
         {#each sorted as t (t.path)}
           {@const st = taskStatus(t)}
-          <button class="row" class:selected={t.path === selectedPath} onclick={() => open(t)}>
+          <button
+            class="row"
+            class:selected={t.path === selectedPath}
+            onclick={() => open(t)}
+            oncontextmenu={(e) => openMenu(e, menuFor(t))}
+          >
             <span class="status-dot {st}"></span>
             <span class="task-title" class:done={st === "zrobione"}>{t.title}</span>
             <span class="task-meta">{@render meta(t)}</span>

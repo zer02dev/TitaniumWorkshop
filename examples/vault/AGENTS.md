@@ -15,6 +15,11 @@ Ten folder to dane aplikacji TitaniumWorkshop. Każdy obiekt to plik Markdown z 
 
 - Każdy obiekt ma pola `id` (ULID, **nigdy nie zmieniaj**), `type` i `title`.
 - `type`: `project`, `region`, `assumption`, `plan`, `task`, `note`, `part`, `spec`, `log`, `expense`, `contact`.
+- Projekt może mieć pole `icon` (bez niego ma ikonę domyślną). Dozwolone nazwy:
+  `car`, `truck`, `bike`, `boat`, `plane`, `compass`, `mountain`, `tent`, `home`, `hammer`,
+  `wrench`, `ruler`, `zap`, `chip`, `monitor`, `camera`, `music`, `book`, `briefcase`, `calendar`,
+  `leaf`, `star`, `heart`.
+- Nazwę projektu lub regionu zmieniaj tylko w polu `title`. Nie zmieniaj nazwy folderu.
 - Nie usuwaj pól, których nie rozumiesz.
 - Linki do innych obiektów: `[[nazwa-pliku-bez-md]]`.
 - Wzory LaTeX: `$...$` w tekście, `$$...$$` w osobnych wierszach. Nie używaj `\(...\)` ani `\[...\]`.

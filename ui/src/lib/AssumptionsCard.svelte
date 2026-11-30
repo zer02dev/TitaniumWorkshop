@@ -3,6 +3,7 @@
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import AssumptionEditor from "./AssumptionEditor.svelte";
   import Icon from "./Icon.svelte";
+  import { objectMenu, openMenu } from "./menu.svelte";
   import { baseOf, saveObject } from "./saves.svelte";
   import { KIND_LABELS, isActive, kindOf, sortAssumptions } from "./assumptions";
   import { formatMoney, linkSlug, toNumber } from "./plans";
@@ -132,8 +133,15 @@
   async function remove(path: string) {
     await run(() => backend.remove(path));
     items = items.filter((x) => x.path !== path);
-    openPath = null;
+    if (openPath === path) openPath = null;
   }
+
+  function open(a: ObjectData) {
+    focusNew = false;
+    openPath = a.path;
+  }
+
+  const menuFor = (a: ObjectData) => objectMenu(a, { open: () => open(a), remove: () => remove(a.path) });
 
   const budgetOf = (a: ObjectData) => toNumber(a.fields.budget);
 </script>
@@ -150,7 +158,12 @@
 
   {#each active as a (a.path)}
     {@const b = budgetOf(a)}
-    <button class="assumption" class:fresh={justChanged === a.path} onclick={() => ((focusNew = false), (openPath = a.path))}>
+    <button
+      class="assumption"
+      class:fresh={justChanged === a.path}
+      onclick={() => open(a)}
+      oncontextmenu={(e) => openMenu(e, menuFor(a))}
+    >
       <span class="kind"><span class="tag">{KIND_LABELS[kindOf(a)] ?? kindOf(a)}</span></span>
       <span class="title">{a.title}</span>
       {#if b !== null}<span class="meta small num">limit {formatMoney(b)}</span>{/if}
@@ -166,7 +179,7 @@
     </button>
     {#if showInactive}
       {#each inactive as a (a.path)}
-        <button class="assumption inactive" onclick={() => ((focusNew = false), (openPath = a.path))}>
+        <button class="assumption inactive" onclick={() => open(a)} oncontextmenu={(e) => openMenu(e, menuFor(a))}>
           <span class="kind"><span class="tag">{KIND_LABELS[kindOf(a)] ?? kindOf(a)}</span></span>
           <span class="title">{a.title}</span>
           <span class="meta small">{a.status}</span>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import { objectMenu, openMenu } from "./menu.svelte";
   import { saveObject } from "./saves.svelte";
   import SpecDetail from "./SpecDetail.svelte";
   import { SPEC_CATEGORIES, category, items, searchText } from "./specs";
@@ -132,6 +133,11 @@
     if (selectedPath === path) selectedPath = null;
   }
 
+  function open(s: ObjectData) {
+    focusNew = false;
+    selectedPath = s.path;
+  }
+
   async function copy(text: string, e: Event) {
     e.stopPropagation();
     try {
@@ -206,10 +212,9 @@
                 class:selected={s.path === selectedPath}
                 role="button"
                 tabindex="0"
-                onclick={() => {
-                  focusNew = false;
-                  selectedPath = s.path;
-                }}
+                onclick={() => open(s)}
+                oncontextmenu={(e) =>
+                  openMenu(e, objectMenu(s, { open: () => open(s), remove: () => remove(s.path) }))}
                 onkeydown={(e) => e.key === "Enter" && (selectedPath = s.path)}
               >
                 <div class="spec-title">{s.title}</div>

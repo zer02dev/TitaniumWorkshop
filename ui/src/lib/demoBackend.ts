@@ -26,6 +26,7 @@ const FOLDERS: Partial<Record<ObjectType, string>> = {
 
 interface DemoProject {
   title: string;
+  icon?: string;
   archived: boolean;
   regions: Record<string, { title: string; archived: boolean }>;
 }
@@ -302,6 +303,7 @@ function summary(): VaultSummary {
   const projects: ProjectSummary[] = Object.entries(PROJECTS).map(([slug, p]) => ({
     slug,
     title: p.title,
+    icon: p.icon ?? null,
     status: "w-trakcie",
     archived: p.archived,
     assumptions: objects
@@ -402,6 +404,7 @@ let demoSettings: VaultSettings = {
   currency: "PLN",
   new_project_regions: ["Silnik", "Napęd", "Zawieszenie", "Hamulce", "Elektryka", "Nadwozie", "Wnętrze", "Ogólne"],
   hidden_modules: [],
+  region_categories: [],
 };
 let demoTrash = { items: 3, bytes: 48_213 };
 let demoMcp = { enabled: false, write: false };
@@ -474,7 +477,14 @@ export const demoBackend: Backend = {
     return clone(demoSettings);
   },
   async updateVaultSettings(patch) {
-    const next = { ...demoSettings, ...patch };
+    const { save_region_category: saved, remove_region_category: removed, ...rest } = patch;
+    const next = clone({ ...demoSettings, ...rest });
+    if (saved) {
+      const old = next.region_categories.findIndex((c) => c.id === saved.id);
+      if (old >= 0) next.region_categories[old] = saved;
+      else next.region_categories.push(saved);
+    }
+    if (removed) next.region_categories = next.region_categories.filter((c) => c.id !== removed);
     if (next.hidden_modules.length >= 8) throw "niepoprawne dane: zostaw włączony co najmniej jeden moduł";
     if (!next.currency.trim()) throw "niepoprawne dane: waluta: od 1 do 8 znaków";
     demoSettings = clone(next);
@@ -718,6 +728,22 @@ export const demoBackend: Backend = {
     o.project = project;
     o.path = `projects/${project}/regions/${slug}/region.md`;
     return clone(o);
+  },
+  async updateContainer(project, region, patch) {
+    const p = PROJECTS[project];
+    const target = region ? p?.regions[region] : p;
+    if (!target) throw new Error(`Brak: ${region ?? project}`);
+    const title = patch.title?.trim();
+    if (title === "") throw new Error("tytuł nie może być pusty");
+    const base = patch.base?.title;
+    if (title && base !== undefined && target.title !== base && target.title !== title) {
+      throw new Error("konflikt zapisu: tytuł zmieniono w innym miejscu");
+    }
+    if (title) target.title = title;
+    if (!region && patch.fields && "icon" in patch.fields) {
+      p.icon = typeof patch.fields.icon === "string" ? patch.fields.icon : undefined;
+    }
+    changed();
   },
   async setArchived(project, region, archived) {
     const p = PROJECTS[project];

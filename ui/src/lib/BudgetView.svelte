@@ -3,6 +3,7 @@
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch, type ObjectRef } from "./api";
   import ExpenseDetail from "./ExpenseDetail.svelte";
   import Icon from "./Icon.svelte";
+  import { objectMenu, openMenu } from "./menu.svelte";
   import { baseOf, saveObject } from "./saves.svelte";
   import LimitBar from "./LimitBar.svelte";
   import { getLinkContext } from "./links";
@@ -133,6 +134,15 @@
     if (selectedPath === path) selectedPath = null;
   }
 
+  function openRow(r: (typeof rows)[number]) {
+    if (r.kind === "expense") {
+      focusNew = false;
+      selectedPath = r.obj.path;
+    } else {
+      links?.openRef(asRef(r.obj));
+    }
+  }
+
   /** Limit regionu zapisujemy jako założenie "ograniczenie" z polem budget. */
   async function setLimit(value: number) {
     const title = `Budżet regionu ${regionTitle}: ${formatMoney(value)}`;
@@ -240,15 +250,17 @@
               class:selected={r.obj.path === selectedPath}
               role="button"
               tabindex="0"
-              onclick={() => {
-                if (r.kind === "expense") {
-                  focusNew = false;
-                  selectedPath = r.obj.path;
-                } else {
-                  links?.openRef(asRef(r.obj));
-                }
-              }}
-              onkeydown={(e) => e.key === "Enter" && (r.kind === "expense" ? (selectedPath = r.obj.path) : links?.openRef(asRef(r.obj)))}
+              onclick={() => openRow(r)}
+              oncontextmenu={(e) =>
+                openMenu(
+                  e,
+                  // Część usuwa się w module Części, a nie w budżecie.
+                  objectMenu(r.obj, {
+                    open: () => openRow(r),
+                    remove: r.kind === "expense" ? () => remove(r.obj.path) : undefined,
+                  }),
+                )}
+              onkeydown={(e) => e.key === "Enter" && openRow(r)}
             >
               <span class="date num small muted">{shortDate(r.date)}</span>
               <span class="name">

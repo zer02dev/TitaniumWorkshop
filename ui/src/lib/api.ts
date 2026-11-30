@@ -88,6 +88,8 @@ export interface RegionSummary {
 export interface ProjectSummary {
   slug: string;
   title: string;
+  /** Nazwa ikony z `project.md`; null = domyślna. */
+  icon: string | null;
   status: string | null;
   archived: boolean;
   assumptions: ObjectRef[];
@@ -132,6 +134,13 @@ export interface VaultList {
   last: string | null;
 }
 
+/** Nazwana lista regionów do wyboru w nowym projekcie. */
+export interface RegionCategory {
+  id: string;
+  name: string;
+  regions: string[];
+}
+
 export interface VaultSettings {
   /** Kod waluty, np. "PLN". */
   currency: string;
@@ -139,9 +148,19 @@ export interface VaultSettings {
   new_project_regions: string[];
   /** Ukryte moduły (task, note, plan, part, log, spec, expense, canvas). */
   hidden_modules: string[];
+  /** Kategorie regionów: własne i zmienione wbudowane. */
+  region_categories: RegionCategory[];
 }
 
-export type SettingsPatch = Partial<VaultSettings>;
+export interface SettingsPatch {
+  currency?: string;
+  new_project_regions?: string[];
+  hidden_modules?: string[];
+  /** Dodaje kategorię albo zmienia tę o takim samym `id`. */
+  save_region_category?: RegionCategory;
+  /** Usuwa kategorię o tym `id`. */
+  remove_region_category?: string;
+}
 
 export interface TrashInfo {
   items: number;
@@ -231,6 +250,8 @@ export interface Backend {
   deleteCanvas(path: string): Promise<void>;
   createProjectFolder(title: string): Promise<ObjectData>;
   createRegion(project: string, title: string): Promise<ObjectData>;
+  /** Zmienia nazwę albo pola projektu (region = null) lub regionu. Folder zostaje. */
+  updateContainer(project: string, region: string | null, patch: ObjectPatch, root: string): Promise<void>;
   /** Archiwizuje / przywraca projekt (region = null) albo region. */
   setArchived(project: string, region: string | null, archived: boolean): Promise<void>;
   /** Usuwa do kosza vaulta zarchiwizowany projekt (region = null) albo region. */
@@ -293,6 +314,7 @@ const tauriBackend: Backend = {
   deleteCanvas: (path) => invoke("delete_canvas", { path }),
   createProjectFolder: (title) => invoke("create_project", { title }),
   createRegion: (project, title) => invoke("create_region", { project, title }),
+  updateContainer: (project, region, patch, root) => invoke("update_container", { project, region, patch, root }),
   setArchived: (project, region, archived) => invoke("set_archived", { project, region, archived }),
   deleteArchived: (project, region) => invoke("delete_container", { project, region }),
   listProject: (project, objectType) => invoke("list_project_level", { project, objectType }),

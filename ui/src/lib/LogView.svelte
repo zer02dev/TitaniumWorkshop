@@ -1,6 +1,7 @@
 <script lang="ts">
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
+  import { objectMenu, openMenu } from "./menu.svelte";
   import { saveObject } from "./saves.svelte";
   import LogDetail from "./LogDetail.svelte";
   import Thumb from "./Thumb.svelte";
@@ -142,6 +143,11 @@
     entries = entries.filter((x) => x.path !== path);
     if (selectedPath === path) selectedPath = null;
   }
+
+  function open(e: ObjectData) {
+    focusNew = false;
+    selectedPath = e.path;
+  }
 </script>
 
 <svelte:window
@@ -208,10 +214,9 @@
                 class:selected={e.path === selectedPath}
                 role="button"
                 tabindex="0"
-                onclick={() => {
-                  focusNew = false;
-                  selectedPath = e.path;
-                }}
+                onclick={() => open(e)}
+                oncontextmenu={(ev) =>
+                  openMenu(ev, objectMenu(e, { open: () => open(e), remove: () => remove(e.path) }))}
                 onkeydown={(ev) => {
                   if (ev.key === "Enter") selectedPath = e.path;
                 }}

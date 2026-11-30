@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Proste okno z jednym polem (np. nazwa nowego projektu) i opcjonalnym checkboxem.
+  // Proste okno z jednym polem (np. nazwa nowego regionu) i opcjonalnym checkboxem.
   import { tick } from "svelte";
   import Icon from "./Icon.svelte";
 
@@ -9,6 +9,9 @@
     placeholder = "",
     confirmLabel = "Utwórz",
     checkbox = null,
+    initial = "",
+    error = null,
+    busy = false,
     onconfirm,
     oncancel,
   }: {
@@ -17,11 +20,16 @@
     placeholder?: string;
     confirmLabel?: string;
     checkbox?: { label: string; hint?: string; checked: boolean } | null;
+    /** Wartość na początku (np. obecna nazwa). */
+    initial?: string;
+    error?: string | null;
+    busy?: boolean;
     onconfirm: (value: string, checked: boolean) => void;
     oncancel: () => void;
   } = $props();
 
-  let value = $state("");
+  // svelte-ignore state_referenced_locally
+  let value = $state(initial);
   let checked = $state(false);
   let input: HTMLInputElement | undefined = $state();
 
@@ -30,11 +38,11 @@
   });
 
   $effect(() => {
-    if (input) tick().then(() => input?.focus());
+    if (input) tick().then(() => input?.select());
   });
 
   function submit() {
-    if (value.trim()) onconfirm(value.trim(), checked);
+    if (value.trim() && !busy) onconfirm(value.trim(), checked);
   }
 </script>
 
@@ -67,9 +75,10 @@
         </span>
       </label>
     {/if}
+    {#if error}<div class="error small" role="alert"><Icon name="warning" size={13} /> {error}</div>{/if}
     <div class="actions">
       <button type="button" class="btn" onclick={oncancel}>Anuluj</button>
-      <button type="submit" class="btn primary" disabled={!value.trim()}>{confirmLabel}</button>
+      <button type="submit" class="btn primary" disabled={!value.trim() || busy}>{confirmLabel}</button>
     </div>
   </form>
 </div>
@@ -144,6 +153,10 @@
 
   .hint {
     display: block;
+  }
+
+  .error {
+    color: var(--danger);
   }
 
   .actions {

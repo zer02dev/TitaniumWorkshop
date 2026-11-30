@@ -6,7 +6,7 @@
 //! trafia do `.titanium/trash/`, a nie znika z dysku.
 
 use crate::error::{Error, Result};
-use crate::model::{new_id, Meta, Object, ObjectType};
+use crate::model::{new_id, Meta, Object, ObjectPatch, ObjectType};
 use crate::store::{check_segment, now_rfc3339, slugify};
 use crate::vault::{is_archived, Vault};
 use serde_yaml::Value;
@@ -75,6 +75,17 @@ impl Vault {
             Ok(())
         })?;
         Ok(())
+    }
+
+    /// Zmienia nazwę albo pola (np. `icon`) projektu (`region` = None) lub
+    /// regionu. Folder zostaje, więc linki i ścieżki dalej działają.
+    pub fn update_container(&self, project: &str, region: Option<&str>, patch: ObjectPatch) -> Result<Object> {
+        let container = self.container_object(project, region)?;
+        // Folder bez `project.md` / `region.md`: najpierw zakładamy plik.
+        if !self.root().join(&container.path).exists() {
+            self.write_object(&container)?;
+        }
+        self.update_object(&container.path.to_string_lossy(), patch)
     }
 
     /// Usuwa (do `.titanium/trash/`) zarchiwizowany projekt lub region.
@@ -229,6 +240,41 @@ mod tests {
         assert!(!dir.join("projects/projekt-a").exists());
         // Foldery trafiły do kosza, a nie zniknęły.
         assert_eq!(fs::read_dir(dir.join(".titanium/trash")).unwrap().count(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn title_and_icon_change_without_moving_the_folder() {
+        use crate::model::ObjectBase;
+        let (v, dir) = temp_vault();
+        v.create_project("Miata").unwrap();
+        fs::create_dir_all(dir.join("projects/miata/regions/silnik")).unwrap();
+        let patch = |title: &str, old: &str, icon: Value, old_icon: Value| ObjectPatch {
+            title: Some(title.into()),
+            fields: BTreeMap::from([("icon".to_string(), icon)]),
+            base: Some(ObjectBase {
+                title: Some(old.into()),
+                fields: BTreeMap::from([("icon".to_string(), old_icon)]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        v.update_container("miata", None, patch("Mazda MX-5", "Miata", "car".into(), Value::Null)).unwrap();
+        // Region bez region.md też można nazwać.
+        let name = ObjectPatch { title: Some("Silnik 1.8".into()), ..Default::default() };
+        v.update_container("miata", Some("silnik"), name).unwrap();
+        let s = v.summary().unwrap();
+        let p = &s.projects[0];
+        assert_eq!((p.slug.as_str(), p.title.as_str(), p.icon.as_deref()), ("miata", "Mazda MX-5", Some("car")));
+        assert_eq!((p.regions[0].slug.as_str(), p.regions[0].title.as_str()), ("silnik", "Silnik 1.8"));
+
+        // Nazwa zmieniona w innym miejscu: konflikt, a nie nadpisanie.
+        let late = v.update_container("miata", None, patch("NA", "Miata", "car".into(), "car".into()));
+        assert!(matches!(late, Err(Error::Conflict(_))));
+        v.update_container("miata", None, patch("Mazda MX-5", "Mazda MX-5", Value::Null, "car".into())).unwrap();
+        assert_eq!(v.summary().unwrap().projects[0].icon, None);
+        assert!(v.update_container("miata", None, patch(" ", "Mazda MX-5", Value::Null, Value::Null)).is_err());
+        assert!(v.update_container("..", None, ObjectPatch::default()).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 
