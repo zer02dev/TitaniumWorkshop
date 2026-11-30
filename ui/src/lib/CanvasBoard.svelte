@@ -13,6 +13,7 @@
     PRESET_COLORS,
     anchor,
     colorValue,
+    edgeMiddle,
     edgePath,
     edgeSides,
     isImagePath,
@@ -46,6 +47,8 @@
   let selected = $state<string[]>([]);
   let selectedEdge = $state<string | null>(null);
   let editing = $state<string | null>(null);
+  /** Edytowany podpis strzałki. `original` przywraca Esc. */
+  let labelEdit = $state<{ id: string; value: string; original: string } | null>(null);
   let connecting = $state<{ from: string; side: Side; x: number; y: number } | null>(null);
   let picker = $state<{ kind: "object" | "link"; q: string } | null>(null);
   let refs = $state<ObjectRef[]>([]);
@@ -108,12 +111,19 @@
       clearTimeout(saveTimer);
       dirty = false;
       editing = null;
+      labelEdit = null;
       load(false);
     }
   });
 
   /** Trwa edycja albo zapis: treść z pliku nie może teraz zastąpić tablicy. */
-  const busy = () => dirty || running !== null || editing !== null || connecting !== null || (drag !== null && drag.kind !== "pan");
+  const busy = () =>
+    dirty ||
+    running !== null ||
+    editing !== null ||
+    labelEdit !== null ||
+    connecting !== null ||
+    (drag !== null && drag.kind !== "pan");
 
   function reloadIfNeeded() {
     if (needsReload && !busy()) load(false);
@@ -479,6 +489,49 @@
     schedule();
   }
 
+  function onEdgeDown(e: PointerEvent, id: string) {
+    e.stopPropagation();
+    if (editing) commitEdit();
+    selected = [];
+    selectedEdge = id;
+  }
+
+  function editLabel(id: string) {
+    const edge = doc?.edges.find((x) => x.id === id);
+    if (!edge) return;
+    const original = edge.label ?? "";
+    labelEdit = { id, value: original, original };
+    tick().then(() => {
+      const el = board?.querySelector<HTMLInputElement>(".edge-input");
+      el?.focus();
+      el?.select();
+    });
+  }
+
+  /** Podpis trafia na tablicę już w trakcie pisania, więc zamknięcie aplikacji go nie zgubi. */
+  function setLabel(id: string, label: string) {
+    const edge = doc?.edges.find((x) => x.id === id);
+    if (!edge || (edge.label ?? "") === label) return;
+    if (label) edge.label = label;
+    else delete edge.label;
+    schedule();
+  }
+
+  function finishLabel(restore = false) {
+    if (!labelEdit) return;
+    const { id, original } = labelEdit;
+    labelEdit = null;
+    if (restore) setLabel(id, original);
+    reloadIfNeeded();
+  }
+
+  function onLabelKey(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+    e.preventDefault();
+    finishLabel(e.key === "Escape");
+  }
+
   function setColor(color: string | null) {
     if (!doc) return;
     for (const n of doc.nodes) {
@@ -497,6 +550,7 @@
 
   function removeSelected() {
     if (!doc) return;
+    labelEdit = null;
     if (selectedEdge) {
       doc.edges = doc.edges.filter((x) => x.id !== selectedEdge);
       selectedEdge = null;
@@ -538,9 +592,10 @@
       const { fromSide, toSide } = edgeSides(e, from, to);
       const a = anchor(from, fromSide);
       const b = anchor(to, toSide);
-      return [{ e, d: edgePath(a, fromSide, b, toSide), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }];
+      return [{ e, d: edgePath(a, fromSide, b, toSide), mid: edgeMiddle(a, fromSide, b, toSide) }];
     }),
   );
+  const labelSpot = $derived(labelEdit && edges.find((x) => x.e.id === labelEdit?.id)?.mid);
   const tempEdge = $derived.by(() => {
     if (!connecting) return null;
     const from = nodeById.get(connecting.from);
@@ -601,6 +656,15 @@
 
     {#if hasSelection}
       <span class="sep"></span>
+      {#if selectedEdge}
+        <button
+          class="tool"
+          title="Podpis strzałki (albo podwójne kliknięcie w strzałkę)"
+          onclick={() => selectedEdge && editLabel(selectedEdge)}
+        >
+          <Icon name="text" size={15} /><span>Podpis</span>
+        </button>
+      {/if}
       <button class="swatch none" title="Bez koloru" aria-label="Bez koloru" onclick={() => setColor(null)}></button>
       {#each PRESET_COLORS as c (c.key)}
         <button class="swatch" title={c.label} aria-label={c.label} style:background={c.value} onclick={() => setColor(c.key)}></button>
@@ -675,11 +739,8 @@
             <path
               class="edge-hit"
               {d}
-              onpointerdown={(ev) => {
-                ev.stopPropagation();
-                selected = [];
-                selectedEdge = e.id;
-              }}
+              onpointerdown={(ev) => onEdgeDown(ev, e.id)}
+              ondblclick={() => editLabel(e.id)}
             />
             <path
               class="edge"
@@ -689,8 +750,15 @@
               marker-end={e.toEnd === "none" ? undefined : "url(#arrow)"}
               marker-start={e.fromEnd === "arrow" ? "url(#arrow)" : undefined}
             />
-            {#if e.label}
-              <text class="edge-label" x={mid.x} y={mid.y}>{e.label}</text>
+            {#if e.label && labelEdit?.id !== e.id}
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <text
+                class="edge-label"
+                x={mid.x}
+                y={mid.y}
+                onpointerdown={(ev) => onEdgeDown(ev, e.id)}
+                ondblclick={() => editLabel(e.id)}>{e.label}</text
+              >
             {/if}
           {/each}
           {#if tempEdge}<path class="edge temp" d={tempEdge} marker-end="url(#arrow)" />{/if}
@@ -778,11 +846,30 @@
             {/if}
           </div>
         {/each}
+
+        {#if labelEdit && labelSpot}
+          <!-- Przy oddalonym widoku pole zachowuje czytelną wielkość. -->
+          <input
+            class="edge-input"
+            aria-label="Podpis strzałki"
+            placeholder="Podpis strzałki"
+            maxlength="200"
+            style:left="{labelSpot.x}px"
+            style:top="{labelSpot.y}px"
+            style:transform="translate(-50%, -50%) scale({1 / Math.min(view.z, 1)})"
+            bind:value={labelEdit.value}
+            oninput={() => labelEdit && setLabel(labelEdit.id, labelEdit.value.trim())}
+            onblur={() => finishLabel()}
+            onkeydown={onLabelKey}
+            onpointerdown={(e) => e.stopPropagation()}
+          />
+        {/if}
       </div>
       {#if doc.nodes.length === 0}
         <div class="hint muted">
           Kliknij dwukrotnie w tło, żeby dodać kartę, albo użyj paska narzędzi.<br />
-          Przeciągnij z kropki na krawędzi karty, żeby narysować strzałkę.
+          Przeciągnij z kropki na krawędzi karty, żeby narysować strzałkę.<br />
+          Kliknij dwukrotnie strzałkę, żeby dodać podpis.
         </div>
       {/if}
     {/if}
@@ -837,9 +924,12 @@
     box-shadow: var(--metal-highlight), var(--shadow-raised);
   }
 
+  /* W wąskim oknie pasek się zawija, zamiast wychodzić poza tablicę. */
   .tools {
     top: 10px;
     left: 10px;
+    flex-wrap: wrap;
+    max-width: calc(100% - 20px);
   }
 
   .zoom {
@@ -966,10 +1056,11 @@
     padding: 6px 8px;
   }
 
-  /* Strzałki */
+  /* Strzałki: nad grupami, żeby dało się je kliknąć, ale pod kartami. */
 
   .edges {
     position: absolute;
+    z-index: 1;
     left: 0;
     top: 0;
     overflow: visible;
@@ -999,6 +1090,9 @@
   }
 
   .edge-label {
+    pointer-events: auto;
+    cursor: pointer;
+    user-select: none;
     font-size: 12px;
     fill: var(--muted);
     text-anchor: middle;
@@ -1008,10 +1102,25 @@
     stroke-width: 5px;
   }
 
+  .edge-input {
+    position: absolute;
+    z-index: 3;
+    width: 180px;
+    padding: 4px 8px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--surface);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+    font-size: 12px;
+    text-align: center;
+    outline: none;
+  }
+
   /* Węzły */
 
   .node {
     position: absolute;
+    z-index: 2;
     box-sizing: border-box;
     border: 1px solid var(--line-strong);
     border-radius: 8px;
@@ -1032,6 +1141,7 @@
   }
 
   .type-group {
+    z-index: 0;
     border: 1.5px dashed var(--metal-border);
     background: rgba(255, 255, 255, 0.35);
     box-shadow: none;

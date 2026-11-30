@@ -107,11 +107,22 @@ export function edgePath(
   b: { x: number; y: number },
   bSide: Side | null,
 ): string {
+  const { c1, c2 } = edgeControls(a, aSide, b, bSide);
+  return `M ${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`;
+}
+
+/** Środek strzałki, na samej linii: miejsce podpisu. */
+export function edgeMiddle(a: { x: number; y: number }, aSide: Side, b: { x: number; y: number }, bSide: Side) {
+  const { c1, c2 } = edgeControls(a, aSide, b, bSide);
+  return { x: (a.x + 3 * c1.x + 3 * c2.x + b.x) / 8, y: (a.y + 3 * c1.y + 3 * c2.y + b.y) / 8 };
+}
+
+function edgeControls(a: { x: number; y: number }, aSide: Side, b: { x: number; y: number }, bSide: Side | null) {
   const dist = Math.hypot(b.x - a.x, b.y - a.y);
   const k = Math.max(40, Math.min(dist / 2, 160));
   const c1 = { x: a.x + NORMAL[aSide].x * k, y: a.y + NORMAL[aSide].y * k };
   const c2 = bSide ? { x: b.x + NORMAL[bSide].x * k, y: b.y + NORMAL[bSide].y * k } : b;
-  return `M ${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`;
+  return { c1, c2 };
 }
 
 /** Strony połączenia (z pliku albo dobrane po położeniu węzłów). */
