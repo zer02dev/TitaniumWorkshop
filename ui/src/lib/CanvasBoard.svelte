@@ -734,7 +734,7 @@
                   bind:value={n.text}
                   onblur={commitEdit}
                   onkeydown={(e) => e.key === "Escape" && commitEdit()}
-                  placeholder="Wpisz tekst… (# nagłówek, **pogrubienie**, - lista)"
+                  placeholder="Wpisz tekst… (# nagłówek, **pogrubienie**, - lista, $wzór$)"
                 ></textarea>
               {:else}
                 <div class="text">{@html renderCardText(n.text ?? "")}</div>

@@ -17,6 +17,8 @@ Ten folder to dane aplikacji TitaniumWorkshop. Każdy obiekt to plik Markdown z 
 - `type`: `project`, `region`, `assumption`, `plan`, `task`, `note`, `part`, `spec`, `log`, `expense`, `contact`.
 - Nie usuwaj pól, których nie rozumiesz.
 - Linki do innych obiektów: `[[nazwa-pliku-bez-md]]`.
+- Wzory LaTeX: `$...$` w tekście, `$$...$$` w osobnych wierszach. Nie używaj `\(...\)` ani `\[...\]`.
+  Zwykły znak dolara, który mógłby zacząć wzór, zapisz jako `\$`.
 - Nie edytuj folderu `.titanium/`.
 
 ## Plany (`plans/`)

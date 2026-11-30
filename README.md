@@ -46,7 +46,7 @@ TitaniumWorkshop is organised the way a build actually happens:
 | Module | What it does |
 | --- | --- |
 | **Tasks** | Kanban board and list with drag and drop, due dates, checklists stored as Markdown, rich-text notes |
-| **Notes** | Full-page rich-text editor with tables, callouts, photos and Obsidian-style `[[links]]` |
+| **Notes** | Full-page rich-text editor with tables, callouts, photos, LaTeX formulas and Obsidian-style `[[links]]` |
 | **Planning** | Idea → research → decision → planned. Compare variants (cost, pros, cons, links), record the decision as an assumption, turn steps into tasks in one click |
 | **Parts** | Bill of materials with part numbers, shops, unit price × quantity, statuses from planned to fitted, totals for spent and still to buy |
 | **Log** | Build log on a timeline grouped by month, working hours, photos with full-screen preview |
@@ -57,7 +57,7 @@ TitaniumWorkshop is organised the way a build actually happens:
 Across all modules:
 
 - **Linked knowledge.** Type `[[` to link any task, note, part, plan or spec. Every object shows what links to it ("Mentioned in").
-- **Rich editor, plain Markdown.** Bold, lists, tables, Obsidian callouts (`> [!warning]`) and image embeds (`![[photo.jpg]]`) are written back as standard, Obsidian-compatible Markdown. Opening a file never rewrites it.
+- **Rich editor, plain Markdown.** Bold, lists, tables, Obsidian callouts (`> [!warning]`), LaTeX formulas (`$...$` and `$$...$$`, rendered offline by [KaTeX](https://katex.org)) and image embeds (`![[photo.jpg]]`) are written back as standard, Obsidian-compatible Markdown. Opening a file never rewrites it.
 - **Photos everywhere.** Paste, drag and drop or pick files; they are stored next to your data in the vault.
 - **Search everything.** `Cmd/Ctrl+K` searches titles and text across all projects, ignoring case and diacritics, and jumps to projects, regions or commands.
 - **Optional self-hosted sync (experimental).** Pair the app with your own server, preview the first sync, and resolve conflicts side by side. Large deletions need your approval, and folders in iCloud or another known sync service are refused. A server panel lets admins manage devices, browse file history, restore earlier versions and check the server's status. Use it only with test data for now.
@@ -178,7 +178,7 @@ The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every objec
 - [x] Rust core: objects, safe writes, trash, links and backlinks, attachments
 - [x] Desktop app with live folder watching
 - [x] Modules: tasks, notes, planning, parts, log, specs, budget
-- [x] Rich Markdown editor: tables, callouts, wiki links, image embeds
+- [x] Rich Markdown editor: tables, callouts, wiki links, image embeds, LaTeX formulas
 - [x] Global search and command palette (`Cmd/Ctrl+K`)
 - [x] Create, archive, restore and delete projects and regions
 - [x] Self-hosted sync with `titanium-server` (experimental)

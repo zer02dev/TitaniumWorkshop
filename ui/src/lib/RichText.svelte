@@ -6,6 +6,7 @@
   import StarterKit from "@tiptap/starter-kit";
   import { Markdown } from "@tiptap/markdown";
   import { Placeholder } from "@tiptap/extensions";
+  import { Slice } from "@tiptap/pm/model";
   import { TableKit } from "@tiptap/extension-table";
   import Image from "@tiptap/extension-image";
   import { backend } from "./api";
@@ -13,6 +14,8 @@
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import { getLinkContext } from "./links";
+  import { insertMath, MathBlock, MathInline, MathKeys, prepareMath, restoreDollars } from "./math";
+  import { hasMath, normalizeMath } from "./math.svelte";
   import { isHeld, registerEditor, unsaved } from "./saves.svelte";
   import { WikiLink } from "./wikilink";
   import { Callout } from "./callout";
@@ -54,6 +57,8 @@
   /** Plik edytora z chwili otwarcia: przy zamykaniu `path` może już wskazywać inny. */
   let ownPath = "";
   let focused = $state(false);
+  /** Otwarte pole edycji wzoru. Jest poza edytorem, więc edytor traci wtedy fokus. */
+  let editingMath = $state(false);
   /** Były niezapisane zmiany: po ich rozwiązaniu wczytujemy treść od nowa. */
   let hadDraft = false;
   /**
@@ -122,11 +127,27 @@
 
   const realFiles = (list: FileList | null | undefined) => [...(list ?? [])].filter((f) => f.size > 0);
 
+  function onEditingMath(open: boolean) {
+    editingMath = open;
+    if (!open) queueMicrotask(flush);
+  }
+
+  /** Wkleja tekst z wzorami jako Markdown. Zwykłe wklejenie zepsułoby LaTeX. */
+  function pasteMath(data: DataTransfer | null): boolean {
+    // Tekst skopiowany z edytora ma już gotowe wzory.
+    if (!editor?.markdown || !data || data.getData("text/html").includes("data-pm-slice")) return false;
+    if (editor.isActive("code") || editor.isActive("codeBlock")) return false;
+    const text = normalizeMath(data.getData("text/plain").replace(/\r\n?/g, "\n"));
+    if (!hasMath(text)) return false;
+    const doc = editor.schema.nodeFromJSON(editor.markdown.parse(text));
+    editor.view.dispatch(editor.state.tr.replaceSelection(Slice.maxOpen(doc.content)).scrollIntoView());
+    return true;
+  }
+
   /** Markdown z edytora, z poprawkami zgodności z Obsidianem. */
   function serialize(e: Editor): string {
     return (
-      e
-        .getMarkdown()
+      restoreDollars(e.markdown?.serialize(prepareMath(e.getJSON())) ?? "")
         // Callouty Obsidiana: edytor ucieka nawiasy w "> [!note]".
         .replace(/^((?:>\s*)+)\\\[!([\w-]+)\\\]/gm, "$1[!$2]")
         // Pojedyncza tylda (np. "~320 KM") nie wymaga ucieczki; "~~" (przekreślenie) zostaje.
@@ -156,6 +177,9 @@
         TableKit.configure({ table: { resizable: false } }),
         Callout,
         Embed,
+        MathInline.configure({ onEditing: onEditingMath }),
+        MathBlock.configure({ onEditing: onEditingMath }),
+        MathKeys,
         // Zwykłe obrazki Markdown ![opis](adres): zachowujemy je przy edycji.
         Image.configure({ inline: true }),
         WikiLink.configure({
@@ -169,7 +193,7 @@
         // Wklejenie zdjęcia ze schowka (np. zrzut ekranu).
         handlePaste: (_view, event) => {
           const files = realFiles(event.clipboardData?.files);
-          if (files.length === 0 || !canAttach()) return false;
+          if (files.length === 0 || !canAttach()) return pasteMath(event.clipboardData);
           attach(files);
           return true;
         },
@@ -191,7 +215,7 @@
       },
       onUpdate: ({ editor }) => {
         // Tekst może dojść już po wyjściu z edytora (np. autokorekta, dyktowanie).
-        if (!focused && !editor.isFocused) queueMicrotask(flush);
+        if (!focused && !editor.isFocused && !editingMath) queueMicrotask(flush);
         else {
           clearTimeout(pauseTimer);
           pauseTimer = setTimeout(flush, PAUSE);
@@ -218,7 +242,7 @@
   // w trakcie pisania, zapisu ani gdy są niezapisane zmiany.
   $effect(() => {
     const next = source;
-    const busy = focused;
+    const busy = focused || editingMath;
     const held = isHeld(path);
     const draft = unsaved.list.some((d) => d.root === unsaved.root && d.path === path);
     if (!editor) return;
@@ -308,6 +332,12 @@
       icon: "code",
       active: (e) => e.isActive("code"),
       run: (e) => e.chain().focus().toggleCode().run(),
+    },
+    {
+      title: "Wzór LaTeX ($…$ w tekście, $$…$$ w osobnym wierszu)",
+      label: "∑",
+      active: (e) => e.isActive("mathInline") || e.isActive("mathBlock"),
+      run: insertMath,
     },
   ];
 </script>

@@ -560,7 +560,7 @@ pub fn list() -> Value {
     });
 
     let color = string("Od \"1\" do \"6\" (czerwony, pomarańczowy, żółty, zielony, turkusowy, fioletowy) albo np. \"#4c8a5f\". Przy zmianie pusty tekst usuwa kolor");
-    let content = string("text: prosty Markdown (nagłówki, pogrubienie, listy); file: ścieżka do obiektu .md albo pliku z files/; \
+    let content = string("text: prosty Markdown (nagłówki, pogrubienie, listy) i wzory LaTeX w $...$ lub $$...$$; file: ścieżka do obiektu .md albo pliku z files/; \
                           link: adres http(s); group: nazwa grupy");
     let direction = json!({ "type": "string", "enum": ["forward", "both", "none"], "description": "Groty strzałki. Nowe połączenie domyślnie ma forward" });
     let item = |properties: Value, required: &[&str]| json!({

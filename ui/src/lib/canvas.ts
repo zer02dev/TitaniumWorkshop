@@ -2,6 +2,8 @@
 // Węzły i krawędzie trzymamy "w całości", więc pola, których apka nie zna,
 // zostają przy zapisie.
 
+import { escapeHtml, renderMath, replaceMath } from "./math.svelte";
+
 export type Side = "top" | "right" | "bottom" | "left";
 
 export interface CanvasNode {
@@ -126,13 +128,18 @@ export function isImagePath(path: string | undefined): boolean {
   return !!path && /\.(png|jpe?g|gif|webp|avif|svg|heic)$/i.test(path);
 }
 
-/** Bardzo prosty podgląd Markdowna w kartach: nagłówki, pogrubienie, listy. */
+/** Bardzo prosty podgląd Markdowna w kartach: nagłówki, pogrubienie, listy, wzory. */
 export function renderCardText(text: string): string {
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return text
+  // Wzory mogą mieć kilka wierszy, więc na czas formatowania zastępują je znaczniki.
+  const formulas: string[] = [];
+  const marked = replaceMath(text.replace(/[\uE000\uE001]/g, ""), ({ latex, display }) => {
+    formulas.push(renderMath(latex, display));
+    return `\uE000${formulas.length - 1}\uE001`;
+  });
+  return marked
     .split("\n")
     .map((line) => {
-      let l = esc(line)
+      let l = escapeHtml(line)
         .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
         .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '<span class="cl">$2</span>')
         .replace(/\[\[([^\]]+)\]\]/g, '<span class="cl">$1</span>');
@@ -140,5 +147,6 @@ export function renderCardText(text: string): string {
       if (/^\s*[-*]\s/.test(line)) return `<div class="li">${l.replace(/^\s*[-*]\s/, "")}</div>`;
       return l ? `<div>${l}</div>` : "<div>&nbsp;</div>";
     })
-    .join("");
+    .join("")
+    .replace(/\uE000(\d+)\uE001/g, (_, i) => formulas[Number(i)]);
 }
