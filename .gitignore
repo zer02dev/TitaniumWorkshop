@@ -22,8 +22,9 @@
 # Claude Code (lokalne ustawienia)
 .claude/settings.local.json
 
-# Kosz przykładowego vaulta
+# Kosz i plik blokady przykładowego vaulta
 /examples/vault/.titanium/trash/
+/examples/vault/.titanium/write.lock
 
 # Notatki projektowe (tylko lokalnie)
 /docs/

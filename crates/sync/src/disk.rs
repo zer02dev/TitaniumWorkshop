@@ -14,7 +14,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
-use titanium_core::fsutil::{move_to_trash, name_tail, sync_parent};
+use titanium_core::fsutil::{lock_vault, move_to_trash, name_tail, sync_parent, VaultLock};
 use ulid::Ulid;
 
 /// Domyślny limit pliku, taki sam jak na serwerze.
@@ -100,7 +100,7 @@ impl DiskFs {
             Ok(scan) if scan.held.is_empty() => Ok(scan),
             _ => {
                 let lock = Arc::clone(&self.lock);
-                let _guard = locked(&lock);
+                let _guard = locked(&lock, &self.root)?;
                 self.try_scan_conflicts()
             }
         }
@@ -409,7 +409,7 @@ impl VaultFs for DiskFs {
     fn put(&mut self, path: &SyncPath, staged: Staged, expected: Option<&Blob>) -> io::Result<Outcome> {
         let tmp = self.make_dir(".titanium/tmp")?.join(&staged.id);
         let lock = Arc::clone(&self.lock);
-        let _guard = locked(&lock);
+        let _guard = locked(&lock, &self.root)?;
         let result = self.put_locked(path, &tmp, expected);
         let _ = fs::remove_file(&tmp);
         result
@@ -417,7 +417,7 @@ impl VaultFs for DiskFs {
 
     fn remove(&mut self, path: &SyncPath, expected: &Blob) -> io::Result<Outcome> {
         let lock = Arc::clone(&self.lock);
-        let _guard = locked(&lock);
+        let _guard = locked(&lock, &self.root)?;
         let Some(full) = self.expect(path, expected)? else {
             return Ok(Outcome::Changed);
         };
@@ -429,7 +429,7 @@ impl VaultFs for DiskFs {
 
     fn rename(&mut self, from: &SyncPath, to: &SyncPath, expected: &Blob) -> io::Result<Outcome> {
         let lock = Arc::clone(&self.lock);
-        let _guard = locked(&lock);
+        let _guard = locked(&lock, &self.root)?;
         let Some(full) = self.expect(from, expected)? else {
             return Ok(Outcome::Changed);
         };
@@ -509,8 +509,12 @@ fn has_content(full: &Path, expected: &Blob) -> io::Result<bool> {
 
 /// Blokada chroni pliki, a nie dane w pamięci, więc panika innego wątku
 /// nie psuje jej zawartości.
-fn locked(lock: &Mutex<()>) -> MutexGuard<'_, ()> {
-    lock.lock().unwrap_or_else(PoisonError::into_inner)
+///
+/// Druga blokada działa między procesami. Jest pierwsza w krotce, więc
+/// zwalnia się przed `Mutex`.
+fn locked<'a>(lock: &'a Mutex<()>, root: &Path) -> io::Result<(Option<VaultLock>, MutexGuard<'a, ()>)> {
+    let guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok((lock_vault(root)?, guard))
 }
 
 fn join(rel: &str, name: &str) -> String {

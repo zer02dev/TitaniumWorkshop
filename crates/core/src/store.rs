@@ -87,7 +87,7 @@ impl Vault {
         title: &str,
         status: Option<String>,
     ) -> Result<Object> {
-        self.create_in(project, Some(region), object_type, title, status)
+        self.create_with(project, Some(region), object_type, None, ObjectPatch { title: Some(title.into()), status, ..Default::default() })
     }
 
     /// Tworzy obiekt na poziomie całego projektu (np. założenie projektu).
@@ -98,31 +98,35 @@ impl Vault {
         title: &str,
         status: Option<String>,
     ) -> Result<Object> {
-        self.create_in(project, None, object_type, title, status)
+        self.create_with(project, None, object_type, None, ObjectPatch { title: Some(title.into()), status, ..Default::default() })
     }
 
-    fn create_in(
+    /// Tworzy od razu cały obiekt jednym zapisem, więc nigdy nie zostaje
+    /// plik bez treści lub pól. Bez `region` obiekt należy do projektu.
+    /// `name` to tekst, z którego powstaje nazwa pliku (domyślnie tytuł).
+    pub fn create_with(
         &self,
         project: &str,
         region: Option<&str>,
         object_type: ObjectType,
-        title: &str,
-        status: Option<String>,
+        name: Option<&str>,
+        new: ObjectPatch,
     ) -> Result<Object> {
+        check_fields(&new)?;
         let dir = self.type_dir(project, region, object_type)?;
         let full_dir = self.root().join(&dir);
         fs::create_dir_all(&full_dir)?;
 
-        let title = match title.trim() {
+        let title = match new.title.as_deref().unwrap_or_default().trim() {
             "" => "Bez tytułu".to_string(),
             t => t.to_string(),
         };
         // Nazwa unikalna w całym projekcie: linki [[slug]] muszą być jednoznaczne.
         let taken = self.project_slugs(project);
-        let file_name = unique_file_name(&full_dir, &slugify(&title), &taken);
+        let file_name = unique_file_name(&full_dir, &slugify(name.unwrap_or(&title)), &taken);
         let now = now_rfc3339();
 
-        let mut extra = BTreeMap::new();
+        let mut extra: BTreeMap<_, _> = new.fields.into_iter().filter(|(_, v)| !v.is_null()).collect();
         extra.insert("created".to_string(), Value::String(now.clone()));
         extra.insert("updated".to_string(), Value::String(now));
 
@@ -131,13 +135,13 @@ impl Vault {
                 id: new_id(),
                 object_type,
                 title,
-                status: status.filter(|s| !s.is_empty()),
+                status: new.status.filter(|s| !s.is_empty()),
                 project: Some(project.to_string()),
                 region: region.map(str::to_string),
                 regions: Vec::new(),
                 extra,
             },
-            body: "\n".to_string(),
+            body: new.body.unwrap_or_else(|| "\n".to_string()),
             path: PathBuf::from(format!("{dir}/{file_name}")),
         };
         self.write_object(&obj)?;
@@ -151,9 +155,7 @@ impl Vault {
         if patch.title.as_deref().is_some_and(|t| t.trim().is_empty()) {
             return Err(Error::InvalidInput("tytuł nie może być pusty".into()));
         }
-        if let Some(key) = patch.fields.keys().find(|k| RESERVED_FIELDS.contains(&k.as_str())) {
-            return Err(Error::InvalidInput(format!("pole `{key}` ustawia się osobno")));
-        }
+        check_fields(&patch)?;
         self.modify_object(rel, |obj| {
             check_base(obj, &patch)?;
             if let Some(title) = &patch.title {
@@ -257,6 +259,13 @@ pub(crate) fn check_segment(s: &str) -> Result<()> {
         Ok(())
     } else {
         Err(Error::InvalidPath(s.to_string()))
+    }
+}
+
+fn check_fields(patch: &ObjectPatch) -> Result<()> {
+    match patch.fields.keys().find(|k| RESERVED_FIELDS.contains(&k.as_str())) {
+        Some(key) => Err(Error::InvalidInput(format!("pole `{key}` ustawia się osobno"))),
+        None => Ok(()),
     }
 }
 

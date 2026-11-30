@@ -1,0 +1,15 @@
+[package]
+name = "titanium-mcp"
+description = "Serwer MCP TitaniumWorkshop: dostęp AI do jednego vaulta"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+titanium-core = { path = "../core" }
+serde.workspace = true
+# Kolejność pól i liczby na tablicach (.canvas) mają zostać takie jak w pliku.
+serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
+serde_yaml.workspace = true
+sha2 = "0.10"

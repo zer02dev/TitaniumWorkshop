@@ -404,6 +404,7 @@ let demoSettings: VaultSettings = {
   hidden_modules: [],
 };
 let demoTrash = { items: 3, bytes: 48_213 };
+let demoMcp = { enabled: false, write: false };
 let demoAgentsCurrent = false;
 
 const listeners = new Set<() => void>();
@@ -497,6 +498,25 @@ export const demoBackend: Backend = {
   },
   async appInfo() {
     return { version: "0.1.0", config_dir: "/Users/demo/Library/Application Support/app.titaniumworkshop.desktop" };
+  },
+  async mcpInfo(root) {
+    return {
+      ...demoMcp,
+      name: "titanium-warsztat",
+      command: "/Applications/TitaniumWorkshop.app/Contents/MacOS/titanium-workshop",
+      args: [
+        "mcp",
+        "--vault",
+        root,
+        "--settings",
+        "/Users/demo/Library/Application Support/app.titaniumworkshop.desktop/mcp.json",
+      ],
+      temporary: false,
+    };
+  },
+  async setMcpAccess(root, access) {
+    demoMcp = { ...access };
+    return this.mcpInfo(root);
   },
   async setZoom(zoom) {
     document.documentElement.style.setProperty("zoom", String(zoom));

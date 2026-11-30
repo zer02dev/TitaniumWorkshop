@@ -5,9 +5,54 @@
 //! Po awarii w pliku jest cała stara albo cała nowa treść.
 
 use crate::model::new_id;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// Najdłuższe czekanie na inny proces. Jeden zapis trwa ułamek sekundy.
+const LOCK_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Blokada zapisu między procesami (aplikacja i serwer MCP).
+/// Zwalnia się sama, także po awarii procesu.
+#[derive(Debug)]
+pub struct VaultLock(#[allow(dead_code)] File);
+
+fn lock_path(root: &Path) -> PathBuf {
+    root.join(".titanium").join("write.lock")
+}
+
+/// Zakłada plik blokady. Jest lokalny: synchronizacja go pomija.
+/// Istniejącego nie zmienia, bo inny proces może trzymać na nim blokadę.
+pub fn create_vault_lock(root: &Path) -> io::Result<()> {
+    OpenOptions::new().append(true).create(true).open(lock_path(root)).map(drop)
+}
+
+/// Blokuje vault dla innych procesów. `None` oznacza, że pliku blokady nie ma
+/// (np. w kopii na serwerze) albo system plików nie obsługuje blokad.
+///
+/// W jednym procesie trzeba najpierw wziąć wspólny `Mutex`. Blokady nie wolno
+/// brać drugi raz w tym samym wątku.
+pub fn lock_vault(root: &Path) -> io::Result<Option<VaultLock>> {
+    let Ok(file) = OpenOptions::new().read(true).append(true).open(lock_path(root)) else {
+        return Ok(None);
+    };
+    let start = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Some(VaultLock(file))),
+            Err(TryLockError::Error(_)) => return Ok(None),
+            Err(TryLockError::WouldBlock) if start.elapsed() >= LOCK_TIMEOUT => {
+                return Err(io::Error::new(
+                    ErrorKind::TimedOut,
+                    "inny program zapisuje teraz w tym vaulcie, spróbuj ponownie",
+                ));
+            }
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(5)),
+        }
+    }
+}
 
 /// Zapisuje plik atomowo i trwale.
 pub fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
@@ -118,6 +163,30 @@ mod tests {
         fs::create_dir_all(sub.join("x")).unwrap();
         assert!(write_atomic(&sub, b"3").is_err());
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn vault_lock_is_optional_exclusive_and_released() {
+        let dir = temp_dir();
+        fs::create_dir_all(dir.join(".titanium")).unwrap();
+        assert!(lock_vault(&dir).unwrap().is_none());
+        assert!(!lock_path(&dir).exists());
+
+        create_vault_lock(&dir).unwrap();
+        let held = lock_vault(&dir).unwrap().unwrap();
+        create_vault_lock(&dir).unwrap();
+        let other = {
+            let dir = dir.clone();
+            thread::spawn(move || lock_vault(&dir).unwrap().is_some())
+        };
+        thread::sleep(Duration::from_millis(100));
+        assert!(!other.is_finished());
+        drop(held);
+        assert!(other.join().unwrap());
+
+        let _held = lock_vault(&dir).unwrap().unwrap();
+        assert_eq!(lock_vault(&dir).unwrap_err().kind(), ErrorKind::TimedOut);
         fs::remove_dir_all(dir).unwrap();
     }
 

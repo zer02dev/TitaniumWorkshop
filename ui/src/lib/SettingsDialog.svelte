@@ -2,7 +2,7 @@
   // Okno ustawień (⌘,): zakładki po lewej, treść po prawej.
   // Ustawienia vaulta zapisują się od razu do .titanium/vault.toml.
   import { onMount } from "svelte";
-  import { backend, type AppInfo, type ObjectType, type SettingsPatch, type TrashInfo, type VaultSummary } from "./api";
+  import { backend, type AppInfo, type McpAccess, type McpInfo, type ObjectType, type SettingsPatch, type TrashInfo, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import {
@@ -35,7 +35,7 @@
     { key: "modules", label: "Moduły", icon: "panel" },
     { key: "budget", label: "Budżet", icon: "expense" },
     { key: "look", label: "Wygląd", icon: "text" },
-    { key: "ai", label: "AI", icon: "sparkle" },
+    { key: "ai", label: "AI (MCP)", icon: "sparkle" },
     { key: "about", label: "O aplikacji", icon: "info" },
   ];
 
@@ -57,7 +57,10 @@
   let confirmEmpty = $state(false);
   let agentsCurrent = $state<boolean | null>(null);
   let agentsDone = $state(false);
+  let mcpError = $state<string | null>(null);
   let info = $state<AppInfo | null>(null);
+  let mcp = $state<McpInfo | null>(null);
+  let copied = $state<"json" | "claude" | null>(null);
   let newRegion = $state("");
   let customCurrency = $state("");
 
@@ -70,6 +73,7 @@
   onMount(() => {
     loadTrash();
     backend.agentsMdCurrent().then((v) => (agentsCurrent = v)).catch(() => (agentsCurrent = null));
+    backend.mcpInfo(vault.root).then((v) => (mcp = v)).catch((e) => (mcpError = String(e)));
     backend.appInfo().then((v) => (info = v)).catch(() => {});
     if (!CURRENCIES.some((c) => c.code === settings.currency)) customCurrency = settings.currency;
   });
@@ -165,6 +169,44 @@
       agentsDone = true;
     } catch (e) {
       error = String(e);
+    }
+  }
+
+  // --- MCP ---
+
+  const isWindows = navigator.userAgent.includes("Windows");
+  const mcpJson = $derived(
+    mcp && JSON.stringify({ mcpServers: { [mcp.name]: { command: mcp.command, args: mcp.args } } }, null, 2),
+  );
+  // Apostrof w ścieżce trzeba zapisać poza cudzysłowem: '\''.
+  const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+  const claudeCommand = $derived(
+    mcp && `claude mcp add --scope user ${mcp.name} -- ${[mcp.command, ...mcp.args].map(quote).join(" ")}`,
+  );
+
+  async function setMcp(patch: Partial<McpAccess>) {
+    if (!mcp || saving) return;
+    saving = true;
+    error = null;
+    try {
+      mcp = await backend.setMcpAccess(vault.root, { enabled: mcp.enabled, write: mcp.write, ...patch });
+    } catch (e) {
+      error = String(e);
+      // Przełącznik ma pokazywać zapisaną zgodę, a nie kliknięcie.
+      mcp = await backend.mcpInfo(vault.root).catch(() => null);
+      if (!mcp) mcpError = "Nie udało się sprawdzić, czy AI ma dostęp. Otwórz ustawienia ponownie.";
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function copy(what: "json" | "claude", text: string | null) {
+    error = null;
+    try {
+      await navigator.clipboard.writeText(text ?? "");
+      copied = what;
+    } catch {
+      error = "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.";
     }
   }
 
@@ -420,6 +462,89 @@
           </section>
         {:else if tab === "ai"}
           <section>
+            <h3>Dostęp AI do vaulta „{vaultName}”</h3>
+            <p class="small muted">
+              Przez MCP program AI na tym komputerze (np. Claude) może pracować na Twoich projektach. Każdy vault ma
+              osobne ustawienia, które nie synchronizują się z innymi urządzeniami. Zmiany działają od razu.
+            </p>
+            {#if mcp}
+              <div class="list">
+                <label class="list-row toggle-row">
+                  <span class="grow">
+                    <span class="strong">Dostęp AI (MCP)</span>
+                    <span class="small muted block">AI może czytać i przeszukiwać projekty oraz czytać tablice w tym vaulcie</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="switch"
+                    checked={mcp.enabled}
+                    disabled={saving}
+                    onchange={(e) => setMcp({ enabled: e.currentTarget.checked })}
+                  />
+                </label>
+                <label class="list-row toggle-row">
+                  <span class="grow">
+                    <span class="strong">Pozwól AI zapisywać zmiany</span>
+                    <span class="small muted block">
+                      AI może tworzyć i edytować obiekty i tablice. Nie może usuwać plików, projektów, regionów ani
+                      kart z tablic, ale może usunąć tekst podczas edycji.
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="switch"
+                    checked={mcp.enabled && mcp.write}
+                    disabled={saving || !mcp.enabled}
+                    onchange={(e) => setMcp({ write: e.currentTarget.checked })}
+                  />
+                </label>
+              </div>
+              <p class="small faint">
+                Dane odczytane przez AI trafiają do jego dostawcy, chyba że model działa lokalnie. W programie AI
+                zostaw pytanie o zgodę przed każdym zapisem. Te przełączniki dotyczą tylko MCP: nie blokują programów
+                AI, które same mają dostęp do plików.
+              </p>
+            {:else if mcpError}
+              <p class="small mcp-error">{mcpError}</p>
+            {/if}
+          </section>
+          {#if mcp?.enabled}
+            <section>
+              <h3>Połączenie z programem AI</h3>
+              {#if mcp.temporary}
+                <p class="small mcp-error">
+                  Najpierw przenieś TitaniumWorkshop do folderu Programy i uruchom stamtąd. Obecna ścieżka jest
+                  tymczasowa.
+                </p>
+              {:else}
+                <p class="small muted">
+                  Wystarczy zrobić to raz. Program AI sam uruchomi MCP w tle, nawet gdy okno TitaniumWorkshop jest
+                  zamknięte. Po przeniesieniu aplikacji lub vaulta skopiuj konfigurację ponownie.
+                </p>
+                {#if !isWindows}
+                  <div class="row-between">
+                    <span class="small strong">Claude Code: wklej w Terminalu</span>
+                    <button class="btn" onclick={() => copy("claude", claudeCommand)}>
+                      <Icon name="copy" size={13} /> {copied === "claude" ? "Skopiowano" : "Kopiuj"}
+                    </button>
+                  </div>
+                  <pre class="config">{claudeCommand}</pre>
+                {/if}
+                <div class="row-between">
+                  <span class="small strong">Claude Desktop i inne programy: plik konfiguracji MCP</span>
+                  <button class="btn" onclick={() => copy("json", mcpJson)}>
+                    <Icon name="copy" size={13} /> {copied === "json" ? "Skopiowano" : "Kopiuj"}
+                  </button>
+                </div>
+                <pre class="config">{mcpJson}</pre>
+                <p class="small faint">
+                  Jeśli plik ma już sekcję <code>mcpServers</code>, dopisz do niej tylko „{mcp.name}”. Potem uruchom
+                  program AI ponownie.
+                </p>
+              {/if}
+            </section>
+          {/if}
+          <section>
             <h3>Instrukcja dla AI (AGENTS.md)</h3>
             <p class="small muted">
               Plik <code>AGENTS.md</code> w głównym folderze vaulta opisuje asystentowi AI (np. Claude, ChatGPT, Cursor)
@@ -442,12 +567,6 @@
             {:else if agentsCurrent === false}
               <p class="small faint">Odświeżenie nadpisze plik: Twoje własne dopiski w AGENTS.md zostaną usunięte.</p>
             {/if}
-          </section>
-          <section>
-            <h3>Serwer MCP</h3>
-            <p class="small muted">
-              Bezpośrednie połączenie z asystentami AI (Model Context Protocol) pojawi się w jednej z kolejnych wersji.
-            </p>
           </section>
         {:else if tab === "about"}
           <section class="about">
@@ -713,6 +832,24 @@
     gap: 6px;
     margin: 0 22px 8px;
     color: var(--danger);
+  }
+
+  .mcp-error {
+    color: var(--danger);
+  }
+
+  .config {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-sunken);
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   .icon-btn {

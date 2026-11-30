@@ -61,6 +61,7 @@ Across all modules:
 - **Photos everywhere.** Paste, drag and drop or pick files; they are stored next to your data in the vault.
 - **Search everything.** `Cmd/Ctrl+K` searches titles and text across all projects, ignoring case and diacritics, and jumps to projects, regions or commands.
 - **Optional self-hosted sync (experimental).** Pair the app with your own server, preview the first sync, and resolve conflicts side by side. Large deletions need your approval, and folders in iCloud or another known sync service are refused. A server panel lets admins manage devices, browse file history, restore earlier versions and check the server's status. Use it only with test data for now.
+- **Built-in MCP server.** Let Claude or another local MCP client work with one vault. Access is off by default, and reading and writing have separate switches in Settings. AI tools can search, read, summarize budgets, and create or edit objects and Canvas boards, with new cards placed automatically. They cannot delete files, or remove or move cards on a board. Data the assistant reads is sent to its provider unless the model runs locally.
 - **Live folder updates.** Changes made outside the app (iCloud, Obsidian, an editor, an AI agent) show up immediately.
 - **Safe by design.** Atomic writes, deleted items go to a trash folder, unknown frontmatter fields are preserved, paths can never escape the vault.
 
@@ -86,6 +87,7 @@ Across all modules:
 
 - **`crates/core`** has no UI or Tauri dependencies. It parses and writes objects, resolves links and backlinks and stores attachments, so the same code can later power a sync server, a CLI or a WebAssembly build.
 - **`crates/sync`** is the sync engine: three-way merging, conflict copies and crash-safe state, tested against an in-memory server.
+- **`crates/mcp`** is the local MCP server. AI clients start the app binary with the `mcp` option and talk to it over stdin/stdout, without a window or open port. Permission is checked on every call, writes need the version returned by the last read or save, and a lock file keeps the app, sync and MCP from writing at the same time.
 - **`crates/server`** and **`crates/client`** are the sync server (Linux and macOS) and its HTTPS client. The server keeps every file version and an append-only log in SQLite, and devices trust it by its pinned key instead of a domain. The client also runs the app's background sync. Device tokens are kept only in the system password store. See [`deploy`](deploy/README.md) for the container setup.
 - **`app`** is a thin Tauri layer: it exposes the core as commands and watches the vault folder for changes.
 - **`ui`** is a Svelte 5 single-page app. It also runs in a plain browser with an in-memory demo backend, which is handy for UI work.
@@ -181,7 +183,7 @@ The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every objec
 - [x] Create, archive, restore and delete projects and regions
 - [x] Self-hosted sync with `titanium-server` (experimental)
 - [x] Server management panel in the app
-- [ ] MCP server so AI assistants can query and update a vault safely
+- [x] Built-in MCP server so AI assistants can query and update a vault safely
 - [x] Canvas boards in the JSON Canvas format
 - [x] Editable design assumptions with version history
 - [ ] Mobile companion for quick capture and photos

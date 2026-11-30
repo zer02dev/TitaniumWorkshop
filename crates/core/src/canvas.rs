@@ -45,12 +45,18 @@ impl Vault {
     }
 
     pub fn create_canvas(&self, project: &str, region: &str, title: &str) -> Result<CanvasInfo> {
+        self.create_canvas_with(project, region, title, EMPTY)
+    }
+
+    /// Tworzy tablicę od razu z zawartością, jednym zapisem.
+    pub fn create_canvas_with(&self, project: &str, region: &str, title: &str, content: &str) -> Result<CanvasInfo> {
+        validate(content)?;
         let dir = canvas_dir(project, region)?;
         let full_dir = self.root().join(&dir);
         fs::create_dir_all(&full_dir)?;
         let name = unique_name(&full_dir, &clean_name(title)?);
         let rel = format!("{dir}/{name}.{EXT}");
-        write_atomic(&self.root().join(&rel), EMPTY.as_bytes())?;
+        write_atomic(&self.root().join(&rel), content.as_bytes())?;
         self.canvas_info(&rel)
     }
 

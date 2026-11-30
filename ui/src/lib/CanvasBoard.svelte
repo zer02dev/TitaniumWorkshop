@@ -392,7 +392,8 @@
         const ref = refs.find((r) => r.path === n.file);
         if (ref) links?.openRef(ref);
       }
-    } else if (n.type === "link" && n.url) {
+    } else if (n.type === "link" && n.url && /^https?:\/\//i.test(n.url)) {
+      // Adres mógł wpisać inny program lub AI, a `file:` otwierałby pliki z dysku.
       window.open(n.url, "_blank");
     }
   }

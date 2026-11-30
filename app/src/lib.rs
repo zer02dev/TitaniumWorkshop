@@ -4,16 +4,19 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
+use titanium_core::fsutil::{create_vault_lock, lock_vault, VaultLock};
 use titanium_core::{
     CanvasInfo, ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, SettingsPatch, TrashInfo, Vault,
     VaultSettings, VaultSummary,
 };
 
 mod closing;
+mod mcp;
 mod sync;
 mod vaults;
 
 use sync::Sync;
+use titanium_mcp::AccessFile;
 use vaults::{VaultList, Vaults};
 
 /// Otwarty vault + obserwator zmian w jego folderze + lista znanych vaultów.
@@ -23,12 +26,17 @@ struct AppState {
     vaults: Vaults,
     /// Blokada plików wspólna z synchronizacją. Bierzemy ją zawsze po `vault`.
     files: Arc<Mutex<()>>,
+    /// Zgody na dostęp AI przez MCP.
+    mcp: AccessFile,
 }
 
 impl AppState {
     /// Panika innego wątku nie psuje plików, więc nie blokuje kolejnych zapisów.
-    fn lock_files(&self) -> MutexGuard<'_, ()> {
-        self.files.lock().unwrap_or_else(PoisonError::into_inner)
+    /// Druga blokada chroni przed zapisem z serwera MCP, czyli z innego
+    /// procesu. Jest pierwsza w krotce, więc zwalnia się przed `Mutex`.
+    fn lock_files(&self, root: &std::path::Path) -> CmdResult<(Option<VaultLock>, MutexGuard<'_, ()>)> {
+        let guard = self.files.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok((lock_vault(root).map_err(|e| e.to_string())?, guard))
     }
 }
 
@@ -40,7 +48,7 @@ fn with_vault<T>(
 ) -> CmdResult<T> {
     let guard = state.vault.lock().map_err(|_| "Błąd stanu aplikacji".to_string())?;
     let vault = guard.as_ref().ok_or("Nie otwarto vaulta")?;
-    let _files = state.lock_files();
+    let _files = state.lock_files(vault.root())?;
     f(vault).map_err(|e| e.to_string())
 }
 
@@ -50,7 +58,7 @@ fn with_vault_mut<T>(
 ) -> CmdResult<T> {
     let mut guard = state.vault.lock().map_err(|_| "Błąd stanu aplikacji".to_string())?;
     let vault = guard.as_mut().ok_or("Nie otwarto vaulta")?;
-    let _files = state.lock_files();
+    let _files = state.lock_files(vault.root())?;
     f(vault).map_err(|e| e.to_string())
 }
 
@@ -63,7 +71,7 @@ fn with_vault_at<T>(
 ) -> CmdResult<T> {
     let guard = state.vault.lock().map_err(|_| "Błąd stanu aplikacji".to_string())?;
     let vault = guard.as_ref().ok_or("Nie otwarto vaulta")?;
-    let _files = state.lock_files();
+    let _files = state.lock_files(vault.root())?;
     if root.is_some_and(|r| !same_root(vault.root(), r)) {
         return Err("Otwarto inny vault, więc zmiana nie została zapisana".into());
     }
@@ -209,6 +217,8 @@ fn vault_list(state: State<'_, AppState>) -> VaultList {
 /// Usuwa vault z listy w aplikacji. Folder z danymi zostaje.
 #[tauri::command]
 fn forget_vault(state: State<'_, AppState>, path: String) -> CmdResult<()> {
+    // Najpierw zgoda: vaulta spoza listy nie da się już wyłączyć w ustawieniach.
+    state.mcp.forget(std::path::Path::new(&path)).map_err(|e| e.to_string())?;
     state.vaults.forget(&path).map_err(|e| e.to_string())
 }
 
@@ -229,6 +239,8 @@ fn icloud_dirs() -> Vec<serde_json::Value> {
 
 fn activate(app: &AppHandle, state: &State<'_, AppState>, vault: Vault) -> CmdResult<VaultSummary> {
     let summary = vault.summary().map_err(|e| e.to_string())?;
+    // Vault tylko do odczytu też da się otworzyć. MCP bez blokady nie zapisuje.
+    let _ = create_vault_lock(vault.root());
 
     let handle = app.clone();
     let mut debouncer = new_debouncer(Duration::from_millis(300), move |res: DebounceEventResult| {
@@ -261,10 +273,11 @@ fn activate(app: &AppHandle, state: &State<'_, AppState>, vault: Vault) -> CmdRe
     Ok(summary)
 }
 
-/// `.titanium/tmp` i `.titanium/trash`.
+/// `.titanium/tmp`, `.titanium/trash` i plik blokady. Blokadę otwiera każda
+/// operacja, więc na Linuksie jej zdarzenia odświeżałyby aplikację bez końca.
 fn is_internal(path: &std::path::Path) -> bool {
     let parts: Vec<_> = path.iter().collect();
-    parts.windows(2).any(|w| w[0] == ".titanium" && (w[1] == "tmp" || w[1] == "trash"))
+    parts.windows(2).any(|w| w[0] == ".titanium" && (w[1] == "tmp" || w[1] == "trash" || w[1] == "write.lock"))
 }
 
 #[tauri::command]
@@ -521,6 +534,7 @@ pub fn run() {
             app.manage(AppState {
                 vault: Mutex::new(None),
                 watcher: Mutex::new(None),
+                mcp: AccessFile::new(config_dir.join("mcp.json")),
                 vaults: Vaults::new(config_dir),
                 files,
             });
@@ -565,6 +579,8 @@ pub fn run() {
             refresh_agents_md,
             reveal,
             app_info,
+            mcp::mcp_info,
+            mcp::set_mcp_access,
             vault_summary,
             list_objects,
             create_object,
@@ -626,6 +642,7 @@ mod tests {
     fn working_files_do_not_refresh_the_app() {
         assert!(is_internal(Path::new("/v/.titanium/tmp/01ABC")));
         assert!(is_internal(Path::new("/v/.titanium/trash")));
+        assert!(is_internal(Path::new("/v/.titanium/write.lock")));
         assert!(!is_internal(Path::new("/v/.titanium/conflicts/a/other.md")));
         assert!(!is_internal(Path::new("/v/projects/tmp/a.md")));
     }

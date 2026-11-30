@@ -153,6 +153,21 @@ export interface AppInfo {
   config_dir: string;
 }
 
+/** Zgoda na dostęp AI do vaulta. `write` działa tylko razem z `enabled`. */
+export interface McpAccess {
+  enabled: boolean;
+  write: boolean;
+}
+
+/** Zgoda i polecenie, którym program AI uruchamia serwer MCP. */
+export interface McpInfo extends McpAccess {
+  name: string;
+  command: string;
+  args: string[];
+  /** Aplikacja działa z tymczasowego miejsca, więc polecenie przestanie działać. */
+  temporary: boolean;
+}
+
 /** Folder w iCloud Drive; `name` to jego nazwa w iCloud Drive (pusta dla samego iCloud Drive). */
 export interface ICloudDir {
   path: string;
@@ -184,6 +199,8 @@ export interface Backend {
   /** Pokazuje folder vaulta albo jego kosz w Finderze / Eksploratorze. */
   reveal(target: "vault" | "trash"): Promise<void>;
   appInfo(): Promise<AppInfo>;
+  mcpInfo(root: string): Promise<McpInfo>;
+  setMcpAccess(root: string, access: McpAccess): Promise<McpInfo>;
   /** Ustawia powiększenie widoku (rozmiar tekstu). */
   setZoom(zoom: number): Promise<void>;
   /** Systemowe okno wyboru folderu; null, gdy anulowano. */
@@ -251,6 +268,8 @@ const tauriBackend: Backend = {
   refreshAgentsMd: () => invoke("refresh_agents_md"),
   reveal: (target) => invoke("reveal", { target }),
   appInfo: () => invoke("app_info"),
+  mcpInfo: (root) => invoke("mcp_info", { root }),
+  setMcpAccess: (root, access) => invoke("set_mcp_access", { root, access }),
   setZoom: (zoom) => getCurrentWebview().setZoom(zoom),
   pickFolder: async (title) => {
     const picked = await openDialog({ directory: true, multiple: false, title });
