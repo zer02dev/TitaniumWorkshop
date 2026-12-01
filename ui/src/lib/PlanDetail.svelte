@@ -12,6 +12,7 @@
     chosen,
     costEstimate,
     formatMoney,
+    isTaskGone,
     linkSlug,
     planStatus,
     stepToField,
@@ -27,6 +28,7 @@
   let {
     plan: incoming,
     tasks,
+    slugs,
     busy = false,
     autofocus = false,
     expanded = false,
@@ -40,6 +42,8 @@
     plan: ObjectData;
     /** Zadania regionu: do pokazania stanu kroków. */
     tasks: ObjectData[];
+    /** Nazwy obiektów z całego projektu: po nich widać, że zadanie usunięto. */
+    slugs: Set<string>;
     busy?: boolean;
     autofocus?: boolean;
     expanded?: boolean;
@@ -102,6 +106,7 @@
   const decision = $derived(linkSlug(typeof plan.fields.decision === "string" ? plan.fields.decision : null));
   const pendingSteps = $derived(st.filter((s) => !s.task).length);
   const taskBySlug = $derived(new Map(tasks.map((t) => [t.slug.toLowerCase(), t])));
+  const linkedSteps = $derived(st.filter((s) => s.task && !isTaskGone(s, slugs)).length);
   const doneSteps = $derived(
     st.filter((s) => {
       const t = taskBySlug.get(linkSlug(s.task)?.toLowerCase() ?? "");
@@ -274,28 +279,30 @@
       <div class="field">
         <span class="label">
           Kroki do wykonania
-          {#if st.some((s) => s.task)}<span class="num muted">{doneSteps}/{st.filter((s) => s.task).length} zrobione</span>{/if}
+          {#if linkedSteps > 0}<span class="num muted">{doneSteps}/{linkedSteps} zrobione</span>{/if}
         </span>
         <div class="steps">
           {#each st as s, i (i)}
-            {@const t = taskBySlug.get(linkSlug(s.task)?.toLowerCase() ?? "")}
-            <div class="step">
-              {#if s.task}
-                <button class="step-link" onclick={() => openTask(s.task)} title="Otwórz zadanie">
-                  <span class="status-dot {t ? taskStatus(t) : ''}"></span>
-                  <span class="step-title" class:done={t && taskStatus(t) === "zrobione"}>{s.title}</span>
-                  <span class="small muted">{t ? statusLabel(taskStatus(t)) : "zadanie"}</span>
-                </button>
-              {:else}
-                <span class="step-plain">
-                  <span class="bullet"></span>
-                  <span class="step-title">{s.title}</span>
-                </span>
-                <button class="icon-btn small-btn" title="Usuń krok" onclick={() => saveSteps(st.filter((_, j) => j !== i))}>
-                  <Icon name="close" size={12} />
-                </button>
-              {/if}
-            </div>
+            {#if !isTaskGone(s, slugs)}
+              {@const t = taskBySlug.get(linkSlug(s.task)?.toLowerCase() ?? "")}
+              <div class="step">
+                {#if s.task}
+                  <button class="step-link" onclick={() => openTask(s.task)} title="Otwórz zadanie">
+                    <span class="status-dot {t ? taskStatus(t) : ''}"></span>
+                    <span class="step-title" class:done={t && taskStatus(t) === "zrobione"}>{s.title}</span>
+                    <span class="small muted">{t ? statusLabel(taskStatus(t)) : "zadanie"}</span>
+                  </button>
+                {:else}
+                  <span class="step-plain">
+                    <span class="bullet"></span>
+                    <span class="step-title">{s.title}</span>
+                  </span>
+                  <button class="icon-btn small-btn" title="Usuń krok" onclick={() => saveSteps(st.filter((_, j) => j !== i))}>
+                    <Icon name="close" size={12} />
+                  </button>
+                {/if}
+              </div>
+            {/if}
           {/each}
           <form
             class="add-step"

@@ -10,12 +10,14 @@
     costEstimate,
     decisionBody,
     formatMoney,
+    isTaskGone,
     linkSlug,
     planStatus,
     stepToField,
     steps,
     variants,
     type PlanStatus,
+    type Step,
   } from "./plans";
   import { taskStatus } from "./tasks";
   import { plural, upsert } from "./text";
@@ -34,6 +36,8 @@
 
   let plans = $state<ObjectData[]>([]);
   let tasks = $state<ObjectData[]>([]);
+  /** Nazwy obiektów z całego projektu: zadanie mogło trafić do innego regionu. */
+  let slugs = $state.raw(new Set<string>());
   let loaded = $state(false);
   let error = $state<string | null>(null);
   let busy = $state(false);
@@ -89,10 +93,15 @@
 
   async function load(p: string, r: string) {
     try {
-      const [pl, tk] = await Promise.all([backend.list(p, r, "plan"), backend.list(p, r, "task")]);
+      const [pl, tk, refs] = await Promise.all([
+        backend.list(p, r, "plan"),
+        backend.list(p, r, "task"),
+        backend.projectObjects(p),
+      ]);
       if (p !== project || r !== region) return;
       plans = pl;
       tasks = tk;
+      slugs = new Set(refs.map((o) => o.slug.toLowerCase()));
       loaded = true;
       applyFocus();
     } catch (e) {
@@ -132,9 +141,10 @@
   async function createTasks(plan: ObjectData) {
     busy = true;
     await run(async () => {
-      const next = [];
+      const old = steps(plan);
+      const next: Step[] = [];
       const created: ObjectData[] = [];
-      for (const s of steps(plan)) {
+      for (const s of old) {
         if (s.task) {
           next.push(s);
           continue;
@@ -144,12 +154,15 @@
         created.push(linked);
         next.push({ ...s, task: `[[${t.slug}]]` });
       }
-      const status = planStatus(plan);
-      const patch: ObjectPatch = { fields: { steps: next.map(stepToField) } };
-      if (status !== "zaplanowane" && status !== "odrzucone") patch.status = "zaplanowane";
+      // Nowe zadanie może dostać nazwę usuniętego: stary krok nie może teraz na nie wskazywać.
+      const fresh = new Set(created.map((t) => t.slug.toLowerCase()));
+      const keep = next.filter((s, i) => !old[i].task || !fresh.has(linkSlug(s.task)?.toLowerCase() ?? ""));
+      // Etap zmienia tylko użytkownik: zadania nie oznaczają, że plan jest gotowy.
+      const patch: ObjectPatch = { fields: { steps: keep.map(stepToField) } };
       const updated = await saveObject(plan.path, patch, baseOf(plan, patch));
       if (updated) plans = plans.map((x) => (x.path === plan.path ? updated : x));
       tasks = created.reduce((acc, t) => upsert(acc, t), tasks);
+      slugs = new Set([...slugs, ...fresh]);
     });
     busy = false;
   }
@@ -203,7 +216,7 @@
     });
 
   function stepProgress(p: ObjectData): { done: number; total: number } {
-    const linked = steps(p).filter((s) => s.task);
+    const linked = steps(p).filter((s) => s.task && !isTaskGone(s, slugs));
     const done = linked.filter((s) => {
       const t = taskBySlug.get(linkSlug(s.task)?.toLowerCase() ?? "");
       return t && taskStatus(t) === "zrobione";
@@ -325,6 +338,7 @@
       <PlanDetail
         plan={selected}
         {tasks}
+        {slugs}
         {busy}
         autofocus={focusNew}
         {expanded}

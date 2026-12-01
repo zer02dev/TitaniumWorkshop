@@ -111,6 +111,16 @@ export function linkSlug(link: string | null | undefined): string | null {
   return m ? m[1].trim() : null;
 }
 
+/**
+ * Czy zadanie z kroku zniknęło (np. jest w koszu)? `slugs`: obiekty projektu.
+ * Takiego kroku nie pokazujemy, ale zostaje w pliku: zadanie może jeszcze
+ * wrócić z kosza albo po prostu nie zdążyło się zsynchronizować.
+ */
+export function isTaskGone(s: Step, slugs: Set<string>): boolean {
+  const slug = linkSlug(s.task)?.toLowerCase();
+  return !!slug && !slugs.has(slug);
+}
+
 export function chosen(p: ObjectData): string {
   return str(p.fields.chosen);
 }
