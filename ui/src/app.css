@@ -127,6 +127,123 @@ code {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), var(--shadow);
 }
 
+.btn.primary:hover,
+.btn.danger:hover {
+  filter: brightness(1.07);
+}
+
+.btn.primary:active,
+.btn.danger:active {
+  filter: brightness(0.95);
+}
+
+/*
+ * Animacje: krótkie i tylko przy otwieraniu. Zamykanie jest natychmiastowe, bo okno widoczne
+ * jeszcze po zamknięciu mogłoby przy szybkim ponownym otwarciu pokazać poprzedni obiekt.
+ * Po animacji nie zostaje transform, więc nie zmienia on położenia elementów `fixed`.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .overlay {
+    animation: fade-in 0.14s ease-out;
+  }
+
+  .overlay > * {
+    animation: dialog-in 0.16s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+
+  .overlay > .drawer {
+    animation-name: drawer-in;
+  }
+
+  .menu[role="menu"],
+  .wl-popup,
+  .callout-menu,
+  .picker {
+    animation: menu-in 0.11s ease-out;
+  }
+
+  /* Lista vaultów otwiera się w górę. */
+  .switcher {
+    animation: menu-up 0.11s ease-out;
+  }
+
+  button {
+    transition:
+      background-color 0.12s,
+      border-color 0.12s,
+      color 0.12s,
+      box-shadow 0.12s,
+      scale 0.1s;
+  }
+
+  /* Bez koloru tła: gradientu nie da się płynnie zmienić, więc przycisk by mignął. */
+  .btn {
+    transition:
+      border-color 0.12s,
+      box-shadow 0.12s,
+      filter 0.12s,
+      scale 0.1s;
+  }
+
+  .btn:active,
+  .icon-btn:active:not(:disabled),
+  .chip:active:not(:disabled) {
+    scale: 0.96;
+  }
+
+  /* Zaznaczenie musi nadążać za strzałkami. */
+  [role="menu"] button:not(.btn),
+  .wl-popup button,
+  .callout-menu button,
+  .palette button {
+    transition: none;
+  }
+}
+
+/* Ograniczenie ruchu w systemie wyłącza też przejścia z pozostałych widoków. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes menu-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
 /* Kropki statusów zadań */
 .status-dot {
   display: inline-block;
