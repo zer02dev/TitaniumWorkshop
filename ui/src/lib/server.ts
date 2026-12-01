@@ -11,6 +11,15 @@ export interface DiskSpace {
 /** Wynik skryptu systemowego. `null` zawsze znaczy „nieznane”. */
 export interface HostStatus {
   time_ms: number;
+  /** Starszy skrypt nie podaje procesora ani pamięci. */
+  cpu?: {
+    /** Średnie użycie z ostatnich `average_ms`. */
+    percent: number | null;
+    average_ms: number | null;
+    load_15: number | null;
+    threads: number | null;
+  };
+  memory?: { total: number | null; available: number | null };
   disks?: {
     name: string;
     healthy: boolean | null;
@@ -154,6 +163,26 @@ export function size(bytes: number): string {
     i++;
   }
   return `${n.toLocaleString("pl-PL", { maximumFractionDigits: i < 2 ? 0 : 1 })} ${units[i]}`;
+}
+
+const decimal = (n: number, digits = 1) => n.toLocaleString("pl-PL", { maximumFractionDigits: digits });
+
+export function cpuUse(cpu: HostStatus["cpu"]): string {
+  if (cpu?.percent == null || cpu.average_ms == null) return "nieznane";
+  const minutes = Math.round(cpu.average_ms / 60_000);
+  return `${decimal(cpu.percent)}% (średnio z ${minutes < 1 ? "ostatniej chwili" : `ostatnich ${minutes} min`})`;
+}
+
+export function cpuLoad(cpu: HostStatus["cpu"]): string {
+  if (cpu?.load_15 == null) return "nieznane";
+  return decimal(cpu.load_15, 2) + (cpu.threads == null ? "" : ` (wątki procesora: ${cpu.threads})`);
+}
+
+export function memoryUse(memory: HostStatus["memory"]): string {
+  if (memory?.total == null || memory.available == null) return "nieznane";
+  const gib = (bytes: number) => decimal(bytes / 1024 ** 3);
+  const used = memory.total - memory.available;
+  return `${gib(used)} z ${gib(memory.total)} GiB (${decimal((100 * used) / memory.total, 0)}%)`;
 }
 
 export const dateTime = (ms: number | null | undefined): string =>

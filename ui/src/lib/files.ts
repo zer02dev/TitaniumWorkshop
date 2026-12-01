@@ -10,6 +10,7 @@ const MIME: Record<string, string> = {
   webp: "image/webp",
   avif: "image/avif",
   heic: "image/heic",
+  bmp: "image/bmp",
   svg: "image/svg+xml",
   pdf: "application/pdf",
 };
@@ -28,6 +29,17 @@ export function isImage(path: string): boolean {
   return (MIME[extension(path)] ?? "").startsWith("image/");
 }
 
+/** Typ MIME pliku według rozszerzenia. */
+export function mimeType(path: string): string {
+  return MIME[extension(path)] ?? "application/octet-stream";
+}
+
+/** Dokładna treść pliku tekstowego (razem z BOM). Błąd, gdy to nie jest UTF-8. */
+export async function readText(path: string): Promise<string> {
+  const bytes = await (await backend.readFile(path)).arrayBuffer();
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+}
+
 const cache = new Map<string, Promise<string>>();
 
 /** Adres do użycia w <img src> albo linku; wczytuje plik przy pierwszym użyciu. */
@@ -35,12 +47,17 @@ export function fileUrl(path: string): Promise<string> {
   let url = cache.get(path);
   if (!url) {
     url = backend.readFile(path).then((blob) =>
-      URL.createObjectURL(new Blob([blob], { type: MIME[extension(path)] ?? "application/octet-stream" })),
+      URL.createObjectURL(new Blob([blob], { type: mimeType(path) })),
     );
     url.catch(() => cache.delete(path));
     cache.set(path, url);
   }
   return url;
+}
+
+/** Po zapisie nowego pliku: nazwę mogło mieć wcześniej inne, usunięte zdjęcie. */
+export function forgetFile(path: string) {
+  cache.delete(path);
 }
 
 /** Ścieżki osadzonych plików z treści Markdown: ![[ścieżka]]. */

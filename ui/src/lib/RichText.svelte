@@ -11,6 +11,7 @@
   import Image from "@tiptap/extension-image";
   import { backend } from "./api";
   import { Embed } from "./embed";
+  import { forgetFile } from "./files";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import { getLinkContext } from "./links";
@@ -100,6 +101,7 @@
     for (const file of files) {
       try {
         const path = await backend.saveAttachment(target.project, target.region, file);
+        forgetFile(path);
         nodes.push({ type: "embed", attrs: { target: path } }, { type: "text", text: " " });
       } catch (e) {
         uploadError = `Nie udało się zapisać ${file.name}: ${e}`;

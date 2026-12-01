@@ -2,7 +2,7 @@
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
-  import { baseOf, saveObject } from "./saves.svelte";
+  import { baseOf, saveObject, trash } from "./saves.svelte";
   import TaskDetail from "./TaskDetail.svelte";
   import { plural, upsert } from "./text";
   import {
@@ -128,7 +128,7 @@
   }
 
   async function remove(path: string) {
-    await run(() => backend.remove(path));
+    await run(() => trash(path));
     tasks = tasks.filter((x) => x.path !== path);
     if (selectedPath === path) selectedPath = null;
   }

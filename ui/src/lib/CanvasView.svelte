@@ -3,6 +3,7 @@
   import { backend, type CanvasInfo } from "./api";
   import CanvasBoard from "./CanvasBoard.svelte";
   import Icon from "./Icon.svelte";
+  import { trash } from "./saves.svelte";
   import { openMenu, type MenuEntry } from "./menu.svelte";
   import { plural } from "./text";
 
@@ -107,7 +108,7 @@
 
   async function remove(c: CanvasInfo) {
     confirmDelete = null;
-    await run(() => backend.deleteCanvas(c.path));
+    await run(() => trash(c.path));
     list = list.filter((x) => x.path !== c.path);
     if (selectedPath === c.path) selectedPath = list[0]?.path ?? null;
   }

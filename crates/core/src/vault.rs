@@ -16,6 +16,7 @@
 //! Pliki są źródłem prawdy. Indeks (SQLite) będzie trzymany poza vaultem.
 
 use crate::error::{Error, Result};
+use crate::files::file_region;
 use crate::frontmatter;
 use crate::fsutil::write_atomic;
 use crate::model::{new_id, Object, ObjectRef, ObjectType};
@@ -241,6 +242,10 @@ impl Vault {
             }
             let rel = path.strip_prefix(&self.root).unwrap_or(path).to_path_buf();
             let rel_str = rel.to_string_lossy().replace('\\', "/");
+            // Pliki .md w `documents/` i `files/` to zwykłe dokumenty, a nie obiekty.
+            if file_region(&rel_str).is_some() {
+                continue;
+            }
 
             match fs::read_to_string(path)
                 .map_err(Error::from)
@@ -304,11 +309,17 @@ impl Vault {
             .into_iter()
             .map(|(slug, acc)| {
                 let mut regions: Vec<RegionSummary> = acc.regions.into_values().collect();
-                // Tablice (.canvas) nie są plikami Markdown: liczymy je osobno.
+                // Tablice i pliki z `documents/` nie są obiektami: liczymy je osobno.
                 for r in &mut regions {
                     let n = self.count_canvases(&slug, &r.slug);
                     if n > 0 {
                         r.counts.insert(ObjectType::Canvas, n);
+                    }
+                    // Licznik opisów plików zastępujemy liczbą samych plików.
+                    r.counts.remove(&ObjectType::File);
+                    let n = self.count_files(&slug, &r.slug);
+                    if n > 0 {
+                        r.counts.insert(ObjectType::File, n);
                     }
                 }
                 regions.sort_by_key(|r| {

@@ -1,10 +1,10 @@
 <script lang="ts">
   // Zmiany, których nie udało się zapisać: porównanie z plikiem i wybór wersji.
-  import { backend, isConflict, type ObjectData } from "./api";
+  import { isConflict, type ObjectData } from "./api";
   import Icon from "./Icon.svelte";
   import { parseCanvas } from "./canvas";
   import { plural } from "./text";
-  import { applyDraft, canvasDraftAsCopy, currentDrafts, discardDraft, unsaved, type Draft } from "./saves.svelte";
+  import { applyDraft, currentDrafts, discardDraft, draftAsCopy, readDisk, unsaved, type Draft } from "./saves.svelte";
 
   let { version, onclose }: { version: number; onclose: () => void } = $props();
 
@@ -34,7 +34,7 @@
 
   async function loadDisk(d: Draft) {
     try {
-      const next = d.kind === "object" ? await backend.read(d.path) : await backend.readCanvas(d.path);
+      const next = await readDisk(d);
       if (d.id !== draft?.id) return;
       disk = next;
       diskError = null;
@@ -71,6 +71,9 @@
         { label: "Tablica", mine: canvasText(draft.content), file: ready && typeof disk === "string" ? canvasText(disk) : null },
       ];
     }
+    if (draft.kind === "text") {
+      return [{ label: "Tekst", mine: draft.content, file: ready && typeof disk === "string" ? disk : null }];
+    }
     const obj = ready && typeof disk === "object" ? disk : null;
     const { patch } = draft;
     const out: { label: string; mine: string; file: string | null }[] = [];
@@ -102,7 +105,7 @@
   async function copyMine() {
     if (!draft) return;
     const mine =
-      draft.kind === "canvas"
+      draft.kind !== "object"
         ? draft.content
         : rows.length === 1
           ? rows[0].mine
@@ -176,8 +179,10 @@
           <button class="btn" onclick={() => (confirmDiscard = false)}>Anuluj</button>
         {:else}
           <button class="btn" disabled={busy} onclick={() => (confirmDiscard = true)}>Zostaw wersję z pliku</button>
-          {#if draft.kind === "canvas"}
-            <button class="btn" disabled={busy} onclick={() => act(() => canvasDraftAsCopy(draft))}>Zapisz jako nową tablicę</button>
+          {#if draft.kind !== "object"}
+            <button class="btn" disabled={busy} onclick={() => act(() => draftAsCopy(draft))}
+              >{draft.kind === "canvas" ? "Zapisz jako nową tablicę" : "Zapisz jako nowy plik"}</button
+            >
           {/if}
           <button
             class="btn primary"

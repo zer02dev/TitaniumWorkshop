@@ -56,7 +56,11 @@ docker load -i titanium-server-<commit>.tar.gz
 
 ## Host status (optional)
 
-`host-status.py` lets the server panel show disk and backup state. It runs as root from a systemd timer and writes one small file, which the container can only read. It needs Python 3, `smartmontools` and `btrfs-progs`. Anything it cannot read is reported as unknown, never as healthy.
+`host-status.py` lets the server panel show CPU, memory, disk and backup state. It runs as root from a systemd timer and writes one small file, which the container can only read. It needs Python 3, `smartmontools` and `btrfs-progs`. Anything it cannot read is reported as unknown, never as healthy.
+
+CPU usage is the average since the previous run, so it is unknown after the first run, after a reboot, and when the previous run was more than 30 minutes ago.
+
+To update the script, replace only `/usr/local/lib/titanium/host-status.py`. The settings, units and container stay as they are.
 
 Install it as `/usr/local/lib/titanium/host-status.py`, put your settings (see `host-status.example.json`) in `/etc/titanium-host-status.json`, install both `titanium-host-status` units in `/etc/systemd/system`, and enable the timer. The script and settings must be writable only by root.
 

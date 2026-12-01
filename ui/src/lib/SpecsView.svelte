@@ -2,7 +2,7 @@
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
-  import { saveObject } from "./saves.svelte";
+  import { saveObject, trash } from "./saves.svelte";
   import SpecDetail from "./SpecDetail.svelte";
   import { SPEC_CATEGORIES, category, items, searchText } from "./specs";
   import { plural, upsert } from "./text";
@@ -128,7 +128,7 @@
   }
 
   async function remove(path: string) {
-    await run(() => backend.remove(path));
+    await run(() => trash(path));
     specs = specs.filter((x) => x.path !== path);
     if (selectedPath === path) selectedPath = null;
   }

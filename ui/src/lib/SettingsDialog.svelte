@@ -48,6 +48,7 @@
     spec: "Momenty, płyny, wymiary, kody",
     expense: "Wydatki i limity budżetu",
     canvas: "Tablice z kartami i połączeniami",
+    file: "Zdjęcia, PDF-y i dokumenty ze znacznikami",
   };
 
   let tab = $state<Tab>("vault");

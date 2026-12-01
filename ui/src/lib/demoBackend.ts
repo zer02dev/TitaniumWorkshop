@@ -22,6 +22,7 @@ const FOLDERS: Partial<Record<ObjectType, string>> = {
   spec: "specs",
   log: "log",
   expense: "expenses",
+  file: "file-notes",
 };
 
 interface DemoProject {
@@ -317,6 +318,9 @@ function summary(): VaultSummary {
       }
       const nCanvas = [...canvases.keys()].filter((k) => k.startsWith(`projects/${slug}/regions/${rslug}/canvases/`)).length;
       if (nCanvas > 0) counts.canvas = nCanvas;
+      delete counts.file;
+      const nFiles = [...files.keys()].filter((k) => k.startsWith(`projects/${slug}/regions/${rslug}/documents/`)).length;
+      if (nFiles > 0) counts.file = nFiles;
       return {
         slug: rslug,
         title: r.title,
@@ -384,6 +388,99 @@ const FILES_DIR = "projects/e36/regions/silnik/files";
 files.set(`${FILES_DIR}/kolektor-zdjety.svg`, demoPhoto("Kolektor zdjęty", 210));
 files.set(`${FILES_DIR}/turbo-przymiarka.svg`, demoPhoto("Przymiarka turbo", 30));
 files.set(`${FILES_DIR}/turbo-przymiarka-2.svg`, demoPhoto("Przymiarka turbo: od dołu", 190));
+const DOCS_DIR = "projects/e36/regions/silnik/documents";
+files.set(`${DOCS_DIR}/komora-silnika.svg`, demoPhoto("Komora silnika", 30));
+files.set(`${DOCS_DIR}/Listy/lista-zakupow.txt`, new Blob(["Uszczelka kolektora\nŚruby M8 x 30, 12 szt.\nOlej 5W-40, 6 l\n"]));
+/** Foldery modułu Pliki, np. `<region>/documents/Listy` (razem z pustymi). */
+let folders = new Set([`${DOCS_DIR}/Listy`, `${DOCS_DIR}/Faktury`]);
+/** Daty zmiany plików. */
+const fileTimes = new Map<string, number>([...files.keys()].map((k) => [k, Date.UTC(2026, 10, 24, 18)]));
+objects.push(
+  obj("file", "silnik", "komora-silnika-demo01", "Komora silnika", null, {
+    file: `${DOCS_DIR}/komora-silnika.svg`,
+    marks: [
+      { id: "m1", x: 0.5, y: 0.5, color: "1", label: "Brakuje 1 cm do podłużnicy" },
+      { id: "m2", x: 0.33, y: 0.38, color: "4", label: "Przewód olejowy" },
+    ],
+  }),
+);
+
+const docsDir = (project: string, region: string) => `projects/${project}/regions/${region}/documents`;
+
+/** Zapisuje nowy plik w folderze, bez nadpisywania. */
+function addFile(dir: string, file: File): string {
+  const dot = file.name.lastIndexOf(".");
+  const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : "bin";
+  const base = slugify(dot > 0 ? file.name.slice(0, dot) : file.name) || "plik";
+  return putFile(`${dir}/${base}.${ext}`, file, Date.now());
+}
+
+function putFile(wanted: string, blob: Blob, time: number): string {
+  let path = wanted;
+  for (let n = 2; files.has(path); n++) path = wanted.replace(/(\.[^./]*)$/, `-${n}$1`);
+  files.set(path, blob);
+  fileTimes.set(path, time);
+  return path;
+}
+
+/** Przenosi plik albo folder i aktualizuje opisy. */
+function relocate(from: string, to: string) {
+  const next = (p: string) => (p === from || p.startsWith(`${from}/`) ? to + p.slice(from.length) : p);
+  for (const [path, blob] of [...files]) {
+    if (next(path) === path) continue;
+    files.set(next(path), blob);
+    fileTimes.set(next(path), fileTimes.get(path) ?? 0);
+    files.delete(path);
+  }
+  folders = new Set([...folders].map(next));
+  for (const o of objects) {
+    if (o.object_type === "file") o.fields.file = next(String(o.fields.file));
+  }
+}
+
+function usesOf(path: string) {
+  const isFolder = folders.has(path);
+  const needle = isFolder ? `${path}/` : path;
+  const own = (p: unknown) => typeof p === "string" && (p === path || (isFolder && p.startsWith(needle)));
+  const inObjects = objects
+    .filter((o) => !(o.object_type === "file" && own(o.fields.file)))
+    .filter((o) => `${o.body}${JSON.stringify(o.fields)}`.includes(needle))
+    .map((o) => ({ title: o.title, path: o.path }));
+  const inCanvases = [...canvases.entries()]
+    .filter(([, text]) => text.includes(needle))
+    .map(([p]) => ({ title: p.split("/").pop()!.replace(/\.canvas$/, ""), path: p }));
+  return [...inObjects, ...inCanvases];
+}
+
+/** Usuwa załączniki z regionu, o których była mowa tylko w usuniętym tekście. */
+function trashUnused(text: string, owner: string, drafts: string) {
+  const dir = `${owner.split("/").slice(0, 4).join("/")}/files/`;
+  for (const path of [...files.keys()]) {
+    if (!path.startsWith(dir) || !text.includes(path) || drafts.includes(path)) continue;
+    if (usesOf(path).length === 0 && notesOf(path).length === 0) files.delete(path);
+  }
+}
+
+function checkUnused(path: string) {
+  const uses = usesOf(path);
+  if (uses.length > 0) {
+    throw `niepoprawne dane: po tej zmianie przestałyby działać linki w: ${uses.map((u) => u.title).join(", ")}`;
+  }
+}
+
+function freeFolder(dir: string, nameIn: string, current?: string): string {
+  const name = nameIn.trim();
+  if (!name || /[\\/:*?"<>|#^[\]]/.test(name) || /^\.|\.$/.test(name)) throw "niepoprawne dane: niedozwolona nazwa folderu";
+  const path = `${dir}/${name}`;
+  if ([...folders].some((f) => f !== current && f.toLowerCase() === path.toLowerCase())) {
+    throw `niepoprawne dane: „${name}” już istnieje w tym miejscu`;
+  }
+  return path;
+}
+
+/** Opisy pliku (zwykle najwyżej jeden). */
+const notesOf = (path: string) => objects.filter((o) => o.object_type === "file" && o.fields.file === path);
+
 // Vaulty w demo: przykładowe dane + puste vaulty z kreatora (tylko do podglądu
 // kreatora; projekty tworzone w pustym vaulcie demo trafiają do danych przykładowych).
 // `?setup` w adresie udaje pierwsze uruchomienie (brak zapamiętanych vaultów).
@@ -485,7 +582,7 @@ export const demoBackend: Backend = {
       else next.region_categories.push(saved);
     }
     if (removed) next.region_categories = next.region_categories.filter((c) => c.id !== removed);
-    if (next.hidden_modules.length >= 8) throw "niepoprawne dane: zostaw włączony co najmniej jeden moduł";
+    if (next.hidden_modules.length >= 9) throw "niepoprawne dane: zostaw włączony co najmniej jeden moduł";
     if (!next.currency.trim()) throw "niepoprawne dane: waluta: od 1 do 8 znaków";
     demoSettings = clone(next);
     changed();
@@ -582,8 +679,10 @@ export const demoBackend: Backend = {
     changed();
     return clone(o);
   },
-  async remove(path) {
+  async remove(path, _root, drafts) {
+    const gone = objects.find((o) => o.path === path);
     objects = objects.filter((o) => o.path !== path);
+    if (gone) trashUnused(gone.body, path, drafts);
     changed();
   },
   async listProject(project, objectType) {
@@ -661,8 +760,10 @@ export const demoBackend: Backend = {
     changed();
     return { title: name, path: next, nodes: (JSON.parse(content).nodes ?? []).length };
   },
-  async deleteCanvas(path) {
+  async deleteCanvas(path, _root, drafts) {
+    const gone = canvases.get(path) ?? "";
     canvases.delete(path);
+    trashUnused(gone, path, drafts);
     changed();
   },
   async search(query, limit = 30) {
@@ -780,19 +881,130 @@ export const demoBackend: Backend = {
       .map(toRef);
   },
   async saveAttachment(project, region, file) {
-    const dot = file.name.lastIndexOf(".");
-    const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : "bin";
-    const base = slugify(dot > 0 ? file.name.slice(0, dot) : file.name) || "plik";
-    const dir = `projects/${project}/regions/${region}/files`;
-    let path = `${dir}/${base}.${ext}`;
-    for (let n = 2; files.has(path); n++) path = `${dir}/${base}-${n}.${ext}`;
-    files.set(path, file);
+    const path = addFile(`projects/${project}/regions/${region}/files`, file);
+    changed();
     return path;
   },
   async readFile(path) {
     const f = files.get(path);
     if (!f) throw new Error(`Brak pliku: ${path}`);
     return f;
+  },
+  async listFiles(project, region) {
+    const dir = `${docsDir(project, region)}/`;
+    return {
+      files: [...files.entries()]
+        .filter(([path]) => path.startsWith(dir))
+        .map(([path, f]) => ({ name: path.slice(dir.length), path, size: f.size, modified: fileTimes.get(path) ?? 0 }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      folders: [...folders].filter((f) => f.startsWith(dir)).map((f) => f.slice(dir.length)).sort(),
+    };
+  },
+  async saveFile(project, region, folder, file) {
+    const path = addFile([docsDir(project, region), folder].filter(Boolean).join("/"), file);
+    changed();
+    return path;
+  },
+  async createFolder(project, region, parent, name) {
+    const dir = docsDir(project, region);
+    const path = freeFolder([dir, parent].filter(Boolean).join("/"), name);
+    folders.add(path);
+    changed();
+    return path.slice(dir.length + 1);
+  },
+  async renameFolder(project, region, folder, name) {
+    const dir = docsDir(project, region);
+    const from = `${dir}/${folder}`;
+    const to = freeFolder(from.slice(0, from.lastIndexOf("/")), name, from);
+    if (to !== from) {
+      checkUnused(from);
+      relocate(from, to);
+      changed();
+    }
+    return to.slice(dir.length + 1);
+  },
+  async deleteFolder(project, region, folder) {
+    const dir = `${docsDir(project, region)}/${folder}`;
+    const inside = (p: unknown) => typeof p === "string" && (p === dir || p.startsWith(`${dir}/`));
+    for (const path of [...files.keys()]) if (inside(path)) files.delete(path);
+    folders = new Set([...folders].filter((f) => !inside(f)));
+    objects = objects.filter((o) => !(o.object_type === "file" && inside(o.fields.file)));
+    changed();
+  },
+  async moveFile(path, folder) {
+    const [, project, , region] = path.split("/");
+    const dir = [docsDir(project, region), folder].filter(Boolean).join("/");
+    const name = path.split("/").pop()!;
+    if (`${dir}/${name}` === path) return path;
+    checkUnused(path);
+    let to = `${dir}/${name}`;
+    for (let n = 2; files.has(to); n++) to = `${dir}/${name.replace(/(\.[^.]*)$/, `-${n}$1`)}`;
+    relocate(path, to);
+    changed();
+    return to;
+  },
+  async oldFiles(project, region) {
+    const dir = `projects/${project}/regions/${region}/files/`;
+    return [...files.entries()]
+      .filter(([path]) => path.startsWith(dir))
+      .map(([path, f]) => ({
+        name: path.slice(dir.length),
+        path,
+        size: f.size,
+        modified: fileTimes.get(path) ?? 0,
+        used: usesOf(path).length > 0,
+      }))
+      .filter((f) => !f.used || notesOf(f.path).length > 0);
+  },
+  async importFile(path) {
+    const [, project, , region] = path.split("/");
+    const wanted = `${docsDir(project, region)}/${path.split("/").pop()}`;
+    const to = putFile(wanted, files.get(path)!, fileTimes.get(path) ?? 0);
+    for (const note of notesOf(path)) note.fields.file = to;
+    if (usesOf(path).length === 0) files.delete(path);
+    changed();
+    return to;
+  },
+  async ensureFileNote(path) {
+    const found = notesOf(path)[0];
+    if (found) return clone(found);
+    if (!files.has(path)) throw new Error(`Brak pliku: ${path}`);
+    const [, project, , region] = path.split("/");
+    const name = path.split("/").pop()!;
+    const slug = `${slugify(name.replace(/\.[^.]*$/, ""))}-${Math.random().toString(36).slice(2, 8)}`;
+    const now = new Date().toISOString().slice(0, 19) + "Z";
+    const o = obj("file", region, slug, name, null, { file: path, created: now, updated: now });
+    o.project = project;
+    o.path = o.path.replace("projects/e36/", `projects/${project}/`);
+    objects.push(o);
+    changed();
+    return clone(o);
+  },
+  async writeTextFile(path, content, base) {
+    const f = files.get(path);
+    if (!f) throw new Error(`Brak pliku: ${path}`);
+    const now = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await f.arrayBuffer());
+    if (now === content) return;
+    if (now !== base) throw new Error("konflikt zapisu: plik zmieniono w innym miejscu");
+    files.set(path, new Blob([content]));
+    fileTimes.set(path, Date.now());
+    changed();
+  },
+  async fileUses(path) {
+    return usesOf(path);
+  },
+  async deleteFile(path) {
+    const notes = notesOf(path);
+    if (!files.has(path) && notes.length === 0) throw new Error(`Brak pliku: ${path}`);
+    files.delete(path);
+    objects = objects.filter((o) => !notes.includes(o));
+    changed();
+  },
+  async openFile() {
+    throw new Error("Podgląd w przeglądarce nie otwiera plików w innych programach");
+  },
+  async revealFile() {
+    throw new Error("Podgląd w przeglądarce nie pokazuje plików w folderze");
   },
   async onChange(cb) {
     listeners.add(cb);

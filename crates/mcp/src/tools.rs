@@ -375,7 +375,7 @@ fn create_object(vault: &Vault, args: CreateArgs) -> ToolResult {
         Plan => Some("pomysl"),
         Assumption => Some("aktywne"),
         Note | Spec | Log | Expense => None,
-        Project | Region | Contact | Canvas => return Err("AI nie może tworzyć obiektów tego typu".into()),
+        Project | Region | Contact | Canvas | File => return Err("AI nie może tworzyć obiektów tego typu".into()),
     };
     check_part(&args.project)?;
     let container = match &args.region {
@@ -560,7 +560,7 @@ pub fn list() -> Value {
     });
 
     let color = string("Od \"1\" do \"6\" (czerwony, pomarańczowy, żółty, zielony, turkusowy, fioletowy) albo np. \"#4c8a5f\". Przy zmianie pusty tekst usuwa kolor");
-    let content = string("text: prosty Markdown (nagłówki, pogrubienie, listy) i wzory LaTeX w $...$ lub $$...$$; file: ścieżka do obiektu .md albo pliku z files/; \
+    let content = string("text: prosty Markdown (nagłówki, pogrubienie, listy) i wzory LaTeX w $...$ lub $$...$$; file: ścieżka do obiektu .md albo pliku z files/ lub documents/; \
                           link: adres http(s); group: nazwa grupy");
     let direction = json!({ "type": "string", "enum": ["forward", "both", "none"], "description": "Groty strzałki. Nowe połączenie domyślnie ma forward" });
     let item = |properties: Value, required: &[&str]| json!({
@@ -590,7 +590,7 @@ pub fn list() -> Value {
              (brak pola parts). Jeśli next_offset nie jest null, podaj go jako offset, aby pobrać dalszą część.",
             json!({
                 "project": project, "region": region,
-                "type": { "type": "string", "enum": ["project", "region", "assumption", "plan", "task", "note", "part", "spec", "log", "expense", "contact"] },
+                "type": { "type": "string", "enum": ["project", "region", "assumption", "plan", "task", "note", "part", "spec", "log", "expense", "contact", "file"] },
                 "status": string("Dokładny status, np. w-trakcie. Pusty tekst = bez statusu"),
                 "offset": { "type": "integer", "minimum": 0 },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Domyślnie 100" }

@@ -19,6 +19,9 @@ import time
 from datetime import datetime
 
 MAX_SIZE = 64 * 1024
+PROC = "/proc"
+# Po dłuższej przerwie średnie użycie procesora nic nie mówi o obecnym stanie.
+MAX_AVERAGE_MS = 30 * 60 * 1000
 # Ustawienia z wyjścia programów zależą od języka.
 ENV = {"PATH": os.environ.get("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"), "LC_ALL": "C"}
 
@@ -109,9 +112,66 @@ def service(name, unit):
     return out
 
 
-def collect(config):
+def proc(name):
+    try:
+        with open(os.path.join(PROC, name), encoding="ascii", errors="replace") as file:
+            return file.read()
+    except OSError:
+        return ""
+
+
+def cpu(now, previous):
+    """Średnie użycie od poprzedniego uruchomienia. Krótki pomiar mierzyłby głównie sam skrypt."""
+    out = {"percent": None, "average_ms": None, "load_15": None, "threads": os.cpu_count(),
+           "busy": None, "total": None}
+    load = re.match(r"\S+ \S+ (\d{1,6}\.\d+) ", proc("loadavg"))
+    if load:
+        out["load_15"] = float(load[1])
+    # user nice system idle iowait irq softirq steal. Dalsze pola (guest) są już w user i nice.
+    times = re.match(r"cpu +(\d+(?: \d+){7})", proc("stat"))
+    if not times:
+        return out
+    times = [int(n) for n in times[1].split()]
+    out["total"] = sum(times)
+    out["busy"] = out["total"] - times[3] - times[4]
+    try:
+        elapsed = now - number(previous["time_ms"])
+        total = out["total"] - number(previous["cpu"]["total"])
+        busy = out["busy"] - number(previous["cpu"]["busy"])
+        uptime = float(proc("uptime").split()[0]) * 1000
+    except (KeyError, TypeError, ValueError, IndexError):
+        return out
+    # Po restarcie komputera liczniki zaczynają się od zera.
+    if 0 < elapsed <= min(MAX_AVERAGE_MS, uptime) and 0 <= busy <= total and total > 0:
+        out["percent"] = round(100 * busy / total, 1)
+        out["average_ms"] = elapsed
+    return out
+
+
+def memory():
+    """Wolna pamięć to MemAvailable: MemFree pomija pamięć podręczną, którą system może od razu oddać."""
+    found = dict(re.findall(r"^(MemTotal|MemAvailable): +(\d+) kB$", proc("meminfo"), re.M))
+    out = {"total": None, "available": None}
+    if len(found) == 2 and 0 < int(found["MemTotal"]) >= int(found["MemAvailable"]):
+        out = {"total": int(found["MemTotal"]) * 1024, "available": int(found["MemAvailable"]) * 1024}
+    return out
+
+
+def read(target):
+    """Poprzedni wynik albo None."""
+    try:
+        with open(target, encoding="utf-8") as file:
+            return json.loads(file.read(MAX_SIZE))
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def collect(config, previous=None):
+    now = int(time.time() * 1000)
     return {
-        "time_ms": int(time.time() * 1000),
+        "time_ms": now,
+        "cpu": cpu(now, previous),
+        "memory": memory(),
         "disks": [disk(name, device) for name, device in config.get("disks", {}).items()],
         "btrfs": [btrfs(path) for path in config.get("btrfs", [])],
         "snapshots": snapshots(config["snapshots"]) if config.get("snapshots") else None,
@@ -140,7 +200,8 @@ def main():
         raise SystemExit("użycie: host-status.py <ustawienia.json> <status.json>")
     with open(sys.argv[1], encoding="utf-8") as file:
         config = json.load(file)
-    write(collect(config), os.path.abspath(sys.argv[2]))
+    target = os.path.abspath(sys.argv[2])
+    write(collect(config, read(target)), target)
 
 
 if __name__ == "__main__":

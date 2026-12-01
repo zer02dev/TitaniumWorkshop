@@ -5,8 +5,8 @@
 <h1 align="center">TitaniumWorkshop</h1>
 
 <p align="center">
-  <strong>A local-first workshop for planning, building and documenting technical projects.</strong><br/>
-  Built for car builds first. Your data stays in plain Markdown files you own.
+  <strong>Plan, manage and document any project, from a car build to a trip.</strong><br/>
+  Tasks, notes, budget and boards in one offline app. Your data stays in plain Markdown files you own.
 </p>
 
 <p align="center">
@@ -31,12 +31,13 @@
 
 ## Why
 
-General-purpose note apps are either too loose or too locked-in for a real build. Notes end up scattered, part lists live in a spreadsheet, the reasons behind decisions get lost, and the tool owns your data.
+Whether you are building a car, renovating a kitchen or planning a trip, the details quickly end up all over the place. Notes are scattered, costs live in a spreadsheet, the reasons behind decisions get lost, and the tool owns your data.
 
-TitaniumWorkshop is organised the way a build actually happens:
+TitaniumWorkshop keeps each project together:
 
-- **Project → Region → Module.** An *E36 build* has regions such as *Engine* or *Suspension*, and every region has the same modules: tasks, notes, planning, parts, log, specs and budget. Everything about the engine is in one place.
-- **Design assumptions first.** Goals, constraints and decisions (with the options you rejected and why) sit at the top of every project and region, so you can always check a plan against what you set out to do. Changing an assumption keeps the old version, so the history of decisions is never lost.
+- **Project → Region → Module.** Split a project into regions that suit it: *Engine* and *Suspension* for a car build, or *Route* and *Accommodation* for a trip. Every region has the same modules, such as tasks, notes, planning and budget, so everything about one area is in one place. Hide the modules you don't need in the vault settings.
+- **A starting point for different projects.** Built-in region categories cover cars, travel, home renovation, woodworking, electronics, apps and websites, events and learning. Edit them or add your own.
+- **Assumptions first.** Goals, constraints and decisions (with the options you rejected and why) sit at the top of every project and region, so you can always check a plan against what you set out to do. Changing an assumption keeps the old version, so the history of decisions is never lost.
 - **Plain files, no lock-in.** Every task, note, part or log entry is a Markdown file with YAML frontmatter. Open the folder in Finder, edit it in Obsidian, sync it however you like, or point your own AI assistant at it.
 
 > **Status:** early development. The desktop app works end to end on the sample vault; expect breaking changes to the file format until 1.0.
@@ -49,18 +50,20 @@ TitaniumWorkshop is organised the way a build actually happens:
 | **Notes** | Full-page rich-text editor with tables, callouts, photos, LaTeX formulas and Obsidian-style `[[links]]` |
 | **Planning** | Idea → research → decision → planned. Compare variants (cost, pros, cons, links), record the decision as an assumption, turn steps into tasks in one click |
 | **Parts** | Bill of materials with part numbers, shops, unit price × quantity, statuses from planned to fitted, totals for spent and still to buy |
-| **Log** | Build log on a timeline grouped by month, working hours, photos with full-screen preview |
-| **Specs** | Workshop cheat sheet: torque values, fluids, clearances and codes on large, readable cards; click a value to copy it |
+| **Log** | Project log on a timeline grouped by month, working hours, photos with full-screen preview |
+| **Specs** | Cheat sheet for key values, such as torque settings, fluids, clearances and codes, on large, readable cards; click a value to copy it |
 | **Budget** | Expenses with receipt photos, region and project limits with warnings, forecast including parts still to buy |
 | **Canvas** | Boards with cards, linked tasks and parts, photos, links and groups connected by arrows; stored as [JSON Canvas](https://jsoncanvas.org), so they open in Obsidian too |
+| **Files** | Photos, PDFs, text files and Word documents, organized in folders. Zoom with scroll or trackpad gestures. Photos and PDFs get colored X markers with captions; PDFs also have bookmarks and full-text search |
 
 Across all modules:
 
-- **Linked knowledge.** Type `[[` to link any task, note, part, plan or spec. Every object shows what links to it ("Mentioned in").
+- **Linked knowledge.** Type `[[` to link any task, note, part, plan or spec, or a file or folder from the Files module. Every object shows what links to it ("Mentioned in").
 - **Rich editor, plain Markdown.** Bold, lists, tables, Obsidian callouts (`> [!warning]`), LaTeX formulas (`$...$` and `$$...$$`, rendered offline by [KaTeX](https://katex.org)) and image embeds (`![[photo.jpg]]`) are written back as standard, Obsidian-compatible Markdown. Opening a file never rewrites it.
 - **Photos everywhere.** Paste, drag and drop or pick files; they are stored next to your data in the vault.
+- **Markers that leave your files alone.** Titles, markers and bookmarks are saved as Markdown next to the photo or PDF, which is never modified. Text files (`.txt`, `.md`, `.csv`, `.log`) are edited in the app. Word documents (`.docx`) have a simplified read-only preview and open in your default app for editing. PDFs work offline thanks to [PDF.js](https://mozilla.github.io/pdf.js/), and Word previews use [Mammoth](https://github.com/mwilliamson/mammoth.js).
 - **Search everything.** `Cmd/Ctrl+K` searches titles and text across all projects, ignoring case and diacritics, and jumps to projects, regions or commands.
-- **Make it yours.** Rename projects and regions without breaking links, pick a project icon, and start projects from region categories such as cars, travel or home. You can edit the built-in lists or add your own categories.
+- **Make it yours.** Rename projects and regions without breaking links, pick a project icon, and choose which modules to show in each vault.
 - **Quick to use.** Right-click (or two-finger click) for a context menu, and collapse the sidebar to icons with `Cmd/Ctrl+\`.
 - **Optional self-hosted sync (experimental).** Pair the app with your own server, preview the first sync, and resolve conflicts side by side. Large deletions need your approval, and folders in iCloud or another known sync service are refused. A server panel lets admins manage devices, browse file history, restore earlier versions and check the server's status. Use it only with test data for now.
 - **Built-in MCP server.** Let Claude or another local MCP client work with one vault. Access is off by default, and reading and writing have separate switches in Settings. AI tools can search, read, summarize budgets, and create or edit objects and Canvas boards, with new cards placed automatically. They cannot delete files, or remove or move cards on a board. Data the assistant reads is sent to its provider unless the model runs locally.
@@ -113,7 +116,7 @@ npm run tauri dev
 
 On first launch the app asks for a name and a location for your vault, the folder that holds your data. iCloud Drive is suggested when it is available. The app remembers your vaults, so you can switch between them or add another one from the sidebar.
 
-To explore the app with sample data, choose "Open existing vault" and pick `examples/vault`: an E36 turbo build with tasks, plans, parts, log entries, specs and a budget. The Rust tests use the same folder as a fixture, so restore it with `git checkout examples/vault` after experimenting.
+To explore the app with sample data, choose "Open existing vault" and pick `examples/vault`. It contains one example project, an E36 turbo build with tasks, plans, parts, log entries, specs and a budget. The Rust tests use the same folder as a fixture, so restore it with `git checkout examples/vault` after experimenting.
 
 ### Other commands
 
@@ -143,7 +146,9 @@ my-vault/
                 ├── assumptions/  plans/  tasks/  notes/
                 ├── parts/  log/  specs/  expenses/
                 ├── canvases/     boards (.canvas, JSON Canvas)
-                └── files/        photos and PDFs
+                ├── file-notes/   titles, markers and bookmarks for files
+                ├── documents/    the Files module, with subfolders
+                └── files/        attachments of notes, logs and boards
 ```
 
 Every object is a Markdown file with YAML frontmatter:
@@ -187,9 +192,11 @@ The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every objec
 - [x] Server management panel in the app
 - [x] Built-in MCP server so AI assistants can query and update a vault safely
 - [x] Canvas boards in the JSON Canvas format
+- [x] Files with folders, markers, bookmarks and PDF search
 - [x] Editable design assumptions with version history
+- [x] Region categories for different kinds of projects
 - [ ] Mobile companion for quick capture and photos
-- [ ] Custom object types and templates for non-automotive projects
+- [ ] Custom object types and project templates
 - [ ] English localisation
 
 ## Contributing

@@ -19,6 +19,8 @@ pub enum ObjectType {
     Contact,
     /// Tablica JSON Canvas (`.canvas`, format Obsidiana), nie plik Markdown.
     Canvas,
+    /// Opis pliku z modułu Pliki: tytuł, znaczniki i zakładki.
+    File,
 }
 
 impl ObjectType {
@@ -38,6 +40,7 @@ impl ObjectType {
             Expense => Some("expenses"),
             Contact => Some("contacts"),
             Canvas => Some("canvases"),
+            File => Some("file-notes"),
         }
     }
 }

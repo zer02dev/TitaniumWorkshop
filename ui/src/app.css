@@ -451,7 +451,7 @@ code {
   position: fixed;
   z-index: 50;
   width: 290px;
-  max-height: 300px;
+  max-width: calc(100vw - 16px);
   overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--metal-border);
@@ -474,6 +474,11 @@ code {
 .wl-item.active,
 .wl-item:hover {
   background: var(--accent-soft);
+}
+
+.wl-title,
+.wl-meta {
+  overflow-wrap: anywhere;
 }
 
 .wl-title {

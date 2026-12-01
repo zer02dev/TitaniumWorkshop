@@ -4,7 +4,7 @@
   import ExpenseDetail from "./ExpenseDetail.svelte";
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
-  import { baseOf, saveObject } from "./saves.svelte";
+  import { baseOf, saveObject, trash } from "./saves.svelte";
   import LimitBar from "./LimitBar.svelte";
   import { getLinkContext } from "./links";
   import { EXPENSE_CATEGORIES, budgetTotals, findLimit, ledger } from "./budget";
@@ -129,7 +129,7 @@
   }
 
   async function remove(path: string) {
-    await run(() => backend.remove(path));
+    await run(() => trash(path));
     expenses = expenses.filter((x) => x.path !== path);
     if (selectedPath === path) selectedPath = null;
   }

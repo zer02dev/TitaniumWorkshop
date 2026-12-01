@@ -4,7 +4,7 @@
   import AssumptionEditor from "./AssumptionEditor.svelte";
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
-  import { baseOf, saveObject } from "./saves.svelte";
+  import { baseOf, saveObject, trash } from "./saves.svelte";
   import { KIND_LABELS, isActive, kindOf, sortAssumptions } from "./assumptions";
   import { formatMoney, linkSlug, toNumber } from "./plans";
   import { upsert } from "./text";
@@ -131,7 +131,7 @@
   }
 
   async function remove(path: string) {
-    await run(() => backend.remove(path));
+    await run(() => trash(path));
     items = items.filter((x) => x.path !== path);
     if (openPath === path) openPath = null;
   }

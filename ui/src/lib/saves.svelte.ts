@@ -5,6 +5,7 @@
 // trafia do `unsaved` (także do localStorage, więc przetrwa restart),
 // a użytkownik wybiera, co zachować.
 import { SvelteMap } from "svelte/reactivity";
+import { readText } from "./files";
 import { backend, isConflict, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
 
 interface DraftInfo {
@@ -30,7 +31,13 @@ export interface CanvasDraft extends DraftInfo {
   base: string;
 }
 
-export type Draft = ObjectDraft | CanvasDraft;
+export interface TextDraft extends DraftInfo {
+  kind: "text";
+  content: string;
+  base: string;
+}
+
+export type Draft = ObjectDraft | CanvasDraft | TextDraft;
 
 const STORAGE_KEY = "unsaved.changes";
 
@@ -138,6 +145,15 @@ export async function settle() {
   while (queues.size > 0) await Promise.all(queues.values());
 }
 
+/** Przenosi do kosza obiekt albo tablicę razem z ich nieużywanymi zdjęciami. */
+export async function trash(path: string) {
+  const root = unsaved.root;
+  // Zdjęcie mogło właśnie trafić do innej notatki, która nie jest jeszcze zapisana.
+  await settle();
+  const drafts = JSON.stringify(unsaved.list.filter((d) => d.root === root));
+  await (path.endsWith(".canvas") ? backend.deleteCanvas : backend.remove)(path, root, drafts);
+}
+
 // --- Obiekty ---
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -155,7 +171,7 @@ export function baseOf(obj: ObjectData, patch: ObjectPatch): ObjectBase {
 }
 
 /** Obiekt po nałożeniu zmian (tak, jak zapisze go rdzeń). */
-function applied(obj: ObjectData, patch: ObjectPatch): ObjectData {
+export function applied(obj: ObjectData, patch: ObjectPatch): ObjectData {
   const fields = { ...obj.fields };
   for (const [k, v] of Object.entries(patch.fields ?? {})) {
     if (v === null) delete fields[k];
@@ -300,13 +316,17 @@ export function createEdit<T extends ObjectData | null>(
   };
 }
 
-// --- Tablice ---
+// --- Tablice i pliki tekstowe ---
+
+const write = (kind: "canvas" | "text", path: string, content: string, base: string, root: string) =>
+  kind === "canvas" ? backend.writeCanvas(path, content, base, root) : backend.writeTextFile(path, content, base, root);
 
 /**
- * Zapisuje tablicę. Po błędzie zachowuje ją w `unsaved` i zwraca id
+ * Zapisuje cały plik. Po błędzie zachowuje go w `unsaved` i zwraca id
  * niezapisanej zmiany; po udanym zapisie zwraca null.
  */
-export function saveCanvas(
+export function saveWhole(
+  kind: "canvas" | "text",
   root: string,
   path: string,
   content: string,
@@ -315,13 +335,13 @@ export function saveCanvas(
 ): Promise<string | null> {
   return enqueue(root, path, async () => {
     try {
-      await backend.writeCanvas(path, content, base, root);
+      await write(kind, path, content, base, root);
       if (previous) discardDraft(previous);
       return null;
     } catch (e) {
-      const draft: CanvasDraft = {
+      const draft: CanvasDraft | TextDraft = {
         ...draftInfo(root, path, e, previous ?? undefined),
-        kind: "canvas",
+        kind,
         content,
         base,
       };
@@ -340,16 +360,33 @@ export function applyDraft(draft: Draft, disk: ObjectData | string): Promise<voi
     if (d.kind === "object") {
       await backend.update(d.path, { ...d.patch, base: baseOf(disk as ObjectData, d.patch) }, d.root);
     } else {
-      await backend.writeCanvas(d.path, d.content, disk as string, d.root);
+      await write(d.kind, d.path, d.content, disk as string, d.root);
     }
     discardDraft(d.id);
   });
 }
 
-/** Zapisuje zachowaną tablicę jako nową, obok wersji z pliku. */
-export async function canvasDraftAsCopy(draft: CanvasDraft) {
-  const d = $state.snapshot(draft) as CanvasDraft;
+/** Obecna zawartość pliku do porównania z zachowaną zmianą. */
+export function readDisk(d: Draft): Promise<ObjectData | string> {
+  if (d.kind === "object") return backend.read(d.path);
+  return d.kind === "canvas" ? backend.readCanvas(d.path) : readText(d.path);
+}
+
+/** Zapisuje zachowaną tablicę albo tekst jako nowy plik, obok obecnego. */
+export async function draftAsCopy(draft: CanvasDraft | TextDraft) {
+  const d = $state.snapshot(draft) as CanvasDraft | TextDraft;
+  // Kopia trafia do otwartego vaulta, więc musi to być ten sam vault.
+  if (d.root !== unsaved.root) throw new Error("Otwarto inny vault");
   const [, project, , region] = d.path.split("/");
+  if (d.kind === "text") {
+    const name = d.path.split("/").pop()!.replace(/(\.[^.]*)$/, " (moja wersja)$1");
+    // Kopia trafia do tego samego folderu (plik z załączników: do głównego).
+    const [, , , , top, ...rest] = d.path.split("/");
+    const folder = top === "documents" ? rest.slice(0, -1).join("/") : "";
+    await backend.saveFile(project, region, folder, new File([d.content], name), d.root);
+    discardDraft(d.id);
+    return;
+  }
   const name = d.path.split("/").pop()!.replace(/\.canvas$/, "");
   const info = await backend.createCanvas(project, region, `${name} (moja wersja)`);
   await backend.writeCanvas(info.path, d.content, undefined, d.root);

@@ -8,13 +8,13 @@ Ten folder to dane aplikacji TitaniumWorkshop. Każdy obiekt to plik Markdown z 
 - `projects/<projekt>/assumptions/`: założenia całego projektu
 - `projects/<projekt>/regions/<region>/region.md`: region (np. silnik)
 - `projects/<projekt>/regions/<region>/<folder>/`: obiekty regionu:
-  `assumptions`, `plans`, `tasks`, `notes`, `parts`, `specs`, `log`, `expenses`
+  `assumptions`, `plans`, `tasks`, `notes`, `parts`, `specs`, `log`, `expenses`, `file-notes`
 - `inbox/`: szybkie, nieprzypisane zapiski
 
 ## Zasady
 
 - Każdy obiekt ma pola `id` (ULID, **nigdy nie zmieniaj**), `type` i `title`.
-- `type`: `project`, `region`, `assumption`, `plan`, `task`, `note`, `part`, `spec`, `log`, `expense`, `contact`.
+- `type`: `project`, `region`, `assumption`, `plan`, `task`, `note`, `part`, `spec`, `log`, `expense`, `contact`, `file`.
 - Projekt może mieć pole `icon` (bez niego ma ikonę domyślną). Dozwolone nazwy:
   `car`, `truck`, `bike`, `boat`, `plane`, `compass`, `mountain`, `tent`, `home`, `hammer`,
   `wrench`, `ruler`, `zap`, `chip`, `monitor`, `camera`, `music`, `book`, `briefcase`, `calendar`,
@@ -22,6 +22,8 @@ Ten folder to dane aplikacji TitaniumWorkshop. Każdy obiekt to plik Markdown z 
 - Nazwę projektu lub regionu zmieniaj tylko w polu `title`. Nie zmieniaj nazwy folderu.
 - Nie usuwaj pól, których nie rozumiesz.
 - Linki do innych obiektów: `[[nazwa-pliku-bez-md]]`.
+- Linki do plików i folderów z modułu Pliki: pełna ścieżka, a po niej tytuł. Ścieżka folderu kończy się `/`:
+  `[[projects/e36/regions/silnik/documents/Faktury/|Faktury]]`.
 - Wzory LaTeX: `$...$` w tekście, `$$...$$` w osobnych wierszach. Nie używaj `\(...\)` ani `\[...\]`.
   Zwykły znak dolara, który mógłby zacząć wzór, zapisz jako `\$`.
 - Nie edytuj folderu `.titanium/`.
@@ -115,19 +117,44 @@ Nazwa pliku zaczyna się od daty, np. `2026-11-24-przymiarka-turbo.md`.
 
 Tablice to pliki `.canvas` w otwartym formacie [JSON Canvas](https://jsoncanvas.org), tym samym co w Obsidianie.
 Nazwa pliku jest tytułem tablicy. Węzły typu `file` wskazują ścieżkę względem vaulta
-(obiekt `.md` albo zdjęcie z `files/`). Kolory `"1"`–`"6"` to kolory z palety JSON Canvas.
+(obiekt `.md` albo plik z `files/` lub `documents/`). Kolory `"1"`–`"6"` to kolory z palety JSON Canvas.
 
 ## Założenia: zmiana
 
 Zmienione założenie nie jest nadpisywane: nowe dostaje pole `supersedes: '[[stare]]'`,
 a stare status `zmienione`.
 
-## Zdjęcia i pliki (`files/`)
+## Załączniki (`files/`) i moduł Pliki (`documents/`)
 
-Zdjęcia i PDF-y leżą w `regions/<region>/files/`. W treści osadza się je składnią Obsidiana ze ścieżką względem vaulta:
+- `regions/<region>/files/`: załączniki notatek, dziennika, wydatków i tablic.
+- `regions/<region>/documents/`: moduł Pliki. Mogą w nim być podfoldery.
+
+W treści osadza się je składnią Obsidiana ze ścieżką względem vaulta:
 
 ```markdown
 ![[projects/e36/regions/silnik/files/turbo-przymiarka.jpg]]
+```
+
+Pliki `.md` w tych folderach to zwykłe dokumenty, a nie obiekty. Nie przenoś tych plików i nie zmieniaj nazw
+plików ani folderów: wskazują na nie treści, tablice i opisy. W module Pliki robi to aplikacja, która
+aktualizuje opisy.
+
+Tytuł, znaczniki i zakładki pliku są w osobnym obiekcie typu `file` w `file-notes/` (samego zdjęcia ani PDF-a
+nie zmieniamy). Tworzy go aplikacja, gdy jest co zapisać:
+
+```yaml
+file: projects/e36/regions/silnik/documents/Instrukcje/instrukcja.pdf   # nie zmieniaj
+marks:                 # znaczniki X na zdjęciach i PDF-ach
+  - id: a1b2c3         # unikalne na liście
+    page: 12           # tylko w PDF-ach, od 1
+    x: 0.42            # od 0 (lewa krawędź) do 1 (prawa)
+    y: 0.17            # od 0 (góra) do 1 (dół)
+    color: '1'         # '1'–'6', jak na tablicach
+    label: Śruba M8
+bookmarks:             # zakładki, tylko w PDF-ach
+  - id: d4e5f6
+    page: 30
+    title: Momenty dokręcania
 ```
 
 ## Nazwy plików

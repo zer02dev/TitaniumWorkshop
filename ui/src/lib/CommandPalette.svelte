@@ -36,6 +36,7 @@
     log: "log",
     spec: "spec",
     expense: "expense",
+    file: "file",
     assumption: "assumption",
   };
 

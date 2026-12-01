@@ -6,9 +6,9 @@
   import Icon from "./Icon.svelte";
   import { copyText, isMenuClick, openMenu, type MenuEntry } from "./menu.svelte";
   import type { IconName } from "./icons";
-  import { fileUrl, openLightbox } from "./files";
+  import { fileUrl, forgetFile, openLightbox } from "./files";
   import { getLinkContext } from "./links";
-  import { registerEditor, saveCanvas, unsaved } from "./saves.svelte";
+  import { registerEditor, saveWhole, unsaved } from "./saves.svelte";
   import { TYPE_LABELS, fold } from "./wikilink";
   import {
     PRESET_COLORS,
@@ -87,6 +87,7 @@
     spec: "spec",
     expense: "expense",
     assumption: "assumption",
+    file: "file",
   };
 
   // --- Wczytywanie i zapis ---
@@ -191,7 +192,7 @@
       dirty = false;
       if (text.trimEnd() === lastSaved.trimEnd() && !draftId) return;
       saving = true;
-      const failed = await saveCanvas(root, loadedPath, text, lastSaved, draftId);
+      const failed = await saveWhole("canvas", root, loadedPath, text, lastSaved, draftId);
       draftId = failed;
       if (failed) {
         // Zmiany zrobione w trakcie próby też muszą trafić do zachowanej wersji.
@@ -475,6 +476,7 @@
     for (const file of files) {
       try {
         const p = await backend.saveAttachment(project, region, file);
+        forgetFile(p);
         const url = await fileUrl(p);
         imageUrls[p] = url;
         const size = await new Promise<{ w: number; h: number }>((resolve) => {

@@ -25,6 +25,7 @@
   import CommandPalette from "./lib/CommandPalette.svelte";
   import PromptDialog from "./lib/PromptDialog.svelte";
   import AssumptionsCard from "./lib/AssumptionsCard.svelte";
+  import FilesView from "./lib/FilesView.svelte";
   import CanvasView from "./lib/CanvasView.svelte";
   import WelcomeScreen from "./lib/WelcomeScreen.svelte";
   import VaultSetup from "./lib/VaultSetup.svelte";
@@ -39,7 +40,8 @@
   import { inICloud, prettyPath, setICloudDirs, vaultError } from "./lib/vaults";
   import { plural } from "./lib/text";
   import { setLinkContext } from "./lib/links";
-  import { fold, type LinkItem } from "./lib/wikilink";
+  import { canLink, fileTargets, findFile, type FileTarget } from "./lib/fileLinks";
+  import { fold, TYPE_LABELS, type LinkItem } from "./lib/wikilink";
   import type { KnownVault, ObjectRef, SearchHit } from "./lib/api";
 
   type ModuleKey = "panel" | ObjectType;
@@ -54,6 +56,7 @@
     { key: "spec", label: "Specyfikacje", icon: "spec" },
     { key: "expense", label: "Budżet", icon: "expense" },
     { key: "canvas", label: "Canvas", icon: "panel" },
+    { key: "file", label: "Pliki", icon: "file" },
   ];
 
 
@@ -532,6 +535,25 @@
     return objectsCache.refs;
   }
 
+  let filesCache: { key: string; list: Promise<FileTarget[]> } | null = null;
+
+  /** Pliki i foldery ze wszystkich regionów projektu. */
+  function projectFiles(slug: string | null): Promise<FileTarget[]> {
+    const p = vault?.projects.find((x) => x.slug === slug);
+    if (!p) return Promise.resolve([]);
+    const regions = p.regions.map((r) => r.slug);
+    const key = JSON.stringify([vault?.root, version, p.slug, regions]);
+    if (filesCache?.key !== key) filesCache = { key, list: fileTargets(p.slug, regions) };
+    return filesCache.list;
+  }
+
+  function openFileTarget(slug: string, file: FileTarget) {
+    selectedProject = slug;
+    selectedRegion = file.region;
+    activeModule = "file";
+    focus = { path: file.target, n: (focus?.n ?? 0) + 1 };
+  }
+
   function regionTitle(slug: string | null): string | null {
     if (!slug) return null;
     return project?.regions.find((r) => r.slug === slug)?.title ?? slug;
@@ -546,7 +568,7 @@
   function openRef(ref: ObjectRef) {
     if (ref.region) {
       selectedRegion = ref.region;
-      const withView: ObjectType[] = ["task", "note", "plan", "part", "log", "spec", "expense"];
+      const withView: ObjectType[] = ["task", "note", "plan", "part", "log", "spec", "expense", "file"];
       activeModule = withView.includes(ref.object_type) ? ref.object_type : "panel";
     } else {
       selectRegion(null);
@@ -557,29 +579,43 @@
   setLinkContext({
     async items(query) {
       const q = fold(query.trim());
-      const refs = (await projectRefs()).filter(
-        (r) => r.object_type !== "project" && r.object_type !== "region",
-      );
-      const matches = q
-        ? refs.filter((r) => fold(r.title).includes(q) || r.slug.includes(q))
-        : refs;
-      return matches
-        .sort((a, b) => Number(fold(b.title).startsWith(q)) - Number(fold(a.title).startsWith(q)))
+      const [refs, files] = await Promise.all([projectRefs(), projectFiles(selectedProject)]);
+      const rank = (title: string) => Number(fold(title).startsWith(q));
+      // Opisy plików pomijamy: na liście są same pliki.
+      const objects = refs
+        .filter((r) => !["project", "region", "file"].includes(r.object_type))
+        .filter((r) => fold(r.title).includes(q) || r.slug.includes(q))
+        .sort((a, b) => rank(b.title) - rank(a.title))
         .slice(0, 8)
         .map(
           (r): LinkItem => ({
-            slug: r.slug,
+            target: r.slug,
             title: r.title,
-            type: r.object_type,
-            regionTitle: regionTitle(r.region),
+            meta: [TYPE_LABELS[r.object_type], regionTitle(r.region)].filter(Boolean).join(" · "),
           }),
         );
+      const fromFiles = files
+        .filter((f) => canLink(f) && (fold(f.title).includes(q) || fold(f.name).includes(q)))
+        .sort((a, b) => rank(b.title) - rank(a.title))
+        .slice(0, 8)
+        .map(
+          (f): LinkItem => ({
+            target: f.target,
+            title: f.title,
+            meta: [f.isFolder ? "Folder" : "Plik", f.folder, regionTitle(f.region)].filter(Boolean).join(" · "),
+          }),
+        );
+      return [...objects, ...fromFiles].sort((a, b) => rank(b.title) - rank(a.title));
     },
     async open(target) {
       const t = target.toLowerCase();
       const ref = (await projectRefs()).find((r) => r.slug.toLowerCase() === t);
-      if (ref) openRef(ref);
-      else showNotice(`Nie znaleziono obiektu „${target}”`);
+      if (ref) return openRef(ref);
+      // Link ze ścieżką może prowadzić także do innego projektu.
+      const slug = /^projects\/([^/]+)\//.exec(target)?.[1] ?? selectedProject;
+      const file = findFile(await projectFiles(slug), target);
+      if (slug && file) openFileTarget(slug, file);
+      else showNotice(`Nie znaleziono „${target}”`);
     },
     openRef,
     project: () => selectedProject,
@@ -1082,6 +1118,8 @@
           <SpecsView project={project.slug} region={region.slug} {version} {focus} />
         {:else if region && activeModule === "canvas"}
           <CanvasView project={project.slug} region={region.slug} {version} />
+        {:else if region && activeModule === "file"}
+          <FilesView project={project.slug} region={region.slug} {version} {focus} />
         {:else if region && activeModule === "expense"}
           <BudgetView project={project.slug} region={region.slug} regionTitle={region.title} {version} {focus} />
         {:else if region && activeModule !== "panel"}
@@ -1101,7 +1139,11 @@
         {/key}
 
         <!-- Moduły -->
-        <section class="card modules">
+        <section
+          class="card modules"
+          style:--wide={visibleModules.length}
+          style:--narrow={visibleModules.length > 4 ? Math.ceil(visibleModules.length / 2) : visibleModules.length}
+        >
           {#each visibleModules as m (m.key)}
             {@const count = region ? (region.counts[m.key] ?? 0) : projectTotal(project, m.key)}
             <button
@@ -1858,24 +1900,19 @@
 
   /* Moduły */
 
+  /* Każdy kafelek rysuje linię w 1-pikselowym odstępie, a karta ucina linie
+     na brzegach. Działa to przy każdej liczbie modułów (część można ukryć). */
   .modules {
     display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--wide), minmax(0, 1fr));
+    gap: 1px;
     overflow: hidden;
   }
 
-  /* 8 modułów w jednym rzędzie dopiero na szerokim ekranie; węziej 2 rzędy po 4. */
+  /* Wszystkie moduły w jednym rzędzie tylko na szerokim ekranie, węziej w dwóch. */
   @media (max-width: 1440px) {
     .modules {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-
-    .module:nth-child(4n) {
-      border-right: none;
-    }
-
-    .module:nth-child(-n + 4) {
-      border-bottom: 1px solid var(--line);
+      grid-template-columns: repeat(var(--narrow), minmax(0, 1fr));
     }
   }
 
@@ -1885,14 +1922,10 @@
     gap: 10px;
     padding: 12px 12px 14px;
     border: none;
-    border-right: 1px solid var(--line);
     background: none;
+    box-shadow: 0 0 0 1px var(--line);
     text-align: left;
     transition: background 0.15s;
-  }
-
-  .module:last-child {
-    border-right: none;
   }
 
   .module:hover:not(:disabled) {

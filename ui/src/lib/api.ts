@@ -23,7 +23,8 @@ export type ObjectType =
   | "log"
   | "expense"
   | "contact"
-  | "canvas";
+  | "canvas"
+  | "file";
 
 export interface ObjectRef {
   id: string;
@@ -102,6 +103,34 @@ export interface SearchHit extends ObjectRef {
   snippet: string;
 }
 
+/** Plik z modułu Pliki (`documents/`) albo z załączników (`files/`). */
+export interface FileInfo {
+  /** Nazwa pliku (z podfolderem, jeśli w nim leży). */
+  name: string;
+  path: string;
+  size: number;
+  /** Data zmiany (ms). */
+  modified: number;
+}
+
+export interface FileList {
+  files: FileInfo[];
+  /** Wszystkie foldery (także puste), np. `Faktury/2026`. */
+  folders: string[];
+}
+
+/** Plik z załączników, który można przenieść do modułu Pliki. */
+export interface OldFile extends FileInfo {
+  /** Coś go używa: zostanie skopiowany, a nie przeniesiony. */
+  used: boolean;
+}
+
+/** Miejsce, w którym plik jest używany. */
+export interface FileUse {
+  title: string;
+  path: string;
+}
+
 export interface CanvasInfo {
   /** Tytuł = nazwa pliku bez .canvas. */
   title: string;
@@ -146,7 +175,7 @@ export interface VaultSettings {
   currency: string;
   /** Regiony zakładane w nowym projekcie. */
   new_project_regions: string[];
-  /** Ukryte moduły (task, note, plan, part, log, spec, expense, canvas). */
+  /** Ukryte moduły (task, note, plan, part, log, spec, expense, canvas, file). */
   hidden_modules: string[];
   /** Kategorie regionów: własne i zmienione wbudowane. */
   region_categories: RegionCategory[];
@@ -236,7 +265,11 @@ export interface Backend {
   read(path: string): Promise<ObjectData>;
   /** `root`: vault, w którym zaczęto edycję (inny otwarty = błąd). Edytory używają `saveObject`. */
   update(path: string, patch: ObjectPatch, root?: string): Promise<ObjectData>;
-  remove(path: string): Promise<void>;
+  /**
+   * Przenosi do kosza razem ze zdjęciami, których nic innego nie używa.
+   * Zdjęcia z niezapisanych zmian (`drafts`) zostają. Zob. `trash` w saves.
+   */
+  remove(path: string, root: string, drafts: string): Promise<void>;
   /** Obiekty na poziomie projektu (poza regionami), np. założenia projektu. */
   listProject(project: string, objectType: ObjectType): Promise<ObjectData[]>;
   createProject(project: string, objectType: ObjectType, title: string, status?: string): Promise<ObjectData>;
@@ -247,7 +280,8 @@ export interface Backend {
   /** `base`: treść, od której zaczęto edycję; `root` jak w `update`. */
   writeCanvas(path: string, content: string, base?: string, root?: string): Promise<void>;
   renameCanvas(path: string, title: string): Promise<CanvasInfo>;
-  deleteCanvas(path: string): Promise<void>;
+  /** Tak samo jak `remove`. */
+  deleteCanvas(path: string, root: string, drafts: string): Promise<void>;
   createProjectFolder(title: string): Promise<ObjectData>;
   createRegion(project: string, title: string): Promise<ObjectData>;
   /** Zmienia nazwę albo pola projektu (region = null) lub regionu. Folder zostaje. */
@@ -264,6 +298,34 @@ export interface Backend {
   saveAttachment(project: string, region: string, file: File): Promise<string>;
   /** Czyta plik z vaulta. */
   readFile(path: string): Promise<Blob>;
+  /** Pliki i foldery modułu Pliki (`documents/`). */
+  listFiles(project: string, region: string): Promise<FileList>;
+  /** Dodaje plik do folderu modułu Pliki (`""` = główny); zwraca jego ścieżkę. */
+  saveFile(project: string, region: string, folder: string, file: File, root: string): Promise<string>;
+  /** Zwraca ścieżkę nowego folderu w module. */
+  createFolder(project: string, region: string, parent: string, name: string, root: string): Promise<string>;
+  /** Zwraca nową ścieżkę folderu w module. */
+  renameFolder(project: string, region: string, folder: string, name: string, root: string): Promise<string>;
+  /** Przenosi do kosza folder razem z plikami i ich opisami. */
+  deleteFolder(project: string, region: string, folder: string, root: string): Promise<void>;
+  /** Przenosi plik do folderu; zwraca jego nową ścieżkę. */
+  moveFile(path: string, folder: string, root: string): Promise<string>;
+  /** Nieużywane albo opisane pliki z załączników. */
+  oldFiles(project: string, region: string): Promise<OldFile[]>;
+  /** Przenosi (albo kopiuje, gdy jest używany) plik z załączników do modułu. */
+  importFile(path: string, root: string): Promise<string>;
+  /** Obiekt z opisem pliku (znaczniki, zakładki); tworzy pusty, jeśli go nie ma. */
+  ensureFileNote(path: string, root: string): Promise<ObjectData>;
+  /** `base`: treść, od której zaczęto edycję; `root` jak w `update`. */
+  writeTextFile(path: string, content: string, base: string, root: string): Promise<void>;
+  /** Obiekty i tablice, które używają pliku. */
+  fileUses(path: string): Promise<FileUse[]>;
+  /** Przenosi do kosza plik razem z opisem. */
+  deleteFile(path: string, root: string): Promise<void>;
+  /** Otwiera plik w domyślnym programie (tylko dokumenty i zdjęcia). */
+  openFile(path: string): Promise<void>;
+  /** Pokazuje plik w Finderze / Eksploratorze. */
+  revealFile(path: string): Promise<void>;
   /** Wywołuje `cb` po każdej zmianie plików w vaulcie. Zwraca funkcję wyłączającą. */
   onChange(cb: () => void): Promise<() => void>;
   /** Użytkownik zamyka aplikację: `cb` zapisuje zmiany i woła `closeApp`. */
@@ -302,7 +364,7 @@ const tauriBackend: Backend = {
     invoke("create_object", { project, region, objectType, title, status: status ?? null }),
   read: (path) => invoke("read_object", { path }),
   update: (path, patch, root) => invoke("update_object", { path, patch, root: root ?? null }),
-  remove: (path) => invoke("delete_object", { path }),
+  remove: (path, root, drafts) => invoke("delete_object", { path, root, drafts }),
   projectObjects: (project) => invoke("project_objects", { project }),
   search: (query, limit) => invoke("search", { query, limit: limit ?? null }),
   listCanvases: (project, region) => invoke("list_canvases", { project, region }),
@@ -311,7 +373,7 @@ const tauriBackend: Backend = {
   writeCanvas: (path, content, base, root) =>
     invoke("write_canvas", { path, content, base: base ?? null, root: root ?? null }),
   renameCanvas: (path, title) => invoke("rename_canvas", { path, title }),
-  deleteCanvas: (path) => invoke("delete_canvas", { path }),
+  deleteCanvas: (path, root, drafts) => invoke("delete_canvas", { path, root, drafts }),
   createProjectFolder: (title) => invoke("create_project", { title }),
   createRegion: (project, title) => invoke("create_region", { project, title }),
   updateContainer: (project, region, patch, root) => invoke("update_container", { project, region, patch, root }),
@@ -334,6 +396,29 @@ const tauriBackend: Backend = {
     const data = await invoke<ArrayBuffer | number[]>("read_file", { path });
     return new Blob([Array.isArray(data) ? new Uint8Array(data) : data]);
   },
+  listFiles: (project, region) => invoke("list_files", { project, region }),
+  saveFile: async (project, region, folder, file, root) =>
+    invoke<string>("save_file", new Uint8Array(await file.arrayBuffer()), {
+      headers: {
+        "x-project": encodeURIComponent(project),
+        "x-region": encodeURIComponent(region),
+        "x-folder": encodeURIComponent(folder),
+        "x-root": encodeURIComponent(root),
+        "x-name": encodeURIComponent(file.name || "plik"),
+      },
+    }),
+  createFolder: (project, region, parent, name, root) => invoke("create_folder", { project, region, parent, name, root }),
+  renameFolder: (project, region, folder, name, root) => invoke("rename_folder", { project, region, folder, name, root }),
+  deleteFolder: (project, region, folder, root) => invoke("delete_folder", { project, region, folder, root }),
+  moveFile: (path, folder, root) => invoke("move_file", { path, folder, root }),
+  oldFiles: (project, region) => invoke("old_files", { project, region }),
+  importFile: (path, root) => invoke("import_file", { path, root }),
+  ensureFileNote: (path, root) => invoke("ensure_file_note", { path, root }),
+  writeTextFile: (path, content, base, root) => invoke("write_text_file", { path, content, base, root }),
+  fileUses: (path) => invoke("file_uses", { path }),
+  deleteFile: (path, root) => invoke("delete_file", { path, root }),
+  openFile: (path) => invoke("open_file", { path }),
+  revealFile: (path) => invoke("reveal_file", { path }),
   onChange: (cb) => listen("vault-changed", () => cb()),
   onClose: (cb) =>
     listen("close-requested", () => {

@@ -4,7 +4,7 @@
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
-  import { createEdit, saveObject } from "./saves.svelte";
+  import { createEdit, saveObject, trash } from "./saves.svelte";
   import RichText from "./RichText.svelte";
   import { plural, upsert } from "./text";
   import { fold } from "./wikilink";
@@ -125,7 +125,7 @@
   }
 
   async function remove(path: string) {
-    await run(() => backend.remove(path));
+    await run(() => trash(path));
     notes = notes.filter((x) => x.path !== path);
     if (selectedPath === path) selectedPath = null;
   }

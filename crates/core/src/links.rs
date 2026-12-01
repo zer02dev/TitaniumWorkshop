@@ -2,6 +2,7 @@
 //! Cel to nazwa pliku bez `.md` (slug).
 
 use crate::error::Result;
+use crate::files::file_region;
 use crate::model::{Object, ObjectRef};
 use crate::vault::Vault;
 use serde_yaml::Value;
@@ -72,6 +73,9 @@ impl Vault {
             }
             let Ok(rel) = path.strip_prefix(self.root()) else { continue };
             let rel = rel.to_string_lossy().replace('\\', "/");
+            if file_region(&rel).is_some() {
+                continue;
+            }
             if let Ok(obj) = self.read_object(&rel) {
                 objects.push(obj);
             }

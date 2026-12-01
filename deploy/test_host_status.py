@@ -29,6 +29,13 @@ Duration:         1:02:03
 Error summary:    no errors found
 """
 SHOW = "Result=success\nExecMainStatus=0\nExecMainExitTimestamp=@1795900000\n"
+MINUTE = 60_000
+PROC = {
+    "stat": "cpu  400 0 100 8000 500 0 0 0 300 0\ncpu0 1 2 3 4 5 6 7 8 9 10\n",
+    "loadavg": "0.10 0.20 0.35 1/234 5678\n",
+    "uptime": "86400.00 1000.00\n",
+    "meminfo": "MemTotal:        8000000 kB\nMemFree:          100000 kB\nMemAvailable:    6000000 kB\n",
+}
 
 
 class HostStatus(unittest.TestCase):
@@ -88,6 +95,78 @@ class HostStatus(unittest.TestCase):
         found = host.snapshots(self.dir.name)
         self.assertEqual(sorted(found), ["files", "vaults"])
         self.assertEqual(found["vaults"], host.local_ms("202611290000", "%Y%m%d%H%M"))
+
+    def proc(self, **changed):
+        old = host.PROC
+        self.addCleanup(setattr, host, "PROC", old)
+        host.PROC = tempfile.mkdtemp(dir=self.dir.name)
+        for name, text in {**PROC, **changed}.items():
+            if text is not None:
+                with open(os.path.join(host.PROC, name), "w") as file:
+                    file.write(text)
+
+    def test_reads_cpu_and_memory(self):
+        self.proc()
+        now = 100 * MINUTE
+        first = host.cpu(now, None)
+        # Czas guest jest już w user, a iowait to bezczynność.
+        self.assertEqual((first["busy"], first["total"], first["percent"]), (500, 9000, None))
+        self.assertEqual(first["load_15"], 0.35)
+        self.assertEqual(host.memory(), {"total": 8000000 * 1024, "available": 6000000 * 1024})
+
+        self.proc(stat="cpu  600 0 150 8700 550 0 0 0 900 0\n")
+        second = host.cpu(now + 15 * MINUTE, {"time_ms": now, "cpu": first})
+        self.assertEqual((second["percent"], second["average_ms"]), (25.0, 15 * MINUTE))
+
+    def test_unknown_cpu_and_memory(self):
+        self.proc()
+        now = 100 * MINUTE
+        good = {"busy": 400, "total": 8000}
+        self.assertEqual(host.cpu(now, {"time_ms": now - MINUTE, "cpu": good})["percent"], 10.0)
+        for previous in [None, [], "x", {}, {"time_ms": now - MINUTE}, {"time_ms": now - MINUTE, "cpu": None},
+                         {"time_ms": "x", "cpu": good}, {"time_ms": now - 31 * MINUTE, "cpu": good},
+                         {"time_ms": now, "cpu": good}, {"time_ms": now + MINUTE, "cpu": good},
+                         {"time_ms": now - MINUTE, "cpu": {"busy": 400, "total": True}},
+                         {"time_ms": now - MINUTE, "cpu": {"busy": 600, "total": 8000}},
+                         {"time_ms": now - MINUTE, "cpu": {"busy": 500, "total": 9000}},
+                         {"time_ms": now - MINUTE, "cpu": {"busy": 400, "total": 9500}}]:
+            self.assertIsNone(host.cpu(now, previous)["percent"], previous)
+        # Restart między pomiarami, choć liczniki są już większe niż poprzednio.
+        for uptime in ["30.00 10.00\n", "", None]:
+            self.proc(uptime=uptime)
+            self.assertIsNone(host.cpu(now, {"time_ms": now - MINUTE, "cpu": good})["percent"])
+        for text in [None, "", "cpu  1 2 3\n", "cpu x\n"]:
+            self.proc(stat=text, loadavg=text, meminfo=text)
+            result = host.cpu(now, {"time_ms": now - MINUTE, "cpu": good})
+            self.assertEqual((result["percent"], result["total"], result["load_15"]), (None, None, None))
+            self.assertEqual(host.memory(), {"total": None, "available": None})
+        self.proc(meminfo="MemTotal: 100 kB\nMemAvailable: 200 kB\n")
+        self.assertIsNone(host.memory()["available"])
+
+    def test_uses_the_previous_file(self):
+        target = os.path.join(self.dir.name, "status.json")
+        settings = os.path.join(self.dir.name, "settings.json")
+        with open(settings, "w") as file:
+            file.write("{}")
+        self.addCleanup(setattr, host.sys, "argv", host.sys.argv)
+        host.sys.argv = ["host-status.py", settings, target]
+        now = host.time.time
+        self.addCleanup(setattr, host.time, "time", now)
+
+        def result(minute):
+            host.time.time = lambda: 1_800_000_000 + minute * 60
+            host.main()
+            with open(target) as file:
+                return json.load(file)["cpu"]["percent"]
+
+        self.proc()
+        self.assertIsNone(result(0))
+        self.proc(stat="cpu  600 0 150 8700 550 0 0 0 900 0\n")
+        self.assertEqual(result(15), 25.0)
+        for damaged in ["", "{", "[]", "[" * 60_000]:
+            with open(target, "w") as file:
+                file.write(damaged)
+            self.assertIsNone(result(16))
 
     def test_replaces_the_file_at_once(self):
         target = os.path.join(self.dir.name, "status.json")

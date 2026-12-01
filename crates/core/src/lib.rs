@@ -6,6 +6,7 @@
 pub mod attachments;
 pub mod canvas;
 pub mod error;
+pub mod files;
 pub mod frontmatter;
 pub mod fsutil;
 pub mod links;
@@ -18,6 +19,7 @@ pub mod vault;
 
 pub use canvas::CanvasInfo;
 pub use error::{Error, Result};
+pub use files::{FileInfo, FileList, FileUse, OldFile};
 pub use model::{new_id, Meta, Object, ObjectBase, ObjectData, ObjectPatch, ObjectRef, ObjectType};
 pub use search::SearchHit;
 pub use settings::{SettingsPatch, TrashInfo, VaultSettings, MODULE_KEYS};

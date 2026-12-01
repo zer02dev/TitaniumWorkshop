@@ -264,16 +264,17 @@ fn title_of(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path).trim_end_matches(".canvas")
 }
 
-/// Karta może wskazywać obiekt albo zdjęcie lub plik z `files/`.
+/// Karta może wskazywać obiekt albo plik z `files/` lub `documents/`.
 fn check_file(vault: &Vault, path: &str) -> Result<(), String> {
     let parts: Vec<&str> = path.split('/').collect();
     let allowed = match parts[..] {
         ["projects", _, "regions", _, "files", _] => true,
+        ["projects", _, "regions", _, "documents", _, ..] => true,
         ["projects", _, ..] => path.ends_with(".md"),
         _ => false,
     };
     if !allowed {
-        return Err(format!("Karta może wskazywać tylko obiekt .md albo plik z files/ regionu: {path}"));
+        return Err(format!("Karta może wskazywać tylko obiekt .md albo plik z files/ lub documents/ regionu: {path}"));
     }
     parts.into_iter().try_for_each(check_part)?;
     no_links(vault, path)?;

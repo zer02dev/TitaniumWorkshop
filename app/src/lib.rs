@@ -6,7 +6,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use titanium_core::fsutil::{create_vault_lock, lock_vault, VaultLock};
 use titanium_core::{
-    CanvasInfo, ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, SettingsPatch, TrashInfo, Vault,
+    CanvasInfo, FileList, FileUse, OldFile, ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, SettingsPatch, TrashInfo, Vault,
     VaultSettings, VaultSummary,
 };
 
@@ -155,6 +155,21 @@ fn reveal_in_file_manager(path: &std::path::Path) -> std::io::Result<()> {
         c
     };
     cmd.spawn().map(|_| ())
+}
+
+/// Pokazuje plik w Finderze / Eksploratorze. Na Linuksie otwiera jego folder.
+fn select_in_file_manager(path: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    return std::process::Command::new("open").arg("-R").arg(path).spawn().map(|_| ());
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // Explorer wymaga cudzysłowów tylko wokół samej ścieżki.
+        let arg = format!("/select,\"{}\"", path.display());
+        return std::process::Command::new("explorer").raw_arg(arg).spawn().map(|_| ());
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    return reveal_in_file_manager(path.parent().unwrap_or(path));
 }
 
 #[derive(serde::Serialize)]
@@ -363,8 +378,8 @@ fn rename_canvas(state: State<'_, AppState>, path: String, title: String) -> Cmd
 }
 
 #[tauri::command]
-fn delete_canvas(state: State<'_, AppState>, path: String) -> CmdResult<()> {
-    with_vault(&state, |v| v.delete_canvas(&path))
+fn delete_canvas(state: State<'_, AppState>, path: String, root: String, drafts: String) -> CmdResult<()> {
+    with_vault_at(&state, Some(&root), |v| v.delete_with_attachments(&path, &drafts))
 }
 
 /// Wyszukiwanie w całym vaulcie (tytuły i treść).
@@ -459,16 +474,29 @@ fn backlinks(state: State<'_, AppState>, project: String, slug: String) -> CmdRe
 #[tauri::command]
 fn save_attachment(state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> CmdResult<String> {
     let bytes = body_bytes(request.body())?;
-    let header = |name: &str| -> CmdResult<String> {
-        let raw = request
-            .headers()
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| format!("Brak nagłówka {name}"))?;
-        Ok(percent_decode(raw))
-    };
+    let header = |name: &str| header(&request, name);
     let (project, region, name) = (header("x-project")?, header("x-region")?, header("x-name")?);
     with_vault(&state, |v| v.save_attachment(&project, &region, &name, &bytes))
+}
+
+/// Jak `save_attachment`, ale do folderu modułu Pliki (`x-folder`)
+/// i tylko w vaulcie, w którym zaczęto dodawanie (`x-root`).
+#[tauri::command]
+fn save_file(state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> CmdResult<String> {
+    let bytes = body_bytes(request.body())?;
+    let header = |name: &str| header(&request, name);
+    let (project, region, name) = (header("x-project")?, header("x-region")?, header("x-name")?);
+    let (folder, root) = (header("x-folder")?, header("x-root")?);
+    with_vault_at(&state, Some(&root), |v| v.save_file(&project, &region, &folder, &name, &bytes))
+}
+
+fn header(request: &tauri::ipc::Request<'_>, name: &str) -> CmdResult<String> {
+    let raw = request
+        .headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| format!("Brak nagłówka {name}"))?;
+    Ok(percent_decode(raw))
 }
 
 /// Gdy WebView blokuje protokół `ipc:`, Tauri zamienia bajty na listę liczb.
@@ -485,6 +513,102 @@ fn body_bytes(body: &tauri::ipc::InvokeBody) -> CmdResult<std::borrow::Cow<'_, [
 #[tauri::command]
 fn read_file(state: State<'_, AppState>, path: String) -> CmdResult<tauri::ipc::Response> {
     with_vault(&state, |v| v.read_attachment(&path)).map(tauri::ipc::Response::new)
+}
+
+// --- Pliki ---
+
+#[tauri::command]
+fn list_files(state: State<'_, AppState>, project: String, region: String) -> CmdResult<FileList> {
+    with_vault(&state, |v| v.list_files(&project, &region))
+}
+
+#[tauri::command]
+fn ensure_file_note(state: State<'_, AppState>, path: String, root: Option<String>) -> CmdResult<ObjectData> {
+    with_vault_at(&state, root.as_deref(), |v| v.ensure_file_note(&path).map(|o| o.to_data()))
+}
+
+#[tauri::command]
+fn write_text_file(
+    state: State<'_, AppState>,
+    path: String,
+    content: String,
+    base: String,
+    root: Option<String>,
+) -> CmdResult<()> {
+    with_vault_at(&state, root.as_deref(), |v| v.write_text_file(&path, &content, &base))
+}
+
+#[tauri::command]
+fn file_uses(state: State<'_, AppState>, path: String) -> CmdResult<Vec<FileUse>> {
+    with_vault(&state, |v| v.file_uses(&path))
+}
+
+#[tauri::command]
+fn delete_file(state: State<'_, AppState>, path: String, root: Option<String>) -> CmdResult<()> {
+    with_vault_at(&state, root.as_deref(), |v| v.delete_file(&path))
+}
+
+#[tauri::command]
+fn create_folder(
+    state: State<'_, AppState>,
+    project: String,
+    region: String,
+    parent: String,
+    name: String,
+    root: String,
+) -> CmdResult<String> {
+    with_vault_at(&state, Some(&root), |v| v.create_folder(&project, &region, &parent, &name))
+}
+
+#[tauri::command]
+fn rename_folder(
+    state: State<'_, AppState>,
+    project: String,
+    region: String,
+    folder: String,
+    name: String,
+    root: String,
+) -> CmdResult<String> {
+    with_vault_at(&state, Some(&root), |v| v.rename_folder(&project, &region, &folder, &name))
+}
+
+#[tauri::command]
+fn delete_folder(
+    state: State<'_, AppState>,
+    project: String,
+    region: String,
+    folder: String,
+    root: String,
+) -> CmdResult<()> {
+    with_vault_at(&state, Some(&root), |v| v.delete_folder(&project, &region, &folder))
+}
+
+#[tauri::command]
+fn move_file(state: State<'_, AppState>, path: String, folder: String, root: String) -> CmdResult<String> {
+    with_vault_at(&state, Some(&root), |v| v.move_file(&path, &folder))
+}
+
+#[tauri::command]
+fn old_files(state: State<'_, AppState>, project: String, region: String) -> CmdResult<Vec<OldFile>> {
+    with_vault(&state, |v| v.old_files(&project, &region))
+}
+
+#[tauri::command]
+fn import_file(state: State<'_, AppState>, path: String, root: String) -> CmdResult<String> {
+    with_vault_at(&state, Some(&root), |v| v.import_file(&path))
+}
+
+/// Otwiera plik w domyślnym programie (tylko bezpieczne typy).
+#[tauri::command]
+fn open_file(state: State<'_, AppState>, path: String) -> CmdResult<()> {
+    let full = with_vault(&state, |v| v.openable_file(&path))?;
+    reveal_in_file_manager(&full).map_err(|e| format!("Nie udało się otworzyć pliku: {e}"))
+}
+
+#[tauri::command]
+fn reveal_file(state: State<'_, AppState>, path: String) -> CmdResult<()> {
+    let full = with_vault(&state, |v| v.region_file(&path))?;
+    select_in_file_manager(&full).map_err(|e| format!("Nie udało się pokazać pliku: {e}"))
 }
 
 /// Dekodowanie "%C5%BC" → "ż" (nagłówki HTTP przenoszą tylko ASCII).
@@ -507,8 +631,8 @@ fn percent_decode(s: &str) -> String {
 }
 
 #[tauri::command]
-fn delete_object(state: State<'_, AppState>, path: String) -> CmdResult<()> {
-    with_vault(&state, |v| v.delete_object(&path))
+fn delete_object(state: State<'_, AppState>, path: String, root: String, drafts: String) -> CmdResult<()> {
+    with_vault_at(&state, Some(&root), |v| v.delete_with_attachments(&path, &drafts))
 }
 
 fn expand_home(path: &str) -> PathBuf {
@@ -594,6 +718,20 @@ pub fn run() {
             mcp::mcp_info,
             mcp::set_mcp_access,
             vault_summary,
+            list_files,
+            save_file,
+            create_folder,
+            rename_folder,
+            delete_folder,
+            move_file,
+            old_files,
+            import_file,
+            ensure_file_note,
+            write_text_file,
+            file_uses,
+            delete_file,
+            open_file,
+            reveal_file,
             list_objects,
             create_object,
             read_object,

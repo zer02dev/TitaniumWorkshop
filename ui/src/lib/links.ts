@@ -7,7 +7,7 @@ import type { LinkItem } from "./wikilink";
 export interface LinkContext {
   /** Podpowiedzi dla tekstu wpisanego po "[[". */
   items(query: string): Promise<LinkItem[]>;
-  /** Otwiera obiekt wskazany przez link (slug). */
+  /** Otwiera cel linku: obiekt (slug) albo plik lub folder (ścieżka). */
   open(target: string): void;
   /** Otwiera konkretny obiekt (np. z listy "Wspomniane w"). */
   openRef(ref: ObjectRef): void;

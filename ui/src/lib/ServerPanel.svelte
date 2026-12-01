@@ -7,8 +7,11 @@
   import type { IconName } from "./icons";
   import ServerHistory from "./ServerHistory.svelte";
   import {
+    cpuLoad,
+    cpuUse,
     dateTime,
     EVENTS,
+    memoryUse,
     PAGE,
     roleName,
     serverWarnings,
@@ -235,7 +238,9 @@
               <p>Serwer odpowiada i nie zgłasza problemów.</p>
             {/each}
             {#if !host}
-              <p class="small muted">Stan dysków (SMART, Btrfs) jest nieznany, bo serwer nie dostaje tych danych.</p>
+              <p class="small muted">
+                Stan serwera (procesor, pamięć i dyski) jest nieznany, bo nie ma aktualnych danych.
+              </p>
             {/if}
             {@render fact("Sprawdzono", dateTime(checked))}
             {@render fact("Adres", server.address)}
@@ -246,6 +251,13 @@
             {@render fact("Ostatnia od uruchomienia aplikacji", sync?.status?.synced_ms ? dateTime(sync.status.synced_ms) : "brak")}
             {@render fact("Miejsce na dane", space(overview.data_disk))}
             {@render fact("Kopia bazy", dateTime(overview.export_ms))}
+            {#if host}
+              <h3>Serwer</h3>
+              <p class="small muted">Dane z {dateTime(host.time_ms)}, odświeżane co 15 minut</p>
+              {@render fact("Użycie procesora", cpuUse(host.cpu))}
+              {@render fact("Obciążenie (15 min)", cpuLoad(host.cpu))}
+              {@render fact("Zajęta pamięć RAM", memoryUse(host.memory))}
+            {/if}
           {:else if !failure}
             <p class="muted">Wczytywanie…</p>
           {/if}
@@ -373,8 +385,8 @@
             {:else}
               <p>Nieznany</p>
               <p class="small muted">
-                SMART, Btrfs, migawki i kopię SSD pokazuje opcjonalny skrypt na serwerze. Nie jest zainstalowany albo jego
-                dane mają ponad 30 minut. Twoje powiadomienia o dyskach działają niezależnie od tego panelu.
+                SMART, Btrfs, migawki i kopię SSD (a w Przeglądzie procesor i pamięć) pokazuje opcjonalny skrypt na
+                serwerze. Nie jest zainstalowany albo jego dane mają ponad 30 minut. Twoje powiadomienia o dyskach działają niezależnie od tego panelu.
               </p>
             {/if}
           {:else if !failure}

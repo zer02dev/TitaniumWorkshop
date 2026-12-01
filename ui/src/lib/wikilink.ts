@@ -1,18 +1,19 @@
 // Linki [[...]] w edytorze, zgodne z Obsidianem.
 //
 // W pliku:   [[montaz-turbo]]  albo  [[montaz-turbo|Montaż turbo]]
-// W edytorze: "chip" z tytułem; kliknięcie otwiera obiekt.
-// Wpisanie "[[" pokazuje listę obiektów projektu do wyboru.
+// W edytorze: "chip" z tytułem; kliknięcie otwiera obiekt, plik albo folder.
+// Wpisanie "[[" pokazuje listę do wyboru z całego projektu.
 import { Node, mergeAttributes } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import type { ObjectType } from "./api";
 
 export interface LinkItem {
-  slug: string;
+  /** Nazwa obiektu albo ścieżka pliku lub folderu. */
+  target: string;
   title: string;
-  type: ObjectType;
-  regionTitle: string | null;
+  /** Rodzaj i miejsce. */
+  meta: string;
 }
 
 export interface WikiLinkOptions {
@@ -36,6 +37,7 @@ export const TYPE_LABELS: Partial<Record<ObjectType, string>> = {
   log: "Dziennik",
   expense: "Wydatek",
   contact: "Kontakt",
+  file: "Plik",
 };
 
 export const WikiLink = Node.create<WikiLinkOptions>({
@@ -132,7 +134,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
             .chain()
             .focus()
             .insertContentAt(range, [
-              { type: "wikiLink", attrs: { target: props.slug, label: props.title } },
+              { type: "wikiLink", attrs: { target: props.target, label: safeLabel(props.title) } },
               { type: "text", text: " " },
             ])
             .run();
@@ -143,12 +145,22 @@ export const WikiLink = Node.create<WikiLinkOptions>({
   },
 });
 
-/** Prosta lista podpowiedzi pod kursorem (bez dodatkowych bibliotek). */
+/** Tytuł bez znaków, które zakończyłyby link przed czasem. */
+const safeLabel = (title: string) => title.replace(/[[\]|\s]+/g, " ").trim() || null;
+
+const MAX_HEIGHT = 300;
+/** Odstęp od kursora i od brzegu okna. */
+const GAP = 6;
+const MARGIN = 8;
+
+/** Prosta lista podpowiedzi przy kursorze (bez dodatkowych bibliotek). */
 function popup() {
   let el: HTMLDivElement | null = null;
   let items: LinkItem[] = [];
   let index = 0;
   let pick: (item: LinkItem) => void = () => {};
+  let loading = false;
+  let cursor: SuggestionProps<LinkItem, LinkItem>["clientRect"];
 
   const draw = () => {
     if (!el) return;
@@ -156,7 +168,7 @@ function popup() {
     if (items.length === 0) {
       const empty = document.createElement("div");
       empty.className = "wl-empty";
-      empty.textContent = "Brak pasujących obiektów";
+      empty.textContent = loading ? "Szukam…" : "Brak wyników";
       el.appendChild(empty);
       return;
     }
@@ -169,65 +181,100 @@ function popup() {
       title.textContent = item.title;
       const meta = document.createElement("span");
       meta.className = "wl-meta";
-      meta.textContent = [TYPE_LABELS[item.type], item.regionTitle].filter(Boolean).join(" · ");
+      meta.textContent = item.meta;
       row.append(title, meta);
       row.addEventListener("mousedown", (e) => {
         e.preventDefault();
-        pick(item);
+        if (!loading) pick(item);
       });
       el!.appendChild(row);
     });
   };
 
-  const place = (props: SuggestionProps<LinkItem, LinkItem>) => {
-    const rect = props.clientRect?.();
+  const showActive = () => el?.querySelector(".active")?.scrollIntoView({ block: "nearest" });
+
+  /** Lista zawsze mieści się w oknie: pod kursorem albo, gdy jest tam więcej miejsca, nad nim. */
+  const place = () => {
+    const rect = cursor?.();
     if (!el || !rect) return;
-    el.style.left = `${Math.min(rect.left, window.innerWidth - 300)}px`;
-    el.style.top = `${rect.bottom + 6}px`;
+    const { clientWidth: width, clientHeight: height } = document.documentElement;
+    const full = Math.min(MAX_HEIGHT, el.scrollHeight + el.offsetHeight - el.clientHeight);
+    const below = height - rect.bottom - GAP - MARGIN;
+    const above = rect.top - GAP - MARGIN;
+    const up = full > below && above > below;
+    // Po przewinięciu kursor może być poza oknem, więc liczy się też jego wysokość.
+    const space = Math.min(Math.max(up ? above : below, 60), height - 2 * MARGIN);
+    el.style.maxHeight = `${Math.min(MAX_HEIGHT, space)}px`;
+    const size = el.offsetHeight;
+    const top = up ? rect.top - GAP - size : rect.bottom + GAP;
+    el.style.top = `${Math.max(MARGIN, Math.min(top, height - size - MARGIN))}px`;
+    el.style.left = `${Math.max(MARGIN, Math.min(rect.left, width - el.offsetWidth - MARGIN))}px`;
+  };
+
+  const moved = (e: Event) => {
+    // Przewijanie samej listy jej nie przesuwa.
+    if (e.target !== el) place();
+  };
+
+  const close = () => {
+    el?.remove();
+    el = null;
+    removeEventListener("resize", moved);
+    removeEventListener("scroll", moved, true);
   };
 
   const update = (props: SuggestionProps<LinkItem, LinkItem>) => {
-    items = props.items;
-    index = 0;
-    pick = props.command;
-    draw();
-    place(props);
+    cursor = props.clientRect;
+    loading = props.loading;
+    // W trakcie szukania zostają poprzednie wyniki, żeby lista nie migała.
+    if (!loading || items.length === 0) {
+      items = props.items;
+      index = 0;
+      pick = props.command;
+      draw();
+    }
+    place();
+    showActive();
   };
 
   return {
     onStart(props: SuggestionProps<LinkItem, LinkItem>) {
+      close();
+      items = [];
       el = document.createElement("div");
       el.className = "wl-popup";
       document.body.appendChild(el);
+      addEventListener("resize", moved);
+      addEventListener("scroll", moved, true);
       update(props);
     },
     onUpdate: update,
     onKeyDown({ event }: SuggestionKeyDownProps) {
+      if (!el) return false;
       if (event.key === "ArrowDown" && items.length) {
         index = (index + 1) % items.length;
         draw();
+        showActive();
         return true;
       }
       if (event.key === "ArrowUp" && items.length) {
         index = (index - 1 + items.length) % items.length;
         draw();
+        showActive();
         return true;
       }
       if ((event.key === "Enter" || event.key === "Tab") && items[index]) {
-        pick(items[index]);
+        // Poprzednie wyniki mogą już nie pasować do wpisanego tekstu.
+        if (!loading) pick(items[index]);
         return true;
       }
       if (event.key === "Escape") {
-        el?.remove();
-        el = null;
+        close();
         return true;
       }
       return false;
     },
-    onExit() {
-      el?.remove();
-      el = null;
-    },
+    onExit: close,
   };
 }
 
