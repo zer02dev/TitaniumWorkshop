@@ -139,9 +139,16 @@
   function addVariant() {
     vs = [...vs, { name: "", cost: null, pros: "", cons: "", link: "" }];
     tick().then(() => {
-      const inputs = document.querySelectorAll<HTMLInputElement>(".variants .v-name");
+      const inputs = document.querySelectorAll<HTMLTextAreaElement>(".variants .v-name");
       inputs[inputs.length - 1]?.focus();
     });
+  }
+
+  /** Enter kończy edycję. Nową linię (Shift+Enter) mogą mieć tylko plusy i minusy. */
+  function onCellKey(e: KeyboardEvent, multiline: boolean) {
+    if (e.key !== "Enter" || e.isComposing || (multiline && e.shiftKey)) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).blur();
   }
 
   function removeVariant(i: number) {
@@ -176,6 +183,25 @@
     if (slug) links?.open(slug);
   }
 </script>
+
+<!-- Pole, które zawija tekst i rośnie razem z nim (wysokość daje ukryta kopia tekstu). -->
+{#snippet textCell(v: Variant, key: "name" | "pros" | "cons", label: string, placeholder: string)}
+  <span class="v-cell text-cell" data-text={v[key] || placeholder}>
+    <textarea
+      class="cell"
+      class:v-name={key === "name"}
+      rows="1"
+      aria-label={label}
+      {placeholder}
+      bind:value={
+        () => v[key],
+        (text) => (v[key] = key === "name" ? text.replace(/\s*\n\s*/g, " ") : text)
+      }
+      onkeydown={(e) => onCellKey(e, key !== "name")}
+      onblur={saveVariants}
+    ></textarea>
+  </span>
+{/snippet}
 
 <div use:edit.track class="detail" class:expanded>
   <div class="head">
@@ -330,20 +356,23 @@
               >
                 {#if v.name && v.name === pick}<Icon name="check" size={12} />{/if}
               </button>
-              <input class="cell v-name" bind:value={v.name} onblur={saveVariants} placeholder="Nazwa" />
-              <input
-                class="cell num"
-                inputmode="decimal"
-                value={v.cost ?? ""}
-                onchange={(e) => {
-                  v.cost = toNumber((e.currentTarget as HTMLInputElement).value);
-                  saveVariants();
-                }}
-                placeholder={currencySymbol()}
-              />
-              <input class="cell" bind:value={v.pros} onblur={saveVariants} placeholder="+" />
-              <input class="cell" bind:value={v.cons} onblur={saveVariants} placeholder="–" />
-              <span class="link-cell">
+              {@render textCell(v, "name", "Wariant", "Nazwa")}
+              <label class="v-cell">
+                <input
+                  class="cell num"
+                  inputmode="decimal"
+                  aria-label="Koszt"
+                  value={v.cost ?? ""}
+                  onchange={(e) => {
+                    v.cost = toNumber((e.currentTarget as HTMLInputElement).value);
+                    saveVariants();
+                  }}
+                  placeholder={currencySymbol()}
+                />
+              </label>
+              {@render textCell(v, "pros", "Plusy", "+")}
+              {@render textCell(v, "cons", "Minusy", "–")}
+              <span class="v-cell link-cell">
                 <input class="cell" bind:value={v.link} onblur={saveVariants} placeholder="https://" />
                 {#if /^https?:\/\//.test(v.link)}
                   <a href={v.link} target="_blank" rel="noreferrer" title="Otwórz link"><Icon name="link" size={13} /></a>
@@ -543,6 +572,22 @@
     gap: 28px;
   }
 
+  /* Wysoka tabela wydłuża panel, a długa notatka przewija się w swoim polu. */
+  .detail.expanded {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .expanded .body-area,
+  .expanded .main-col {
+    min-height: auto;
+  }
+
+  .expanded .field.grow {
+    flex: 1 0 200px;
+    min-height: 0;
+  }
+
   .expanded .meta-col {
     padding-right: 28px;
     border-right: 1px solid var(--line);
@@ -731,10 +776,10 @@
   }
 
   .v-row {
-    min-width: 600px;
+    min-width: 520px;
     display: grid;
     grid-template-columns: 30px minmax(110px, 1.3fr) 90px minmax(90px, 1.4fr) minmax(90px, 1.4fr) minmax(70px, 1fr) 30px;
-    align-items: center;
+    align-items: stretch;
     border-bottom: 1px solid var(--line);
     background: var(--surface);
   }
@@ -753,6 +798,15 @@
 
   .v-row.picked {
     background: #eef6f0;
+  }
+
+  /* W wysokim wierszu przyciski zostają przy pierwszej linii tekstu. */
+  .v-row > .pick {
+    margin-top: 8px;
+  }
+
+  .v-row > .small-btn {
+    margin-top: 5px;
   }
 
   .pick {
@@ -778,19 +832,52 @@
     background: #4c8a5f;
   }
 
+  .v-cell {
+    min-width: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .v-cell:has(.cell:focus) {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 2px var(--accent-soft);
+  }
+
   .cell {
     width: 100%;
     min-width: 0;
     padding: 6px;
     border: none;
-    border-left: 1px solid var(--line);
     background: transparent;
   }
 
   .cell:focus {
     outline: none;
-    background: var(--surface);
-    box-shadow: inset 0 0 0 2px var(--accent-soft);
+  }
+
+  .text-cell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .text-cell::after {
+    content: attr(data-text) " ";
+    visibility: hidden;
+  }
+
+  .text-cell > textarea {
+    resize: none;
+    overflow: hidden;
+  }
+
+  .text-cell::after,
+  .text-cell > textarea {
+    grid-area: 1 / 1;
+    padding: 6px;
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .cell.num {
@@ -799,13 +886,12 @@
 
   .link-cell {
     display: flex;
-    align-items: center;
-    min-width: 0;
+    align-items: flex-start;
   }
 
   .link-cell a {
     display: inline-flex;
-    padding: 0 6px;
+    padding: 9px 6px 0;
     color: var(--accent);
   }
 
