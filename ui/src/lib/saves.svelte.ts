@@ -4,6 +4,7 @@
 // zmienił się w międzyczasie albo zapis się nie udał, zmiana nie przepada:
 // trafia do `unsaved` (także do localStorage, więc przetrwa restart),
 // a użytkownik wybiera, co zachować.
+import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { readText } from "./files";
 import { backend, isConflict, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
@@ -103,7 +104,9 @@ const pending = new SvelteMap<string, number>();
 
 function enqueue<T>(root: string, path: string, job: () => Promise<T>): Promise<T> {
   const key = `${root}\n${path}`;
-  pending.set(key, (pending.get(key) ?? 0) + 1);
+  // Zapis może ruszyć w trakcie usuwania widoku (znikające pole traci fokus).
+  // Bez `untrack` Svelte rzuca wtedy błąd, zanim zmiana trafi do kolejki.
+  untrack(() => pending.set(key, (pending.get(key) ?? 0) + 1));
   const result = (queues.get(key) ?? Promise.resolve()).then(job, job);
   const tail = result
     .catch(() => {})
@@ -272,7 +275,7 @@ export function createEdit<T extends ObjectData | null>(
   function advance(path: string, patch: ObjectPatch) {
     if (last?.path !== path) return;
     last = applied(last, patch);
-    revision++;
+    untrack(() => revision++);
   }
 
   return {
@@ -296,11 +299,16 @@ export function createEdit<T extends ObjectData | null>(
     /** Akcja Svelte: śledzi, czy użytkownik pisze w formularzu. */
     track(el: HTMLElement) {
       node = el;
-      const onIn = (e: FocusEvent) => (typing = isField(e.target));
+      /** Pole, które ma fokus. */
+      let field: HTMLElement | null = null;
+      // Te zdarzenia przychodzą też w trakcie usuwania widoku (zob. enqueue).
+      const onIn = (e: FocusEvent) => {
+        field = isField(e.target) ? (e.target as HTMLElement) : null;
+        untrack(() => (typing = field !== null));
+      };
       const onOut = (e: FocusEvent) => {
-        const next = isField(e.relatedTarget) && el.contains(e.relatedTarget as Node);
-        // Znikający przycisk też traci fokus, a Svelte nie pozwala wtedy nic zapisać.
-        if (next !== typing) typing = next;
+        field = null;
+        untrack(() => (typing = isField(e.relatedTarget) && el.contains(e.relatedTarget as Node)));
       };
       el.addEventListener("focusin", onIn);
       el.addEventListener("focusout", onOut);
@@ -309,6 +317,11 @@ export function createEdit<T extends ObjectData | null>(
         destroy() {
           el.removeEventListener("focusin", onIn);
           el.removeEventListener("focusout", onOut);
+          // WebKit nie zgłasza utraty fokusu, gdy pole znika razem z formularzem, więc pole
+          // nie zapisałoby zmiany. Teraz Svelte podaje jeszcze poprzednie wartości, czyli
+          // właściwy obiekt. Pomijamy pole usunięte wcześniej (np. skasowany wiersz)
+          // i edytor tekstu, który sam zapisuje treść przy zamykaniu.
+          if (field && el.contains(field) && !field.closest(".ProseMirror")) field.dispatchEvent(new FocusEvent("blur"));
           typing = false;
         },
       };

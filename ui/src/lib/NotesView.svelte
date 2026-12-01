@@ -130,9 +130,17 @@
     if (selectedPath === path) selectedPath = null;
   }
 
+  /** Notatka, której tytuł jest edytowany. */
+  let titled: ObjectData | null = null;
+
   function saveTitle() {
-    if (!selected) return;
     const t = title.trim();
+    if (!selected) {
+      // Notatka zniknęła w trakcie pisania (np. inny region albo usunięcie z zewnątrz).
+      if (titled && t && t !== titled.title) save(titled.path, { title: t }, { title: titled.title });
+      titled = null;
+      return;
+    }
     if (!t) {
       title = selected.title;
       return;
@@ -203,56 +211,60 @@
     </div>
   </aside>
 
-  <section use:edit.track class="card page">
+  <section class="card page">
     {#if error}
       <div class="alert small"><Icon name="warning" size={14} /> {error}</div>
     {/if}
     {#if selected}
-      <div class="page-head">
-        <span class="tag">Notatka</span>
-        <span class="page-meta small faint">
-          {#if updated(selected)}Zmieniona {shortDate(updated(selected))} ·{/if}
-          <code title={selected.path}>{selected.path}</code>
-        </span>
-        {#if confirmDelete}
-          <span class="confirm">
-            <button class="btn danger" onclick={() => remove(selected.path)}>Usuń</button>
-            <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+      <!-- Znika razem z notatką, więc pole tytułu zdąży zapisać zmianę (zob. createEdit). -->
+      <div class="form" use:edit.track>
+        <div class="page-head">
+          <span class="tag">Notatka</span>
+          <span class="page-meta small faint">
+            {#if updated(selected)}Zmieniona {shortDate(updated(selected))} ·{/if}
+            <code title={selected.path}>{selected.path}</code>
           </span>
-        {:else}
-          <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
-            <Icon name="trash" size={15} />
-          </button>
-        {/if}
-      </div>
+          {#if confirmDelete}
+            <span class="confirm">
+              <button class="btn danger" onclick={() => remove(selected.path)}>Usuń</button>
+              <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+            </span>
+          {:else}
+            <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+              <Icon name="trash" size={15} />
+            </button>
+          {/if}
+        </div>
 
-      <input
-        class="title"
-        bind:this={titleInput}
-        bind:value={title}
-        onblur={saveTitle}
-        onkeydown={(e) => {
-          if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
-          if (e.key === "Escape") {
-            title = selected.title;
-            (e.currentTarget as HTMLInputElement).blur();
-          }
-        }}
-      />
+        <input
+          class="title"
+          bind:this={titleInput}
+          bind:value={title}
+          onfocus={() => (titled = selected)}
+          onblur={saveTitle}
+          onkeydown={(e) => {
+            if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+            if (e.key === "Escape") {
+              title = selected.title;
+              (e.currentTarget as HTMLInputElement).blur();
+            }
+          }}
+        />
 
-      <div class="editor">
-        {#key selected.id}
-          <RichText
-            path={selected.path}
-            source={selected.body}
-            placeholder="Pisz… wpisz [[ żeby podlinkować zadanie, część albo inną notatkę"
-            onsave={edit.saveBody}
-          />
-        {/key}
-      </div>
+        <div class="editor">
+          {#key selected.id}
+            <RichText
+              path={selected.path}
+              source={selected.body}
+              placeholder="Pisz… wpisz [[ żeby podlinkować zadanie, część albo inną notatkę"
+              onsave={edit.saveBody}
+            />
+          {/key}
+        </div>
 
-      <div class="page-foot">
-        <Backlinks slug={selected.slug} />
+        <div class="page-foot">
+          <Backlinks slug={selected.slug} />
+        </div>
       </div>
     {:else}
       <div class="placeholder muted">
@@ -405,6 +417,10 @@
     gap: 12px;
     min-height: 0;
     padding: 16px 24px 14px;
+  }
+
+  .form {
+    display: contents;
   }
 
   .page-head {

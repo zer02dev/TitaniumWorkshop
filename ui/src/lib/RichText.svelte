@@ -1,7 +1,7 @@
 <script lang="ts">
   // Edytor tekstu z formatowaniem (TipTap). Na wejściu i wyjściu jest Markdown,
   // więc w pliku zostaje czytelny tekst, a w apce widać formatowanie.
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { Editor } from "@tiptap/core";
   import StarterKit from "@tiptap/starter-kit";
   import { Markdown } from "@tiptap/markdown";
@@ -83,12 +83,19 @@
     if (!editor || editor.isDestroyed) return;
     const md = serialize(editor);
     if (md === baseline) return;
-    const base = baseSource;
-    const next = compose(base, md);
+    const before = { baseline, lastValue, baseSource };
+    const next = compose(baseSource, md);
     baseline = md;
     lastValue = extract(next);
     baseSource = next;
-    onsave(ownPath, next, base);
+    try {
+      // Edytor może znikać: wtedy Svelte pozwala zmieniać stan tylko w `untrack`.
+      untrack(() => onsave(ownPath, next, before.baseSource));
+    } catch (e) {
+      // Zapis nie ruszył, więc tekst nadal jest niezapisany.
+      ({ baseline, lastValue, baseSource } = before);
+      throw e;
+    }
   }
 
   /** Zapisuje pliki w vaulcie i wstawia je do treści jako ![[ścieżka]]. */
@@ -130,7 +137,7 @@
   const realFiles = (list: FileList | null | undefined) => [...(list ?? [])].filter((f) => f.size > 0);
 
   function onEditingMath(open: boolean) {
-    editingMath = open;
+    untrack(() => (editingMath = open));
     if (!open) queueMicrotask(flush);
   }
 
@@ -224,11 +231,15 @@
         }
       },
       onFocus: () => {
-        focused = true;
+        untrack(() => (focused = true));
       },
       onBlur: () => {
-        flush();
-        focused = false;
+        // Nieudany zapis nie może zostawić edytora w stanie „pisze”.
+        try {
+          flush();
+        } finally {
+          untrack(() => (focused = false));
+        }
       },
     });
     return registerEditor(flush);

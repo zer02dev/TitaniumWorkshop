@@ -209,6 +209,8 @@
 
   onDestroy(() => {
     unregister();
+    // WebKit nie zgłasza utraty fokusu, gdy pole karty znika razem z tablicą.
+    if (editing) commitEdit();
     flush();
   });
 
