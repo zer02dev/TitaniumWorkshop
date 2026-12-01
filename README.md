@@ -86,7 +86,7 @@ Across all modules:
                  +---------------+---------------+
                                  |
                  +---------------v---------------+
-                 |   Your vault: Markdown + YAML |  iCloud / Syncthing / Git / ...
+                 |   Your vault: Markdown + YAML |  iCloud / Git / ...
                  +-------------------------------+
 ```
 
