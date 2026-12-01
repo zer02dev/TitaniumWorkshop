@@ -124,12 +124,14 @@ impl StateStore for DiskStore {
                 None => return Err(corrupted("błędny wpis w środku dziennika")),
             }
         }
-        let file = OpenOptions::new().append(true).open(&path)?;
         if valid < bytes.len() as u64 {
             // Nowy wpis nie może się skleić z urwanym.
+            // Windows nie pozwala skrócić pliku otwartego tylko do dopisywania.
+            let file = OpenOptions::new().write(true).open(&path)?;
             file.set_len(valid)?;
             file.sync_all()?;
         }
+        let file = OpenOptions::new().append(true).open(&path)?;
         self.journal = Some(Journal { file, len: valid });
         Ok(Some(state))
     }
