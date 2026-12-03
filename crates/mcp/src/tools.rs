@@ -8,12 +8,12 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use titanium_core::fsutil::{create_vault_lock, lock_vault};
-use titanium_core::links::object_links;
+use titanium_core::links::{extract_links, object_links};
 use titanium_core::vault::AGENTS_MD;
 use titanium_core::{frontmatter, Object, ObjectBase, ObjectPatch, ObjectType, Vault};
 
@@ -164,6 +164,30 @@ fn objects(vault: &Vault) -> Result<Vec<Object>, String> {
     Ok(objects)
 }
 
+/// Nazwy (slugi) wszystkich obiektów projektu. Plik z błędem też istnieje.
+fn slugs(vault: &Vault, project: &str) -> Result<HashSet<String>, String> {
+    let report = vault.scan().map_err(text)?;
+    let paths = report.objects.iter().map(rel_path).chain(report.errors.into_iter().map(|e| e.path));
+    let slug = |path: String| Some(path.rsplit('/').next()?.strip_suffix(".md")?.to_lowercase());
+    Ok(paths.filter(|p| project_of(p) == project).filter_map(slug).collect())
+}
+
+/// Krok planu, którego zadania już nie ma (np. jest w koszu). Aplikacja też
+/// go nie pokazuje, ale zostawia w pliku, bo zadanie może jeszcze wrócić.
+fn is_gone(step: &serde_yaml::Value, slugs: &HashSet<String>) -> bool {
+    let links = step.get("task").and_then(|t| t.as_str()).map(extract_links).unwrap_or_default();
+    links.first().is_some_and(|slug| !slugs.contains(slug))
+}
+
+/// Usuwa z odpowiedzi kroki nieistniejących zadań.
+fn hide_gone_steps(obj: &mut Object, slugs: &HashSet<String>) {
+    if let (ObjectType::Plan, Some(serde_yaml::Value::Sequence(steps))) =
+        (obj.meta.object_type, obj.meta.extra.get_mut("steps"))
+    {
+        steps.retain(|s| !is_gone(s, slugs));
+    }
+}
+
 pub fn version(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
@@ -173,7 +197,7 @@ pub fn load(vault: &Vault, rel: &str) -> Result<(Object, String), String> {
     check_path(vault, rel)?;
     let full = vault.resolve(rel).map_err(text)?;
     let src = fs::read_to_string(full).map_err(|e| match e.kind() {
-        ErrorKind::NotFound => format!("Nie ma pliku {rel}"),
+        ErrorKind::NotFound => format!("Nie ma pliku {rel}. Mógł zostać usunięty albo dostać nową nazwę (zob. list_objects lub search)"),
         _ => e.to_string(),
     })?;
     let (meta, body) = frontmatter::parse(&src).map_err(text)?;
@@ -237,10 +261,17 @@ fn list_objects(vault: &Vault, args: ListArgs) -> ToolResult {
         .filter(|o| args.object_type.is_none_or(|t| o.meta.object_type == t))
         .filter(|o| args.status.as_deref().is_none_or(|s| o.meta.status.as_deref().unwrap_or("") == s))
         .collect();
-    let page: Vec<Value> = found
+    let mut known: BTreeMap<String, HashSet<String>> = BTreeMap::new();
+    let mut shown: Vec<Object> = found.iter().skip(args.offset).take(limit).cloned().collect();
+    for plan in shown.iter_mut().filter(|o| o.meta.object_type == ObjectType::Plan) {
+        let project = project_of(&rel_path(plan)).to_string();
+        if !known.contains_key(&project) {
+            known.insert(project.clone(), slugs(vault, &project)?);
+        }
+        hide_gone_steps(plan, &known[&project]);
+    }
+    let page: Vec<Value> = shown
         .iter()
-        .skip(args.offset)
-        .take(limit)
         .map(|o| {
             let path = rel_path(o);
             json!({
@@ -267,8 +298,15 @@ fn search(vault: &Vault, args: SearchArgs) -> ToolResult {
 }
 
 fn read_object(vault: &Vault, rel: &str) -> ToolResult {
-    let (obj, version) = load(vault, rel)?;
+    let (mut obj, version) = load(vault, rel)?;
     let slug = obj.slug().to_lowercase();
+    let known = slugs(vault, project_of(rel))?;
+    hide_gone_steps(&mut obj, &known);
+    let mut missing: Vec<String> = object_links(&obj);
+    // Linki ze ścieżką albo rozszerzeniem prowadzą do plików, a nie do obiektów.
+    missing.retain(|link| !link.contains(['/', '.']) && !known.contains(link));
+    missing.sort();
+    missing.dedup();
     let mentioned_in: Vec<_> = objects(vault)?
         .iter()
         .filter(|o| project_of(&rel_path(o)) == project_of(rel) && o.path != obj.path)
@@ -276,7 +314,7 @@ fn read_object(vault: &Vault, rel: &str) -> ToolResult {
         .map(Object::to_ref)
         .collect();
     let object = serde_json::to_value(obj.to_data()).map_err(text)?;
-    Ok(json!({ "version": version, "object": object, "mentioned_in": mentioned_in }))
+    Ok(json!({ "version": version, "object": object, "mentioned_in": mentioned_in, "missing_links": missing }))
 }
 
 fn budget_summary(vault: &Vault, args: BudgetArgs) -> ToolResult {
@@ -415,11 +453,19 @@ fn update_object(vault: &Vault, args: UpdateArgs) -> ToolResult {
     if let Some(status) = &args.status {
         check_status(obj.meta.object_type, Some(status.as_str()).filter(|s| !s.is_empty()))?;
     }
+    let mut fields = check_fields(args.fields)?;
+    // AI nie widzi ukrytych kroków, więc jej zmiana nie może ich skasować.
+    if let (ObjectType::Plan, Some(serde_yaml::Value::Sequence(new))) = (obj.meta.object_type, fields.get_mut("steps")) {
+        let known = slugs(vault, project_of(&args.path))?;
+        let old = obj.meta.extra.get("steps").and_then(|s| s.as_sequence()).into_iter().flatten();
+        let hidden: Vec<_> = old.filter(|s| is_gone(s, &known) && !new.contains(s)).cloned().collect();
+        new.extend(hidden);
+    }
     let patch = ObjectPatch {
         title: args.title.as_deref().map(check_title).transpose()?,
         status: args.status,
         body: args.body.as_deref().map(check_body).transpose()?,
-        fields: check_fields(args.fields)?,
+        fields,
         base: None,
     };
     apply(vault, obj, patch)
@@ -462,13 +508,15 @@ fn apply(vault: &Vault, obj: Object, mut patch: ObjectPatch) -> ToolResult {
     let fields = patch.fields.keys().map(|key| (key.clone(), now(key))).collect();
     let rel = rel_path(&obj);
     patch.base = Some(ObjectBase {
+        id: Some(obj.meta.id.clone()),
         title: Some(obj.meta.title.clone()),
         status: Some(obj.meta.status.clone().unwrap_or_default()),
         fields,
         body: Some(obj.body.clone()),
     });
-    vault.update_object(&rel, patch).map_err(text)?;
-    saved(vault, &rel)
+    // Po zmianie tytułu plik ma nową nazwę.
+    let updated = vault.update_object(&rel, patch).map_err(text)?;
+    saved(vault, &rel_path(&updated))
 }
 
 /// Nowa wersja pozwala od razu wprowadzić kolejną zmianę.
@@ -603,7 +651,8 @@ pub fn list() -> Value {
                 "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Domyślnie 20" }
             }), &["query"]),
         tool("read_object", "Odczytaj obiekt", true,
-            "Zwraca pola, pełną treść Markdown, obiekty z linkami do tego pliku (mentioned_in) i version. \
+            "Zwraca pola, pełną treść Markdown, obiekty z linkami do tego pliku (mentioned_in), linki do \
+             nieistniejących lub usuniętych obiektów (missing_links) i version. \
              Wywołaj przed każdą zmianą pliku, chyba że masz version z jego ostatniego zapisu.",
             json!({ "path": path }), &["path"]),
         tool("budget_summary", "Podsumowanie budżetu", true,
@@ -627,7 +676,7 @@ pub fn list() -> Value {
              Jeśli plik zmienił się od odczytu, niczego nie zapisuje. Wtedy odczytaj go ponownie.",
             json!({
                 "path": path, "version": version,
-                "title": string("Nowy tytuł. Nazwa pliku i linki się nie zmienią"),
+                "title": string("Nowy tytuł. Zmienia też nazwę pliku i linki do niego, więc potem używaj path z odpowiedzi"),
                 "status": string("Nowy status z vault_guide. Pusty tekst usuwa status, jeśli typ na to pozwala"),
                 "body": string("Cała nowa treść Markdown bez frontmattera"),
                 "fields": fields

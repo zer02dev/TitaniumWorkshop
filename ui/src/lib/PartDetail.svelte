@@ -33,6 +33,7 @@
     (path, patch, base) => onsave(path, patch, base),
   );
   const part = $derived(edit.current);
+  const openedId = $derived(part.id);
 
   // Pola tekstowe edytowane w formularzu: klucz w pliku → etykieta.
   const TEXT_FIELDS = [
@@ -66,6 +67,8 @@
   });
 
   $effect(() => {
+    // Kolejny nowy obiekt może się otworzyć w tym samym panelu.
+    void openedId;
     const input = titleInput;
     if (autofocus && input) {
       tick().then(() => {
@@ -218,6 +221,7 @@
       {#key part.id}
         <RichText
           path={part.path}
+          id={part.id}
           source={part.body}
           placeholder="Uwagi, wymiary, zamienniki… wpisz [[ żeby podlinkować"
           onsave={edit.saveBody}

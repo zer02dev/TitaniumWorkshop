@@ -3,7 +3,7 @@
 // dla innych plików (np. PDF): mały "chip" z nazwą.
 import { Node } from "@tiptap/core";
 import { iconSvg } from "./icons";
-import { fileName, fileUrl, isImage, openLightbox } from "./files";
+import { PREVIEW, fileName, fileUrl, isImage, openLightbox, smallUrl } from "./files";
 
 const EMBED_RE = /^!\[\[([^\]|\n]+?)(?:\|([^\]\n]+?))?\]\]/;
 
@@ -74,10 +74,11 @@ export const Embed = Node.create({
         img.alt = fileName(target);
         img.title = `${fileName(target)} · kliknij, żeby powiększyć`;
         img.draggable = false;
+        img.decoding = "sync";
         const width = Number(node.attrs.alias);
         if (Number.isFinite(width) && width > 0) img.style.width = `${Math.min(width, 2000)}px`;
         dom.appendChild(img);
-        fileUrl(target).then(
+        smallUrl(target, PREVIEW).then(
           (url) => (img.src = url),
           () => {
             dom.classList.add("missing");

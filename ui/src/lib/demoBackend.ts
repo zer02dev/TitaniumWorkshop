@@ -510,6 +510,52 @@ let demoAgentsCurrent = false;
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((cb) => cb());
 
+/** Jak `locate` w rdzeniu: obiekt o danym `id`, nawet gdy plik ma już inną nazwę. */
+function locate(path: string, id?: string): ObjectData {
+  const dir = path.slice(0, path.lastIndexOf("/") + 1);
+  const at = objects.find((o) => o.path === path);
+  if (at && (!id || at.id === id)) return at;
+  const moved = id ? objects.find((o) => o.id === id && o.path.startsWith(dir)) : undefined;
+  if (moved) return moved;
+  throw new Error(at ? "konflikt zapisu: pod tą nazwą jest teraz inny obiekt" : `Nie znaleziono: ${path}`);
+}
+
+function nameSource(o: ObjectData): string {
+  const date = String(o.fields.date ?? o.fields.created ?? "").slice(0, 10);
+  return o.object_type === "log" && date && !o.title.startsWith(date) ? `${date} ${o.title}` : o.title;
+}
+
+/** Nowa nazwa pliku (bez `.md`) albo `null`, gdy obecna pasuje do tytułu. */
+function newName(o: ObjectData): string | null {
+  const wanted = slugify(nameSource(o));
+  const taken = (slug: string) => objects.some((x) => x !== o && x.project === o.project && x.slug === slug);
+  if (o.object_type === "file" || o.slug === wanted) return null;
+  if (taken(wanted) && o.slug.startsWith(`${wanted}-`) && /^\d+$/.test(o.slug.slice(wanted.length + 1))) return null;
+  let slug = wanted;
+  for (let n = 2; taken(slug); n++) slug = `${wanted}-${n}`;
+  return slug;
+}
+
+/** Jak `rename_to_title` w rdzeniu: nowa nazwa pliku i linki do niego. */
+function renameToTitle(o: ObjectData) {
+  const slug = newName(o);
+  if (!slug) return;
+  const [oldSlug, oldPath] = [o.slug.toLowerCase(), o.path];
+  o.slug = slug;
+  o.path = oldPath.replace(/[^/]+$/, `${slug}.md`);
+  const relink = (text: string) =>
+    text.replace(/\[\[([^\]|#\n\\]+)/g, (all, target: string) =>
+      target.trim().toLowerCase() === oldSlug ? all.replace(target.trim(), slug) : all,
+    );
+  for (const x of objects.filter((x) => x.project === o.project)) {
+    x.body = relink(x.body);
+    x.fields = JSON.parse(relink(JSON.stringify(x.fields)));
+  }
+  for (const [key, text] of canvases) {
+    canvases.set(key, relink(text).replaceAll(JSON.stringify(oldPath), JSON.stringify(o.path)));
+  }
+}
+
 /** Jak `check_base` w rdzeniu: zmieniane wartości muszą być takie jak na początku edycji. */
 function checkBase(o: ObjectData, patch: ObjectPatch) {
   const base = patch.base;
@@ -656,15 +702,13 @@ export const demoBackend: Backend = {
     changed();
     return clone(o);
   },
-  async read(path) {
-    const o = objects.find((x) => x.path === path);
-    if (!o) throw new Error(`Nie znaleziono: ${path}`);
-    return clone(o);
+  async read(path, id) {
+    return clone(locate(path, id));
   },
   async update(path, patch: ObjectPatch) {
-    const o = objects.find((x) => x.path === path);
-    if (!o) throw new Error(`Nie znaleziono: ${path}`);
+    const o = locate(path, patch.base?.id);
     checkBase(o, patch);
+    const before = nameSource(o);
     if (patch.title !== undefined) {
       if (!patch.title.trim()) throw new Error("tytuł nie może być pusty");
       o.title = patch.title.trim();
@@ -676,13 +720,25 @@ export const demoBackend: Backend = {
       else o.fields[k] = v;
     }
     o.fields.updated = new Date().toISOString().slice(0, 19) + "Z";
+    if (nameSource(o) !== before) renameToTitle(o);
     changed();
     return clone(o);
   },
-  async remove(path, _root, drafts) {
-    const gone = objects.find((o) => o.path === path);
-    objects = objects.filter((o) => o.path !== path);
-    if (gone) trashUnused(gone.body, path, drafts);
+  async misnamed() {
+    return objects.flatMap((o) => {
+      const name = newName(o);
+      return name ? [{ title: o.title, path: o.path, name: `${name}.md` }] : [];
+    });
+  },
+  async fixNames(paths) {
+    for (const path of paths) renameToTitle(locate(path));
+    changed();
+    return [];
+  },
+  async remove(path, id, _root, drafts) {
+    const gone = locate(path, id);
+    objects = objects.filter((o) => o !== gone);
+    trashUnused(gone.body, gone.path, drafts);
     changed();
   },
   async listProject(project, objectType) {

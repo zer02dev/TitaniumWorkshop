@@ -102,8 +102,9 @@ const queues = new Map<string, Promise<unknown>>();
 /** Liczba trwających zapisów pliku. */
 const pending = new SvelteMap<string, number>();
 
-function enqueue<T>(root: string, path: string, job: () => Promise<T>): Promise<T> {
-  const key = `${root}\n${path}`;
+/** `target` to `id` obiektu (nie zmienia się razem z nazwą pliku) albo ścieżka. */
+function enqueue<T>(root: string, target: string, job: () => Promise<T>): Promise<T> {
+  const key = `${root}\n${target}`;
   // Zapis może ruszyć w trakcie usuwania widoku (znikające pole traci fokus).
   // Bez `untrack` Svelte rzuca wtedy błąd, zanim zmiana trafi do kolejki.
   untrack(() => pending.set(key, (pending.get(key) ?? 0) + 1));
@@ -124,11 +125,29 @@ function enqueue<T>(root: string, path: string, job: () => Promise<T>): Promise<
 }
 
 /** Plik ma trwający zapis albo niezapisane zmiany: nie podmieniamy go w edytorze. */
-export function isHeld(path: string): boolean {
-  return (
-    pending.has(`${unsaved.root}\n${path}`) ||
-    unsaved.list.some((d) => d.path === path && d.root === unsaved.root)
-  );
+export function isHeld(path: string, id: string): boolean {
+  return pending.has(`${unsaved.root}\n${id}`) || hasDraft(path, id);
+}
+
+/** Czy obiekt ma niezapisane zmiany. */
+export function hasDraft(path: string, id: string): boolean {
+  return unsaved.list.some((d) => d.kind === "object" && isDraftOf(d, unsaved.root, path, id));
+}
+
+/** Starą ścieżkę mógł zająć inny obiekt, a starsze wersje nie zapisywały `id`. */
+const isDraftOf = (d: ObjectDraft, root: string, path: string, id: string | undefined) =>
+  d.root === root && d.path === path && (!d.base.id || !id || d.base.id === id);
+
+/** Zmiany nazw plików zrobione przez zapis tytułu: vault, stara i nowa ścieżka, `id`. */
+const renames = new Set<string>();
+const renameKey = (root: string, from: string, to: string, id: string) => [root, from, to, id].join("\n");
+
+/** Po zmianie nazwy pliku niezapisane zmiany też wskazują nową ścieżkę. */
+function onRenamed(root: string, from: string, saved: ObjectData) {
+  if (saved.path === from) return;
+  renames.add(renameKey(root, from, saved.path, saved.id));
+  const moved = (d: Draft) => d.kind === "object" && d.base.id === saved.id && isDraftOf(d, root, from, saved.id);
+  if (unsaved.list.some(moved)) setDrafts(unsaved.list.map((d) => (moved(d) ? { ...d, path: saved.path } : d)));
 }
 
 // --- Otwarte edytory ---
@@ -149,12 +168,13 @@ export async function settle() {
 }
 
 /** Przenosi do kosza obiekt albo tablicę razem z ich nieużywanymi zdjęciami. */
-export async function trash(path: string) {
+export async function trash(path: string, id?: string) {
   const root = unsaved.root;
   // Zdjęcie mogło właśnie trafić do innej notatki, która nie jest jeszcze zapisana.
   await settle();
   const drafts = JSON.stringify(unsaved.list.filter((d) => d.root === root));
-  await (path.endsWith(".canvas") ? backend.deleteCanvas : backend.remove)(path, root, drafts);
+  if (id) await backend.remove(path, id, root, drafts);
+  else await backend.deleteCanvas(path, root, drafts);
 }
 
 // --- Obiekty ---
@@ -163,7 +183,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 
 /** Wartości obiektu, które zmienia `patch`: punkt wyjścia do zapisu. */
 export function baseOf(obj: ObjectData, patch: ObjectPatch): ObjectBase {
-  const base: ObjectBase = {};
+  const base: ObjectBase = { id: obj.id };
   if (patch.title !== undefined) base.title = obj.title;
   if (patch.status !== undefined) base.status = obj.status ?? "";
   if (patch.body !== undefined) base.body = obj.body;
@@ -219,11 +239,11 @@ export function saveObject(
   const root = unsaved.root;
   const patch = $state.snapshot(patchIn) as ObjectPatch;
   const startedFrom = $state.snapshot(baseIn) as ObjectBase;
-  return enqueue(root, path, async () => {
+  return enqueue(root, startedFrom.id ?? path, async () => {
     let base = startedFrom;
     let previous: string | undefined;
     for (const d of unsaved.list) {
-      if (d.kind !== "object" || d.root !== root || d.path !== path) continue;
+      if (d.kind !== "object" || !isDraftOf(d, root, path, startedFrom.id)) continue;
       const merged = continued(d, patch, startedFrom);
       if (merged) {
         base = merged;
@@ -234,6 +254,7 @@ export function saveObject(
     try {
       const saved = await backend.update(path, { ...patch, base }, root);
       if (previous) discardDraft(previous);
+      onRenamed(root, path, saved);
       return saved;
     } catch (e) {
       keepDraft({ ...draftInfo(root, path, e, previous), kind: "object", patch, base }, previous);
@@ -267,13 +288,23 @@ export function createEdit<T extends ObjectData | null>(
     const next = get();
     // Pole mogło zniknąć bez zdarzenia focusout (np. usunięty wiersz).
     const busy = typing && !!node?.contains(document.activeElement);
-    if (next && last?.id === next.id && last.path === next.path && (busy || isHeld(next.path))) return last as T;
+    if (next && last?.id === next.id && (busy || isHeld(next.path, next.id))) {
+      if (last.path === next.path) return last as T;
+      // Zapis tytułu zmienił nazwę pliku, ale edycja tego samego obiektu trwa dalej.
+      // Lista wczytana przed zapisem może na chwilę wrócić do starej ścieżki.
+      const { path } = last;
+      const renamed = (from: string, to: string) => renames.has(renameKey(unsaved.root, from, to, next.id));
+      if (renamed(path, next.path) || renamed(next.path, path)) {
+        last = { ...last, path: next.path, slug: next.slug };
+        return last as T;
+      }
+    }
     last = next;
     return next;
   });
 
-  function advance(path: string, patch: ObjectPatch) {
-    if (last?.path !== path) return;
+  function advance(id: string, patch: ObjectPatch) {
+    if (last?.id !== id) return;
     last = applied(last, patch);
     untrack(() => revision++);
   }
@@ -289,12 +320,12 @@ export function createEdit<T extends ObjectData | null>(
       const path = obj.path;
       // Najpierw zapis (trafia do kolejki), potem nowy punkt wyjścia.
       onsave(path, patch, base);
-      advance(path, patch);
+      advance(obj.id, patch);
     },
     /** Zapis treści z edytora tekstu, który sam pilnuje punktu wyjścia. */
-    saveBody(path: string, body: string, base: string) {
-      onsave(path, { body }, { body: base });
-      advance(path, { body });
+    saveBody(path: string, body: string, base: string, id: string) {
+      onsave(path, { body }, { id, body: base });
+      advance(id, { body });
     },
     /** Akcja Svelte: śledzi, czy użytkownik pisze w formularzu. */
     track(el: HTMLElement) {
@@ -369,9 +400,11 @@ export function saveWhole(
 /** Zapisuje zachowaną zmianę na wersji `disk`, którą użytkownik właśnie widzi. */
 export function applyDraft(draft: Draft, disk: ObjectData | string): Promise<void> {
   const d = $state.snapshot(draft) as Draft;
-  return enqueue(d.root, d.path, async () => {
+  const target = d.kind === "object" ? (disk as ObjectData).id : d.path;
+  return enqueue(d.root, target, async () => {
     if (d.kind === "object") {
-      await backend.update(d.path, { ...d.patch, base: baseOf(disk as ObjectData, d.patch) }, d.root);
+      const saved = await backend.update(d.path, { ...d.patch, base: baseOf(disk as ObjectData, d.patch) }, d.root);
+      onRenamed(d.root, d.path, saved);
     } else {
       await write(d.kind, d.path, d.content, disk as string, d.root);
     }
@@ -381,7 +414,7 @@ export function applyDraft(draft: Draft, disk: ObjectData | string): Promise<voi
 
 /** Obecna zawartość pliku do porównania z zachowaną zmianą. */
 export function readDisk(d: Draft): Promise<ObjectData | string> {
-  if (d.kind === "object") return backend.read(d.path);
+  if (d.kind === "object") return backend.read(d.path, d.base.id);
   return d.kind === "canvas" ? backend.readCanvas(d.path) : readText(d.path);
 }
 

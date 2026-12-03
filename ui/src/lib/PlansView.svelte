@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
-  import { baseOf, saveObject, trash } from "./saves.svelte";
+  import { baseOf, saveObject, settle, trash } from "./saves.svelte";
   import PlanDetail from "./PlanDetail.svelte";
   import {
     PLAN_STATUSES,
@@ -20,7 +21,7 @@
     type Step,
   } from "./plans";
   import { taskStatus } from "./tasks";
-  import { plural, upsert } from "./text";
+  import { follow, plural, replaceSaved, upsert } from "./text";
 
   let {
     project,
@@ -77,7 +78,8 @@
   $effect(() => {
     if (focus) {
       pendingFocus = focus.path;
-      applyFocus();
+      // Tylko nowa prośba: zmiana listy nie może znów otworzyć tamtego obiektu.
+      untrack(applyFocus);
     }
   });
 
@@ -99,6 +101,7 @@
         backend.projectObjects(p),
       ]);
       if (p !== project || r !== region) return;
+      selectedPath = follow(plans, pl, selectedPath);
       plans = pl;
       tasks = tk;
       slugs = new Set(refs.map((o) => o.slug.toLowerCase()));
@@ -128,12 +131,16 @@
 
   async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
     const p = await saveObject(path, patch, base);
-    if (p) plans = plans.map((x) => (x.path === path ? p : x));
+    if (!p) return;
+    const next = replaceSaved(plans, path, p);
+    selectedPath = follow(plans, next, selectedPath);
+    plans = next;
   }
 
-  async function remove(path: string) {
-    await run(() => trash(path));
-    plans = plans.filter((x) => x.path !== path);
+  async function remove(path: string, id: string) {
+    // Po błędzie obiekt nadal istnieje, więc zostaje na liście.
+    if (!(await run(() => trash(path, id).then(() => true)))) return;
+    plans = plans.filter((x) => x.id !== id);
     if (selectedPath === path) selectedPath = null;
   }
 
@@ -141,6 +148,9 @@
   async function createTasks(plan: ObjectData) {
     busy = true;
     await run(async () => {
+      // Zapis tytułu zmienia nazwę pliku, a linki muszą wskazywać aktualną.
+      await settle();
+      plan = await backend.read(plan.path, plan.id);
       const old = steps(plan);
       const next: Step[] = [];
       const created: ObjectData[] = [];
@@ -160,7 +170,7 @@
       // Etap zmienia tylko użytkownik: zadania nie oznaczają, że plan jest gotowy.
       const patch: ObjectPatch = { fields: { steps: keep.map(stepToField) } };
       const updated = await saveObject(plan.path, patch, baseOf(plan, patch));
-      if (updated) plans = plans.map((x) => (x.path === plan.path ? updated : x));
+      if (updated) plans = replaceSaved(plans, plan.path, updated);
       tasks = created.reduce((acc, t) => upsert(acc, t), tasks);
       slugs = new Set([...slugs, ...fresh]);
     });
@@ -173,6 +183,9 @@
     if (!pick) return;
     busy = true;
     await run(async () => {
+      // Zapis tytułu zmienia nazwę pliku, a linki muszą wskazywać aktualną.
+      await settle();
+      plan = await backend.read(plan.path, plan.id);
       const a = await backend.create(project, region, "assumption", pick, "aktywne");
       await backend.update(a.path, {
         body: decisionBody(plan),
@@ -185,7 +198,7 @@
       const patch: ObjectPatch = { fields: { decision: `[[${a.slug}]]` } };
       if (planStatus(plan) === "pomysl" || planStatus(plan) === "research") patch.status = "decyzja";
       const updated = await saveObject(plan.path, patch, baseOf(plan, patch));
-      if (updated) plans = plans.map((x) => (x.path === plan.path ? updated : x));
+      if (updated) plans = replaceSaved(plans, plan.path, updated);
     });
     busy = false;
   }
@@ -211,7 +224,7 @@
   const menuFor = (p: ObjectData) =>
     objectMenu(p, {
       open: () => open(p),
-      remove: () => remove(p.path),
+      remove: () => remove(p.path, p.id),
       status: { list: PLAN_STATUSES, current: planStatus(p), set: (s) => setStatus(p, s) },
     });
 
@@ -344,7 +357,7 @@
         {expanded}
         ontoggleexpand={() => (expanded = !expanded)}
         onsave={save}
-        onremove={() => remove(selected.path)}
+        onremove={() => remove(selected.path, selected.id)}
         onclose={() => (selectedPath = null)}
         oncreatetasks={() => createTasks(selected)}
         onrecorddecision={() => recordDecision(selected)}

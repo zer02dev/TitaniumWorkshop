@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
@@ -16,7 +17,7 @@
     sortEntries,
     today,
   } from "./log";
-  import { plural, upsert } from "./text";
+  import { follow, plural, replaceSaved, upsert } from "./text";
 
   let {
     project,
@@ -82,7 +83,8 @@
   $effect(() => {
     if (focus) {
       pendingFocus = focus.path;
-      applyFocus();
+      // Tylko nowa prośba: zmiana listy nie może znów otworzyć tamtego obiektu.
+      untrack(applyFocus);
     }
   });
 
@@ -98,6 +100,7 @@
     try {
       const list = await backend.list(p, r, "log");
       if (p !== project || r !== region) return;
+      selectedPath = follow(entries, list, selectedPath);
       entries = list;
       loaded = true;
       applyFocus();
@@ -135,12 +138,16 @@
 
   async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
     const e = await saveObject(path, patch, base);
-    if (e) entries = entries.map((x) => (x.path === path ? e : x));
+    if (!e) return;
+    const next = replaceSaved(entries, path, e);
+    selectedPath = follow(entries, next, selectedPath);
+    entries = next;
   }
 
-  async function remove(path: string) {
-    await run(() => trash(path));
-    entries = entries.filter((x) => x.path !== path);
+  async function remove(path: string, id: string) {
+    // Po błędzie obiekt nadal istnieje, więc zostaje na liście.
+    if (!(await run(() => trash(path, id).then(() => true)))) return;
+    entries = entries.filter((x) => x.id !== id);
     if (selectedPath === path) selectedPath = null;
   }
 
@@ -216,7 +223,7 @@
                 tabindex="0"
                 onclick={() => open(e)}
                 oncontextmenu={(ev) =>
-                  openMenu(ev, objectMenu(e, { open: () => open(e), remove: () => remove(e.path) }))}
+                  openMenu(ev, objectMenu(e, { open: () => open(e), remove: () => remove(e.path, e.id) }))}
                 onkeydown={(ev) => {
                   if (ev.key === "Enter") selectedPath = e.path;
                 }}
@@ -259,7 +266,7 @@
         {expanded}
         ontoggleexpand={() => (expanded = !expanded)}
         onsave={save}
-        onremove={() => remove(selected.path)}
+        onremove={() => remove(selected.path, selected.id)}
         onclose={() => (selectedPath = null)}
       />
     </aside>

@@ -7,9 +7,11 @@
 use crate::error::{Error, Result};
 use crate::frontmatter;
 use crate::fsutil::{self, replace_if_unchanged, write_atomic};
+use crate::naming::name_source;
 use crate::model::{new_id, Meta, Object, ObjectPatch, ObjectType};
 use crate::vault::Vault;
 use serde_yaml::Value;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -62,7 +64,7 @@ impl Vault {
         Ok(self.list_in(&dir))
     }
 
-    fn list_in(&self, dir: &str) -> Vec<Object> {
+    pub(crate) fn list_in(&self, dir: &str) -> Vec<Object> {
         let Ok(entries) = fs::read_dir(self.root().join(dir)) else {
             return Vec::new();
         };
@@ -149,6 +151,7 @@ impl Vault {
     }
 
     /// Nakłada zmiany na obiekt i zapisuje go. Nieznane pola zostają.
+    /// Nowy tytuł zmienia też nazwę pliku, więc wynik może mieć inną ścieżkę.
     /// Gdy `patch.base` nie zgadza się z plikiem, zwraca [`Error::Conflict`]
     /// i niczego nie zmienia.
     pub fn update_object(&self, rel: &str, patch: ObjectPatch) -> Result<Object> {
@@ -156,8 +159,11 @@ impl Vault {
             return Err(Error::InvalidInput("tytuł nie może być pusty".into()));
         }
         check_fields(&patch)?;
-        self.modify_object(rel, |obj| {
+        let rel = self.locate(rel, patch.base.as_ref().and_then(|b| b.id.as_deref()))?;
+        let old_name = RefCell::new(String::new());
+        let mut saved = self.modify_object(&rel, |obj| {
             check_base(obj, &patch)?;
+            old_name.replace(name_source(obj));
             if let Some(title) = &patch.title {
                 obj.meta.title = title.trim().to_string();
             }
@@ -175,7 +181,15 @@ impl Vault {
                 }
             }
             Ok(())
-        })
+        })?;
+        if name_source(&saved) != old_name.into_inner() {
+            // Zmiana jest już zapisana. Gdy nie da się zmienić nazwy pliku, zostaje
+            // stara i można ją poprawić później (zob. `misnamed`).
+            if let Ok(Some(path)) = self.rename_to_title(&saved) {
+                saved.path = path;
+            }
+        }
+        Ok(saved)
     }
 
     /// Wczytuje obiekt, zmienia go i zapisuje z nowym `updated`. Jeśli plik
@@ -215,6 +229,11 @@ impl Vault {
 
     /// Nazwy (bez .md, małymi literami) wszystkich plików Markdown w projekcie.
     fn project_slugs(&self, project: &str) -> HashSet<String> {
+        self.markdown_names(project).into_iter().collect()
+    }
+
+    /// Jak `project_slugs`, ale nazwa powtarza się tyle razy, ile jest plików.
+    pub(crate) fn markdown_names(&self, project: &str) -> Vec<String> {
         let dir = self.root().join("projects").join(project);
         walkdir::WalkDir::new(dir)
             .into_iter()
@@ -275,6 +294,9 @@ fn check_base(obj: &Object, patch: &ObjectPatch) -> Result<()> {
     let Some(base) = &patch.base else {
         return Ok(());
     };
+    if base.id.as_ref().is_some_and(|id| *id != obj.meta.id) {
+        return Err(Error::Conflict("pod tą nazwą jest teraz inny obiekt".into()));
+    }
     let conflict = |what: &str| Err(Error::Conflict(format!("{what} zmieniono w innym miejscu")));
 
     if let (Some(new), Some(old)) = (&patch.title, &base.title) {
@@ -331,7 +353,7 @@ fn same_json(a: &serde_json::Value, b: &serde_json::Value) -> bool {
     }
 }
 
-fn unique_file_name(dir: &Path, slug: &str, taken: &HashSet<String>) -> String {
+pub(crate) fn unique_file_name(dir: &Path, slug: &str, taken: &HashSet<String>) -> String {
     let mut n = 1;
     loop {
         let stem = if n == 1 { slug.to_string() } else { format!("{slug}-{n}") };

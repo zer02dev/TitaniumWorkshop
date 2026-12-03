@@ -41,6 +41,7 @@
     (path, patch, base) => onsave(path, patch, base),
   );
   const assumption = $derived(edit.current);
+  const openedId = $derived(assumption.id);
 
   const links = getLinkContext();
 
@@ -77,6 +78,8 @@
   });
 
   $effect(() => {
+    // Kolejny nowy obiekt może się otworzyć w tym samym panelu.
+    void openedId;
     const input = titleInput;
     if (autofocus && input) {
       tick().then(() => {
@@ -315,6 +318,7 @@
       {#key assumption.id}
         <RichText
           path={assumption.path}
+          id={assumption.id}
           source={assumption.body}
           placeholder="Dlaczego tak? Jakie były opcje? Co z tego wynika?"
           onsave={edit.saveBody}

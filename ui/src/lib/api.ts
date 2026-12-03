@@ -65,12 +65,21 @@ export interface ObjectPatch {
 
 /** Punkt wyjścia edycji, tylko dla zmienianych wartości. */
 export interface ObjectBase {
+  /** Edytowany obiekt. Po zmianie nazwy pod starą ścieżką może być inny. */
+  id?: string;
   title?: string;
   /** Pusty tekst = brak statusu. */
   status?: string;
   body?: string;
   /** `null` = pola nie było. */
   fields?: Record<string, unknown>;
+}
+
+export interface Misnamed {
+  title: string;
+  path: string;
+  /** Nowa nazwa pliku. */
+  name: string;
 }
 
 /** Czy zapis odrzucono, bo plik zmienił się w innym miejscu (`Error::Conflict`). */
@@ -241,6 +250,10 @@ export interface Backend {
   trashInfo(): Promise<TrashInfo>;
   /** Trwale usuwa zawartość kosza vaulta. */
   emptyTrash(): Promise<void>;
+  /** Obiekty, których plik nazywa się inaczej niż wynika z tytułu. */
+  misnamed(): Promise<Misnamed[]>;
+  /** Poprawia nazwy plików i linki do nich. Zwraca listę błędów. */
+  fixNames(paths: string[], root: string): Promise<string[]>;
   /** Czy AGENTS.md w vaulcie odpowiada instrukcji z tej wersji aplikacji. */
   agentsMdCurrent(): Promise<boolean>;
   refreshAgentsMd(): Promise<void>;
@@ -262,14 +275,14 @@ export interface Backend {
     title: string,
     status?: string,
   ): Promise<ObjectData>;
-  read(path: string): Promise<ObjectData>;
+  read(path: string, id?: string): Promise<ObjectData>;
   /** `root`: vault, w którym zaczęto edycję (inny otwarty = błąd). Edytory używają `saveObject`. */
   update(path: string, patch: ObjectPatch, root?: string): Promise<ObjectData>;
   /**
    * Przenosi do kosza razem ze zdjęciami, których nic innego nie używa.
    * Zdjęcia z niezapisanych zmian (`drafts`) zostają. Zob. `trash` w saves.
    */
-  remove(path: string, root: string, drafts: string): Promise<void>;
+  remove(path: string, id: string, root: string, drafts: string): Promise<void>;
   /** Obiekty na poziomie projektu (poza regionami), np. założenia projektu. */
   listProject(project: string, objectType: ObjectType): Promise<ObjectData[]>;
   createProject(project: string, objectType: ObjectType, title: string, status?: string): Promise<ObjectData>;
@@ -347,6 +360,8 @@ const tauriBackend: Backend = {
   updateVaultSettings: (patch) => invoke("update_vault_settings", { patch }),
   trashInfo: () => invoke("trash_info"),
   emptyTrash: () => invoke("empty_trash"),
+  misnamed: () => invoke("misnamed_objects"),
+  fixNames: (paths, root) => invoke("fix_names", { paths, root }),
   agentsMdCurrent: () => invoke("agents_md_current"),
   refreshAgentsMd: () => invoke("refresh_agents_md"),
   reveal: (target) => invoke("reveal", { target }),
@@ -362,9 +377,9 @@ const tauriBackend: Backend = {
   list: (project, region, objectType) => invoke("list_objects", { project, region, objectType }),
   create: (project, region, objectType, title, status) =>
     invoke("create_object", { project, region, objectType, title, status: status ?? null }),
-  read: (path) => invoke("read_object", { path }),
+  read: (path, id) => invoke("read_object", { path, id: id ?? null }),
   update: (path, patch, root) => invoke("update_object", { path, patch, root: root ?? null }),
-  remove: (path, root, drafts) => invoke("delete_object", { path, root, drafts }),
+  remove: (path, id, root, drafts) => invoke("delete_object", { path, id, root, drafts }),
   projectObjects: (project) => invoke("project_objects", { project }),
   search: (query, limit) => invoke("search", { query, limit: limit ?? null }),
   listCanvases: (project, region) => invoke("list_canvases", { project, region }),

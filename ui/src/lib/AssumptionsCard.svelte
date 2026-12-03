@@ -1,13 +1,14 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   // Założenia projektu (region = null) albo regionu: lista + dodawanie i edycja.
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import AssumptionEditor from "./AssumptionEditor.svelte";
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
-  import { baseOf, saveObject, trash } from "./saves.svelte";
+  import { baseOf, saveObject, settle, trash } from "./saves.svelte";
   import { KIND_LABELS, isActive, kindOf, sortAssumptions } from "./assumptions";
   import { formatMoney, linkSlug, toNumber } from "./plans";
-  import { upsert } from "./text";
+  import { follow, replaceSaved, upsert } from "./text";
 
   let {
     project,
@@ -43,7 +44,8 @@
   $effect(() => {
     if (focus) {
       pendingFocus = focus.path;
-      applyFocus();
+      // Tylko nowa prośba: zmiana listy nie może znów otworzyć tamtego obiektu.
+      untrack(applyFocus);
     }
   });
 
@@ -61,6 +63,7 @@
     try {
       const list = r ? await backend.list(p, r, "assumption") : await backend.listProject(p, "assumption");
       if (p !== project || r !== region) return;
+      openPath = follow(items, list, openPath);
       items = list;
       applyFocus();
     } catch (e) {
@@ -96,7 +99,10 @@
 
   async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
     const a = await saveObject(path, patch, base);
-    if (a) items = items.map((x) => (x.path === path ? a : x));
+    if (!a) return;
+    const next = replaceSaved(items, path, a);
+    openPath = follow(items, next, openPath);
+    items = next;
   }
 
   let superseding = false;
@@ -111,6 +117,11 @@
     if (superseding || !isActive(old)) return;
     superseding = true;
     try {
+      // Zapis tytułu zmienia nazwę pliku, a nowa wersja musi wskazywać aktualną.
+      await settle();
+      const current = await run(() => backend.read(old.path, old.id));
+      if (!current) return;
+      old = current;
       const fields: Record<string, unknown> = { kind: kindOf(old), supersedes: `[[${old.slug}]]` };
       const budget = changes.budget ?? (old.fields.budget !== undefined ? old.fields.budget : null);
       if (budget !== null) fields.budget = budget;
@@ -121,7 +132,7 @@
       if (original.title && original.title !== old.title) restore.title = original.title;
       if (original.budget !== (toNumber(old.fields.budget) ?? null)) restore.fields = { budget: original.budget };
       const prev = await saveObject(old.path, restore, baseOf(old, restore));
-      items = upsert(prev ? items.map((x) => (x.path === old.path ? prev : x)) : items, next);
+      items = upsert(prev ? replaceSaved(items, old.path, prev) : items, next);
       openPath = null;
       justChanged = next.path;
       setTimeout(() => (justChanged = null), 2500);
@@ -130,9 +141,10 @@
     }
   }
 
-  async function remove(path: string) {
-    await run(() => trash(path));
-    items = items.filter((x) => x.path !== path);
+  async function remove(path: string, id: string) {
+    // Po błędzie obiekt nadal istnieje, więc zostaje na liście.
+    if (!(await run(() => trash(path, id).then(() => true)))) return;
+    items = items.filter((x) => x.id !== id);
     if (openPath === path) openPath = null;
   }
 
@@ -141,7 +153,7 @@
     openPath = a.path;
   }
 
-  const menuFor = (a: ObjectData) => objectMenu(a, { open: () => open(a), remove: () => remove(a.path) });
+  const menuFor = (a: ObjectData) => objectMenu(a, { open: () => open(a), remove: () => remove(a.path, a.id) });
 
   const budgetOf = (a: ObjectData) => toNumber(a.fields.budget);
 </script>
@@ -198,7 +210,7 @@
     autofocus={focusNew}
     onsave={save}
     onsupersede={(changes, original) => supersede(opened, changes, original)}
-    onremove={() => remove(opened.path)}
+    onremove={() => remove(opened.path, opened.id)}
     onclose={() => (openPath = null)}
   />
 {/if}

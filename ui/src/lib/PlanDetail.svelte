@@ -61,6 +61,7 @@
     (path, patch, base) => onsave(path, patch, base),
   );
   const plan = $derived(edit.current);
+  const openedId = $derived(plan.id);
 
   const links = getLinkContext();
 
@@ -92,6 +93,8 @@
   });
 
   $effect(() => {
+    // Kolejny nowy obiekt może się otworzyć w tym samym panelu.
+    void openedId;
     const input = titleInput;
     if (autofocus && input) {
       tick().then(() => {
@@ -402,6 +405,7 @@
         {#key plan.id}
           <RichText
             path={plan.path}
+            id={plan.id}
             source={plan.body}
             placeholder="Cel, ustalenia, linki z forów… wpisz [[ żeby podlinkować"
             onsave={edit.saveBody}

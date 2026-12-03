@@ -32,6 +32,7 @@
     (path, patch, base) => onsave(path, patch, base),
   );
   const entry = $derived(edit.current);
+  const openedId = $derived(entry.id);
 
   let title = $state("");
   let date = $state("");
@@ -52,6 +53,8 @@
   });
 
   $effect(() => {
+    // Kolejny nowy obiekt może się otworzyć w tym samym panelu.
+    void openedId;
     const input = titleInput;
     if (autofocus && input) {
       tick().then(() => {
@@ -135,6 +138,7 @@
     {#key entry.id}
       <RichText
         path={entry.path}
+        id={entry.id}
         source={entry.body}
         placeholder="Co zostało zrobione, co wyszło, co dalej… wpisz [[ żeby podlinkować część albo zadanie"
         onsave={edit.saveBody}

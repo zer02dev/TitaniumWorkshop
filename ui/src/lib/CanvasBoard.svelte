@@ -6,7 +6,7 @@
   import Icon from "./Icon.svelte";
   import { copyText, isMenuClick, openMenu, type MenuEntry } from "./menu.svelte";
   import type { IconName } from "./icons";
-  import { fileUrl, forgetFile, openLightbox } from "./files";
+  import { PREVIEW, forgetFile, openLightbox, smallUrl } from "./files";
   import { getLinkContext } from "./links";
   import { registerEditor, saveWhole, unsaved } from "./saves.svelte";
   import { TYPE_LABELS, fold } from "./wikilink";
@@ -218,7 +218,7 @@
     for (const n of doc?.nodes ?? []) {
       const f = n.file;
       if (n.type === "file" && f && isImagePath(f) && !imageUrls[f]) {
-        fileUrl(f).then((u) => (imageUrls[f] = u)).catch(() => {});
+        smallUrl(f, PREVIEW).then((u) => (imageUrls[f] = u)).catch(() => {});
       }
     }
   }
@@ -479,7 +479,7 @@
       try {
         const p = await backend.saveAttachment(project, region, file);
         forgetFile(p);
-        const url = await fileUrl(p);
+        const url = await smallUrl(p, PREVIEW);
         imageUrls[p] = url;
         const size = await new Promise<{ w: number; h: number }>((resolve) => {
           const img = new Image();

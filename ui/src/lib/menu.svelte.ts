@@ -53,6 +53,14 @@ export function openMenu(e: MouseEvent, entries: MenuEntry[]) {
   menu.open = { x: e.clientX, y: e.clientY, entries };
 }
 
+/** Własne menu w edytorze (np. w tabeli). Zaznaczony tekst nadal ma menu systemowe. */
+export function openEditorMenu(e: MouseEvent, entries: MenuEntry[]) {
+  if (e.defaultPrevented || onSelection) return;
+  e.preventDefault();
+  e.stopPropagation();
+  menu.open = { x: e.clientX, y: e.clientY, entries };
+}
+
 export function copyText(text: string): Promise<void> {
   return navigator.clipboard.writeText(text);
 }

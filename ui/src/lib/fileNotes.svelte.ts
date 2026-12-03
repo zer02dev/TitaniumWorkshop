@@ -95,7 +95,7 @@ export function createFileNotes(path: string, get: () => ObjectData[], onsaved: 
     return all.map((n) => {
       const kept = last.get(n.path);
       // Zmiana z dysku czeka na koniec pisania, przeciągania i zapisu.
-      if (kept?.id === n.id && (frozen > 0 || isHeld(n.path))) return kept;
+      if (kept?.id === n.id && (frozen > 0 || isHeld(n.path, n.id))) return kept;
       last.set(n.path, n);
       return n;
     });

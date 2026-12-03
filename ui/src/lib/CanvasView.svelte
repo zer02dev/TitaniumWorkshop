@@ -108,7 +108,7 @@
 
   async function remove(c: CanvasInfo) {
     confirmDelete = null;
-    await run(() => trash(c.path));
+    if (!(await run(() => trash(c.path).then(() => true)))) return;
     list = list.filter((x) => x.path !== c.path);
     if (selectedPath === c.path) selectedPath = list[0]?.path ?? null;
   }

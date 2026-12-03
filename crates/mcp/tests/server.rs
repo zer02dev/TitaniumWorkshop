@@ -254,6 +254,41 @@ fn creates_reads_and_edits_objects() {
 }
 
 #[test]
+fn renames_files_and_hides_steps_of_deleted_tasks() {
+    let t = Test::new(WRITE);
+    let (task, version) = t.task("Opis");
+    let steps = json!([
+        { "title": "Montaż", "task": "[[montaz-turbo]]" },
+        { "title": "Usunięte", "task": "[[usuniete]]" },
+        { "title": "Bez zadania" }
+    ]);
+    let plan = json!({ "project": "e36", "region": "silnik", "type": "plan", "title": "Plan", "body": "[[stare]] [[x/y.pdf]]",
+                       "fields": { "steps": steps } });
+    let plan = t.call("create_object", plan).unwrap();
+
+    // Po zmianie tytułu odpowiedź ma nową ścieżkę, a link w planie działa dalej.
+    let renamed = t.call("update_object", json!({ "path": task, "version": version, "title": "Nowe turbo" })).unwrap();
+    assert_eq!(renamed["path"], "projects/e36/regions/silnik/tasks/nowe-turbo.md");
+    assert!(t.call("read_object", json!({ "path": task })).is_err());
+    let again = json!({ "path": renamed["path"], "version": renamed["version"], "status": "w-trakcie" });
+    t.call("update_object", again).unwrap();
+
+    let visible = json!([{ "title": "Montaż", "task": "[[nowe-turbo]]" }, { "title": "Bez zadania" }]);
+    let read = t.call("read_object", json!({ "path": plan["path"] })).unwrap();
+    assert_eq!(read["object"]["fields"]["steps"], visible);
+    assert_eq!(read["missing_links"], json!(["stare"]));
+    let listed = t.call("list_objects", json!({ "type": "plan" })).unwrap();
+    assert_eq!(listed["objects"][0]["fields"]["steps"], visible);
+
+    // Ukryty krok zostaje w pliku, także gdy AI zmienia listę kroków.
+    let update = json!({ "path": plan["path"], "version": read["version"], "fields": { "steps": [{ "title": "Inny" }] } });
+    t.call("update_object", update).unwrap();
+    let saved = t.vault.read_object(plan["path"].as_str().unwrap()).unwrap();
+    let saved = serde_json::to_value(&saved.meta.extra["steps"]).unwrap();
+    assert_eq!(saved, json!([{ "title": "Inny" }, { "title": "Usunięte", "task": "[[usuniete]]" }]));
+}
+
+#[test]
 fn lists_objects_in_pages() {
     let t = Test::new(WRITE);
     (0..5).for_each(|_| drop(t.task("")));
@@ -403,13 +438,13 @@ fn mcp_waits_for_the_app_lock() {
         std::thread::sleep(std::time::Duration::from_millis(200));
         assert!(!write.is_finished());
         // Aplikacja zapisuje pod swoją blokadą, więc MCP musi zobaczyć nową wersję.
-        let patch = ObjectPatch { title: Some("Z aplikacji".into()), ..Default::default() };
+        let patch = ObjectPatch { status: Some("w-trakcie".into()), ..Default::default() };
         t.vault.update_object(&path, patch).unwrap();
         drop(lock);
         assert!(write.join().unwrap().unwrap_err().contains("zmienił się"));
     });
     let obj = t.vault.read_object(&path).unwrap();
-    assert_eq!((obj.meta.title.as_str(), obj.body.as_str()), ("Z aplikacji", "\n- [ ] Olej\n"));
+    assert_eq!((obj.meta.status.as_deref(), obj.body.as_str()), (Some("w-trakcie"), "\n- [ ] Olej\n"));
 }
 
 #[test]

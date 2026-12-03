@@ -134,6 +134,9 @@ pub struct ObjectPatch {
 /// więc zmiana statusu nie koliduje z treścią zmienioną w innym programie.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ObjectBase {
+    /// Edytowany obiekt. Pod tą samą ścieżką może już być inny.
+    #[serde(default)]
+    pub id: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
     /// Pusty tekst = brak statusu.

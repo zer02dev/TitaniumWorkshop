@@ -58,6 +58,85 @@ export function fileUrl(path: string): Promise<string> {
 /** Po zapisie nowego pliku: nazwę mogło mieć wcześniej inne, usunięte zdjęcie. */
 export function forgetFile(path: string) {
   cache.delete(path);
+  for (const size of [THUMB, PREVIEW]) smaller.delete(`${size}\n${path}`);
+}
+
+// --- Pomniejszone zdjęcia ---
+// Zdjęcie z telefonu ma kilkanaście megapikseli. Przeglądarka dekoduje je przy
+// każdym małym obrazku od nowa i do tego czasu pokazuje puste pole.
+
+/** Dłuższy bok miniatury i zdjęcia w treści, w pikselach ekranu Retina. */
+export const THUMB = 400;
+export const PREVIEW = 1600;
+
+/** Format pomniejszonego zdjęcia. PNG zachowuje przezroczystość. */
+const SMALLER: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  heic: "image/jpeg",
+  bmp: "image/jpeg",
+  png: "image/png",
+  webp: "image/png",
+};
+
+const smaller = new Map<string, Promise<string>>();
+
+// Najwyżej dwa duże zdjęcia naraz, żeby nie zajmować pamięci.
+let running = 0;
+const waiting: (() => void)[] = [];
+
+async function limited<T>(job: () => Promise<T>): Promise<T> {
+  if (running >= 2) await new Promise<void>((go) => waiting.push(go));
+  else running++;
+  try {
+    return await job();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
+  }
+}
+
+/** Adres zdjęcia o dłuższym boku najwyżej `size`. Plik w vaulcie się nie zmienia. */
+export function smallUrl(path: string, size: number): Promise<string> {
+  if (!SMALLER[extension(path)]) return fileUrl(path);
+  const key = `${size}\n${path}`;
+  let url = smaller.get(key);
+  if (!url) {
+    const made = limited(() => shrink(path, size)).then((small) => small ?? fileUrl(path));
+    made.catch(() => smaller.get(key) === made && smaller.delete(key));
+    smaller.set(key, (url = made));
+  }
+  return url;
+}
+
+/** Pomniejsza zdjęcie. `null`: zostaje oryginał (jest mały, animowany albo się nie udało). */
+async function shrink(path: string, size: number): Promise<string | null> {
+  const blob = await backend.readFile(path);
+  const original = URL.createObjectURL(new Blob([blob], { type: mimeType(path) }));
+  try {
+    const head = new TextDecoder("latin1").decode(await blob.slice(0, 4096).arrayBuffer());
+    // Animowany PNG albo WebP straciłby ruch.
+    if (/acTL|ANIM/.test(head) && /^(png|webp)$/.test(extension(path))) return null;
+    const img = new Image();
+    img.src = original;
+    await img.decode();
+    const scale = size / Math.max(img.naturalWidth, img.naturalHeight);
+    if (!(scale < 1)) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, SMALLER[extension(path)], 0.85));
+    return small && URL.createObjectURL(small);
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(original);
+  }
 }
 
 /** Ścieżki osadzonych plików z treści Markdown: ![[ścieżka]]. */

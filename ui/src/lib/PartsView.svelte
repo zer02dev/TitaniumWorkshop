@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
   import { copyText, objectMenu, openMenu } from "./menu.svelte";
@@ -16,7 +17,7 @@
     type PartStatus,
   } from "./parts";
   import { formatMoney } from "./plans";
-  import { plural, upsert } from "./text";
+  import { follow, plural, replaceSaved, upsert } from "./text";
 
   let {
     project,
@@ -84,7 +85,8 @@
   $effect(() => {
     if (focus) {
       pendingFocus = focus.path;
-      applyFocus();
+      // Tylko nowa prośba: zmiana listy nie może znów otworzyć tamtego obiektu.
+      untrack(applyFocus);
     }
   });
 
@@ -101,6 +103,7 @@
     try {
       const list = await backend.list(p, r, "part");
       if (p !== project || r !== region) return;
+      selectedPath = follow(parts, list, selectedPath);
       parts = list;
       loaded = true;
       applyFocus();
@@ -129,12 +132,16 @@
 
   async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
     const p = await saveObject(path, patch, base);
-    if (p) parts = parts.map((x) => (x.path === path ? p : x));
+    if (!p) return;
+    const next = replaceSaved(parts, path, p);
+    selectedPath = follow(parts, next, selectedPath);
+    parts = next;
   }
 
-  async function remove(path: string) {
-    await run(() => trash(path));
-    parts = parts.filter((x) => x.path !== path);
+  async function remove(path: string, id: string) {
+    // Po błędzie obiekt nadal istnieje, więc zostaje na liście.
+    if (!(await run(() => trash(path, id).then(() => true)))) return;
+    parts = parts.filter((x) => x.id !== id);
     if (selectedPath === path) selectedPath = null;
   }
 
@@ -165,7 +172,7 @@
     const number = fieldStr(p, "part_number");
     return objectMenu(p, {
       open: () => open(p),
-      remove: () => remove(p.path),
+      remove: () => remove(p.path, p.id),
       status: { list: PART_STATUSES, current: partStatus(p), set: (s) => setStatus(p, s) },
       extra: [
         ...(url ? [{ label: "Otwórz stronę sklepu", icon: "link" as const, run: () => window.open(url, "_blank") }] : []),
@@ -375,7 +382,7 @@
         {expanded}
         ontoggleexpand={() => (expanded = !expanded)}
         onsave={save}
-        onremove={() => remove(selected.path)}
+        onremove={() => remove(selected.path, selected.id)}
         onclose={() => (selectedPath = null)}
       />
     </aside>

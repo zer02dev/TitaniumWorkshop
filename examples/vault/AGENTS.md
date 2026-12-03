@@ -26,7 +26,8 @@ Ten folder to dane aplikacji TitaniumWorkshop. Każdy obiekt to plik Markdown z 
   `[[projects/e36/regions/silnik/documents/Faktury/|Faktury]]`.
 - Wzory LaTeX: `$...$` w tekście, `$$...$$` w osobnych wierszach. Nie używaj `\(...\)` ani `\[...\]`.
   Zwykły znak dolara, który mógłby zacząć wzór, zapisz jako `\$`.
-- Nie edytuj folderu `.titanium/`.
+- Pomijaj folder `.titanium/`: nie czytaj go i nie edytuj. W `.titanium/trash/` są usunięte rzeczy.
+- Link bez pliku prowadzi do usuniętego obiektu. Krok planu z takim linkiem w `task` traktuj jak usunięty.
 
 ## Plany (`plans/`)
 
@@ -160,6 +161,9 @@ bookmarks:             # zakładki, tylko w PDF-ach
 ## Nazwy plików
 
 Nazwa pliku (bez `.md`) musi być **unikalna w całym projekcie**: to na nią wskazują linki `[[...]]`.
+Powstaje z tytułu: `Montaż turbo` to `montaz-turbo.md`, a przy powtórzeniu `montaz-turbo-2.md`.
+Po zmianie tytułu w aplikacji albo przez MCP nazwa pliku i linki zmieniają się same. Jeśli zmieniasz tytuł
+bezpośrednio w pliku, nie zmieniaj jego nazwy: można to potem poprawić w ustawieniach aplikacji.
 
 ## Statusy
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Miniatura zdjęcia z vaulta (wczytywana leniwie, klik = podgląd).
-  import { fileName, fileUrl, openLightbox } from "./files";
+  import { THUMB, fileName, openLightbox, smallUrl } from "./files";
 
   let { path, size = 64 }: { path: string; size?: number } = $props();
 
@@ -11,7 +11,7 @@
     const p = path;
     src = null;
     failed = false;
-    fileUrl(p).then(
+    smallUrl(p, THUMB).then(
       (url) => {
         if (p === path) src = url;
       },
@@ -33,7 +33,8 @@
   }}
 >
   {#if src}
-    <img {src} alt={fileName(path)} />
+    <!-- Mały obrazek: dekodowanie od razu, bez chwili pustego pola. -->
+    <img {src} alt={fileName(path)} decoding="sync" />
   {:else if failed}
     <span class="missing">brak</span>
   {/if}

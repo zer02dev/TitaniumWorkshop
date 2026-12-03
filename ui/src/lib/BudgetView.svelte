@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { currencySymbol } from "./settings.svelte";
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch, type ObjectRef } from "./api";
   import ExpenseDetail from "./ExpenseDetail.svelte";
@@ -10,7 +11,7 @@
   import { EXPENSE_CATEGORIES, budgetTotals, findLimit, ledger } from "./budget";
   import { formatMoney, toNumber } from "./plans";
   import { today } from "./log";
-  import { plural, upsert } from "./text";
+  import { follow, plural, replaceSaved, upsert } from "./text";
 
   let {
     project,
@@ -67,7 +68,8 @@
   $effect(() => {
     if (focus) {
       pendingFocus = focus.path;
-      applyFocus();
+      // Tylko nowa prośba: zmiana listy nie może znów otworzyć tamtego obiektu.
+      untrack(applyFocus);
     }
   });
 
@@ -87,6 +89,7 @@
         backend.list(p, r, "assumption"),
       ]);
       if (p !== project || r !== region) return;
+      selectedPath = follow(expenses, ex, selectedPath);
       expenses = ex;
       parts = pa;
       assumptions = as;
@@ -125,12 +128,16 @@
 
   async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
     const e = await saveObject(path, patch, base);
-    if (e) expenses = expenses.map((x) => (x.path === path ? e : x));
+    if (!e) return;
+    const next = replaceSaved(expenses, path, e);
+    selectedPath = follow(expenses, next, selectedPath);
+    expenses = next;
   }
 
-  async function remove(path: string) {
-    await run(() => trash(path));
-    expenses = expenses.filter((x) => x.path !== path);
+  async function remove(path: string, id: string) {
+    // Po błędzie obiekt nadal istnieje, więc zostaje na liście.
+    if (!(await run(() => trash(path, id).then(() => true)))) return;
+    expenses = expenses.filter((x) => x.id !== id);
     if (selectedPath === path) selectedPath = null;
   }
 
@@ -257,7 +264,7 @@
                   // Część usuwa się w module Części, a nie w budżecie.
                   objectMenu(r.obj, {
                     open: () => openRow(r),
-                    remove: r.kind === "expense" ? () => remove(r.obj.path) : undefined,
+                    remove: r.kind === "expense" ? () => remove(r.obj.path, r.obj.id) : undefined,
                   }),
                 )}
               onkeydown={(e) => e.key === "Enter" && openRow(r)}
@@ -308,7 +315,7 @@
         expense={selected}
         autofocus={focusNew}
         onsave={save}
-        onremove={() => remove(selected.path)}
+        onremove={() => remove(selected.path, selected.id)}
         onclose={() => (selectedPath = null)}
       />
     </aside>

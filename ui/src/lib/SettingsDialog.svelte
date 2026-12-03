@@ -2,7 +2,7 @@
   // Okno ustawień (⌘,): zakładki po lewej, treść po prawej.
   // Ustawienia vaulta zapisują się od razu do .titanium/vault.toml.
   import { onMount } from "svelte";
-  import { backend, type AppInfo, type McpAccess, type McpInfo, type ObjectType, type SettingsPatch, type TrashInfo, type VaultSummary } from "./api";
+  import { backend, type AppInfo, type McpAccess, type McpInfo, type Misnamed, type ObjectType, type SettingsPatch, type TrashInfo, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
   import RegionCategories from "./RegionCategories.svelte";
   import type { IconName } from "./icons";
@@ -14,6 +14,7 @@
     settings,
     type TextSize,
   } from "./settings.svelte";
+  import { currentDrafts, settle } from "./saves.svelte";
   import { plural } from "./text";
   import { inICloud, prettyPath } from "./vaults";
 
@@ -56,6 +57,8 @@
   let saving = $state(false);
   let trash = $state<TrashInfo | null>(null);
   let confirmEmpty = $state(false);
+  let misnamed = $state<Misnamed[] | null>(null);
+  let renaming = $state(false);
   let agentsCurrent = $state<boolean | null>(null);
   let agentsDone = $state(false);
   let mcpError = $state<string | null>(null);
@@ -72,6 +75,7 @@
 
   onMount(() => {
     loadTrash();
+    loadMisnamed();
     backend.agentsMdCurrent().then((v) => (agentsCurrent = v)).catch(() => (agentsCurrent = null));
     backend.mcpInfo(vault.root).then((v) => (mcp = v)).catch((e) => (mcpError = String(e)));
     backend.appInfo().then((v) => (info = v)).catch(() => {});
@@ -131,6 +135,28 @@
       error = String(e);
     }
     await loadTrash();
+  }
+
+  // --- Nazwy plików ---
+
+  async function loadMisnamed() {
+    misnamed = await backend.misnamed().catch(() => null);
+  }
+
+  async function fixNames() {
+    if (renaming || !misnamed) return;
+    renaming = true;
+    error = null;
+    try {
+      await settle();
+      if (currentDrafts().length > 0) throw "Najpierw zapisz albo odrzuć niezapisane zmiany.";
+      const errors = await backend.fixNames(misnamed.map((m) => m.path), vault.root);
+      if (errors.length > 0) error = `Nie udało się zmienić wszystkich nazw. ${errors.join("; ")}`;
+    } catch (e) {
+      error = String(e);
+    }
+    await loadMisnamed();
+    renaming = false;
   }
 
   async function refreshAgents() {
@@ -258,6 +284,35 @@
             </p>
             <RegionCategories {saving} onsave={save} onerror={(message) => (error = message)} />
           </section>
+
+          {#if misnamed && misnamed.length > 0}
+            <section>
+              <h3>Nazwy plików</h3>
+              <p class="small muted">
+                Te pliki nazywają się inaczej niż obiekty, które zawierają. Poprawienie nazw zmieni też linki do nich w
+                projekcie. Najpierw zrób kopię vaulta, a jeśli go synchronizujesz, poczekaj na koniec synchronizacji.
+              </p>
+              <div class="list names">
+                {#each misnamed as m (m.path)}
+                  <div class="list-row small" title={m.path}>
+                    <span class="grow">
+                      <span class="strong">{m.title}</span>
+                      <span class="muted block">{m.path.split("/").pop()} → {m.name}</span>
+                    </span>
+                  </div>
+                {/each}
+              </div>
+              <div class="row-between">
+                <span class="small">
+                  {misnamed.length}
+                  {plural(misnamed.length, "plik", "pliki", "plików")}
+                </span>
+                <button class="btn" disabled={renaming} onclick={fixNames}>
+                  {renaming ? "Zmieniam nazwy…" : "Popraw nazwy"}
+                </button>
+              </div>
+            </section>
+          {/if}
 
           <section>
             <h3>Kosz</h3>
@@ -682,6 +737,16 @@
     border-radius: 9px;
     background: var(--surface);
     overflow: hidden;
+  }
+
+  .names {
+    max-height: 220px;
+    margin-bottom: 10px;
+    overflow-y: auto;
+  }
+
+  .names .list-row {
+    flex-shrink: 0;
   }
 
   .list-row {

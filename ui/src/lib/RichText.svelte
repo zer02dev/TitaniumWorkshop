@@ -17,7 +17,8 @@
   import { getLinkContext } from "./links";
   import { insertMath, MathBlock, MathInline, MathKeys, prepareMath, restoreDollars } from "./math";
   import { hasMath, normalizeMath } from "./math.svelte";
-  import { isHeld, registerEditor, unsaved } from "./saves.svelte";
+  import { openEditorMenu, type MenuEntry } from "./menu.svelte";
+  import { hasDraft, isHeld, registerEditor } from "./saves.svelte";
   import { WikiLink } from "./wikilink";
   import { Callout } from "./callout";
 
@@ -25,6 +26,7 @@
 
   let {
     path,
+    id,
     source,
     extract = (body) => body.trim(),
     compose = (_body, md) => `\n${md.trim()}\n`,
@@ -33,6 +35,8 @@
   }: {
     /** Plik, do którego należy treść. */
     path: string;
+    /** Obiekt, do którego należy treść (ścieżka może się zmienić razem z tytułem). */
+    id: string;
     /** Cała treść obiektu. Edytor pamięta tę, od której zaczęto pisać. */
     source: string;
     /** Część treści pokazywana w edytorze (np. notatka bez checklisty). */
@@ -42,10 +46,12 @@
     placeholder?: string;
     /** Wywoływane po wyjściu z edytora, tylko gdy tekst się zmienił.
      *  `base` to treść, od której zaczęto edycję. */
-    onsave: (path: string, body: string, base: string) => void;
+    onsave: (path: string, body: string, base: string, id: string) => void;
   } = $props();
 
   let el: HTMLDivElement;
+  /** Przewijane pole z edytorem i przyciskami tabeli. */
+  let box: HTMLDivElement;
   let editor = $state<Editor | null>(null);
   /** Rośnie przy każdej zmianie w edytorze: odświeża stan przycisków. */
   let revision = $state(0);
@@ -55,8 +61,10 @@
   let baseSource = "";
   /** Ostatnia treść z zewnątrz, którą edytor już uwzględnił. */
   let seen = "";
-  /** Plik edytora z chwili otwarcia: przy zamykaniu `path` może już wskazywać inny. */
+  /** Plik i obiekt z chwili otwarcia: przy zamykaniu `path` i `id` mogą już wskazywać inne.
+   *  Po zmianie nazwy pliku zapis znajdzie obiekt po `id`. */
   let ownPath = "";
+  let ownId = "";
   let focused = $state(false);
   /** Otwarte pole edycji wzoru. Jest poza edytorem, więc edytor traci wtedy fokus. */
   let editingMath = $state(false);
@@ -90,7 +98,7 @@
     baseSource = next;
     try {
       // Edytor może znikać: wtedy Svelte pozwala zmieniać stan tylko w `untrack`.
-      untrack(() => onsave(ownPath, next, before.baseSource));
+      untrack(() => onsave(ownPath, next, before.baseSource, ownId));
     } catch (e) {
       // Zapis nie ruszył, więc tekst nadal jest niezapisany.
       ({ baseline, lastValue, baseSource } = before);
@@ -172,6 +180,7 @@
 
   onMount(() => {
     ownPath = path;
+    ownId = id;
     baseSource = seen = source;
     lastValue = extract(source);
     editor = new Editor({
@@ -245,6 +254,119 @@
     return registerEditor(flush);
   });
 
+  /** Kliknięcie w tekst, gdy edytor nie ma fokusu: WebKit przy nadaniu fokusu
+   *  przewija edytor do początku. Kursor ma zostać tam, gdzie kliknięto. */
+  function keepScroll() {
+    if (editor?.isFocused) return;
+    const saved: [HTMLElement, number][] = [];
+    for (let box: HTMLElement | null = el; box; box = box.parentElement) {
+      if (box.scrollHeight > box.clientHeight) saved.push([box, box.scrollTop]);
+    }
+    const until = performance.now() + 300;
+    const restore = () => {
+      for (const [box, top] of saved) if (box.scrollTop !== top) box.scrollTop = top;
+    };
+    const watch = () => {
+      restore();
+      if (performance.now() < until) requestAnimationFrame(watch);
+      // Później fokus może przyjść z innego powodu: wtedy przewijanie jest właściwe.
+      else el.removeEventListener("focusin", restore);
+    };
+    el.addEventListener("focusin", restore, { once: true });
+    requestAnimationFrame(watch);
+    // Fokus bez przewijania, zanim przeglądarka nada go sama. Kursor ustawi kliknięcie.
+    editor?.view.dom.focus({ preventScroll: true });
+  }
+
+  // --- Tabele: przyciski na krawędzi i menu pod prawym przyciskiem ---
+
+  /** Położenie tabeli pod kursorem względem przewijanego pola. */
+  let edges = $state<{ left: number; top: number; width: number; height: number; right: number; bottom: number } | null>(
+    null,
+  );
+  let hovered: HTMLTableElement | null = null;
+
+  function trackTable(e: MouseEvent) {
+    const target = e.target as Element;
+    if (target.closest?.(".edge")) return;
+    const table = target.closest?.(".ProseMirror table") as HTMLTableElement | null;
+    const area = box.getBoundingClientRect();
+    if (!table) {
+      // Kursor w drodze do paska z plusem (tuż za krawędzią tabeli).
+      const x = e.clientX - area.left + box.scrollLeft;
+      const y = e.clientY - area.top + box.scrollTop;
+      const near = (d: number) => d >= -2 && d <= 24;
+      const keep =
+        edges &&
+        ((near(x - edges.right) && y >= edges.top && y <= edges.bottom) ||
+          (near(y - edges.bottom) && x >= edges.left && x <= edges.left + edges.width));
+      if (!keep) edges = null;
+      return;
+    }
+    hovered = table;
+    const t = table.getBoundingClientRect();
+    // Szeroka tabela przewija się w poziomie: plus stoi przy widocznej krawędzi.
+    const shown = (table.closest(".tableWrapper") ?? table).getBoundingClientRect();
+    const left = t.left - area.left + box.scrollLeft;
+    const top = t.top - area.top + box.scrollTop;
+    edges = {
+      left,
+      top,
+      width: Math.min(t.width, shown.width),
+      height: t.height,
+      right: Math.min(t.right, shown.right) - area.left + box.scrollLeft,
+      bottom: top + t.height,
+    };
+  }
+
+  /** Kursor w komórce: polecenia tabeli działają na komórce z kursorem. */
+  function selectCell(cell: Element) {
+    if (!editor) return;
+    const inner = cell.querySelector("p") ?? cell;
+    editor.chain().focus().setTextSelection(editor.view.posAtDOM(inner, 0)).run();
+  }
+
+  function addAtEdge(what: "row" | "column") {
+    const table = hovered;
+    if (!editor || !table?.isConnected) return;
+    const rows = table.rows;
+    if (what === "row") {
+      const last = rows[rows.length - 1];
+      selectCell(last.cells[0]);
+      editor.chain().focus().addRowAfter().run();
+      // Kursor w pierwszej komórce nowego wiersza.
+      const added = table.rows[table.rows.length - 1];
+      if (added && added !== last) selectCell(added.cells[0]);
+    } else {
+      const first = rows[0];
+      selectCell(first.cells[first.cells.length - 1]);
+      editor.chain().focus().addColumnAfter().run();
+    }
+    flush();
+    edges = null;
+  }
+
+  function tableMenu(e: MouseEvent) {
+    const cell = (e.target as Element).closest?.(".ProseMirror td, .ProseMirror th");
+    if (!editor || !cell) return;
+    const run = (command: (e: Editor) => boolean) => () => {
+      selectCell(cell);
+      if (editor && command(editor)) flush();
+    };
+    const entries: MenuEntry[] = [
+      { header: "Tabela" },
+      { label: "Wiersz powyżej", icon: "plus", run: run((x) => x.chain().focus().addRowBefore().run()) },
+      { label: "Wiersz poniżej", icon: "plus", run: run((x) => x.chain().focus().addRowAfter().run()) },
+      { label: "Kolumna z lewej", icon: "plus", run: run((x) => x.chain().focus().addColumnBefore().run()) },
+      { label: "Kolumna z prawej", icon: "plus", run: run((x) => x.chain().focus().addColumnAfter().run()) },
+      "separator",
+      { label: "Usuń wiersz", icon: "trash", run: run((x) => x.chain().focus().deleteRow().run()) },
+      { label: "Usuń kolumnę", icon: "trash", run: run((x) => x.chain().focus().deleteColumn().run()) },
+      { label: "Usuń tabelę", icon: "trash", danger: true, run: run((x) => x.chain().focus().deleteTable().run()) },
+    ];
+    openEditorMenu(e, entries);
+  }
+
   onDestroy(() => {
     // Np. obiekt zniknął z listy w trakcie pisania: tekst i tak trafia do zapisu.
     flush();
@@ -256,8 +378,8 @@
   $effect(() => {
     const next = source;
     const busy = focused || editingMath;
-    const held = isHeld(path);
-    const draft = unsaved.list.some((d) => d.root === unsaved.root && d.path === path);
+    const held = isHeld(path, id);
+    const draft = hasDraft(path, id);
     if (!editor) return;
     if (draft) hadDraft = true;
     // Zmieniła się tylko inna część treści (np. checklista): tekst zostaje.
@@ -407,7 +529,43 @@
       <span class="upload small error" title={uploadError}>{uploadError}</span>
     {/if}
   </div>
-  <div class="content" bind:this={el}></div>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="content"
+    bind:this={box}
+    onmousedowncapture={keepScroll}
+    onmousemove={trackTable}
+    onmouseleave={() => (edges = null)}
+    oncontextmenu={tableMenu}
+  >
+    <div class="doc" bind:this={el}></div>
+    {#if edges}
+      <button
+        type="button"
+        class="edge edge-col"
+        title="Dodaj kolumnę"
+        style:left="{edges.right}px"
+        style:top="{edges.top}px"
+        style:height="{edges.height}px"
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => addAtEdge("column")}
+      >
+        <Icon name="plus" size={11} />
+      </button>
+      <button
+        type="button"
+        class="edge edge-row"
+        title="Dodaj wiersz"
+        style:left="{edges.left}px"
+        style:top="{edges.bottom}px"
+        style:width="{edges.width}px"
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => addAtEdge("row")}
+      >
+        <Icon name="plus" size={11} />
+      </button>
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -503,14 +661,63 @@
   }
 
   .content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
     flex: 1;
     overflow-y: auto;
     padding: 8px 10px;
     cursor: text;
   }
 
+  .doc {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+  }
+
+  /* Pasek z plusem przy prawej i dolnej krawędzi tabeli. */
+  .edge {
+    position: absolute;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--metal-border);
+    border-radius: 4px;
+    background: var(--metal);
+    color: var(--metal-ink);
+    opacity: 0.55;
+    cursor: pointer;
+    animation: edge-in 0.12s ease-out;
+  }
+
+  .edge:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    opacity: 1;
+  }
+
+  .edge-col {
+    width: 14px;
+    margin-left: 3px;
+  }
+
+  .edge-row {
+    height: 14px;
+    margin-top: 3px;
+  }
+
+  @keyframes edge-in {
+    from {
+      opacity: 0;
+    }
+  }
+
   .content :global(.ProseMirror) {
-    min-height: 100%;
+    flex: 1;
     outline: none;
     line-height: 1.55;
   }

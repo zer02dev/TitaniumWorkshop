@@ -44,6 +44,7 @@
     (path, patch, base) => onsave(path, patch, base),
   );
   const task = $derived(edit.current);
+  const openedId = $derived(task.id);
 
   let title = $state("");
   let due = $state("");
@@ -74,6 +75,8 @@
   // Nowe zadanie: zaznacz tytuł, żeby od razu go nadpisać. Czekamy na tick(),
   // bo wartość pola trafia do DOM dopiero po efektach.
   $effect(() => {
+    // Kolejny nowy obiekt może się otworzyć w tym samym panelu.
+    void openedId;
     const input = titleInput;
     if (autofocus && input) {
       tick().then(() => {
@@ -266,6 +269,7 @@
     {#key task.id}
       <RichText
         path={task.path}
+        id={task.id}
         source={body}
         extract={taskNote}
         compose={withNote}

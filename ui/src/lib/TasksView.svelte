@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
   import { baseOf, saveObject, trash } from "./saves.svelte";
   import TaskDetail from "./TaskDetail.svelte";
-  import { plural, upsert } from "./text";
+  import { follow, plural, replaceSaved, upsert } from "./text";
   import {
     TASK_STATUSES,
     dueDate,
@@ -43,7 +44,8 @@
   $effect(() => {
     if (focus) {
       pendingFocus = focus.path;
-      applyFocus();
+      // Tylko nowa prośba: zmiana listy nie może znów otworzyć tamtego obiektu.
+      untrack(applyFocus);
     }
   });
 
@@ -96,6 +98,7 @@
     try {
       const list = await backend.list(p, r, "task");
       if (p === project && r === region) {
+        selectedPath = follow(tasks, list, selectedPath);
         tasks = list;
         loaded = true;
         applyFocus();
@@ -124,12 +127,16 @@
 
   async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
     const t = await saveObject(path, patch, base);
-    if (t) tasks = tasks.map((x) => (x.path === path ? t : x));
+    if (!t) return;
+    const next = replaceSaved(tasks, path, t);
+    selectedPath = follow(tasks, next, selectedPath);
+    tasks = next;
   }
 
-  async function remove(path: string) {
-    await run(() => trash(path));
-    tasks = tasks.filter((x) => x.path !== path);
+  async function remove(path: string, id: string) {
+    // Po błędzie obiekt nadal istnieje, więc zostaje na liście.
+    if (!(await run(() => trash(path, id).then(() => true)))) return;
+    tasks = tasks.filter((x) => x.id !== id);
     if (selectedPath === path) selectedPath = null;
   }
 
@@ -155,7 +162,7 @@
   const menuFor = (t: ObjectData) =>
     objectMenu(t, {
       open: () => open(t),
-      remove: () => remove(t.path),
+      remove: () => remove(t.path, t.id),
       status: { list: TASK_STATUSES, current: taskStatus(t), set: (s) => setStatus(t, s) },
     });
 </script>
@@ -296,7 +303,7 @@
         {expanded}
         ontoggleexpand={() => (expanded = !expanded)}
         onsave={save}
-        onremove={() => remove(selected.path)}
+        onremove={() => remove(selected.path, selected.id)}
         onclose={() => (selectedPath = null)}
       />
     </aside>

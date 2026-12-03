@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
   import { createEdit, saveObject, trash } from "./saves.svelte";
   import RichText from "./RichText.svelte";
-  import { plural, upsert } from "./text";
+  import { follow, plural, replaceSaved, upsert } from "./text";
   import { fold } from "./wikilink";
 
   let {
@@ -62,7 +62,8 @@
   $effect(() => {
     if (focus) {
       pendingFocus = focus.path;
-      applyFocus();
+      // Tylko nowa prośba: zmiana listy nie może znów otworzyć tamtego obiektu.
+      untrack(applyFocus);
     }
   });
 
@@ -88,6 +89,7 @@
     try {
       const list = await backend.list(p, r, "note");
       if (p !== project || r !== region) return;
+      selectedPath = follow(notes, list, selectedPath);
       notes = list;
       loaded = true;
       applyFocus();
@@ -121,12 +123,16 @@
 
   async function save(path: string, patch: ObjectPatch, base: ObjectBase) {
     const n = await saveObject(path, patch, base);
-    if (n) notes = notes.map((x) => (x.path === path ? n : x));
+    if (!n) return;
+    const next = replaceSaved(notes, path, n);
+    selectedPath = follow(notes, next, selectedPath);
+    notes = next;
   }
 
-  async function remove(path: string) {
-    await run(() => trash(path));
-    notes = notes.filter((x) => x.path !== path);
+  async function remove(path: string, id: string) {
+    // Po błędzie obiekt nadal istnieje, więc zostaje na liście.
+    if (!(await run(() => trash(path, id).then(() => true)))) return;
+    notes = notes.filter((x) => x.id !== id);
     if (selectedPath === path) selectedPath = null;
   }
 
@@ -137,7 +143,7 @@
     const t = title.trim();
     if (!selected) {
       // Notatka zniknęła w trakcie pisania (np. inny region albo usunięcie z zewnątrz).
-      if (titled && t && t !== titled.title) save(titled.path, { title: t }, { title: titled.title });
+      if (titled && t && t !== titled.title) save(titled.path, { title: t }, { id: titled.id, title: titled.title });
       titled = null;
       return;
     }
@@ -191,7 +197,7 @@
           class:active={n.path === selectedPath}
           onclick={() => (selectedPath = n.path)}
           oncontextmenu={(e) =>
-            openMenu(e, objectMenu(n, { open: () => (selectedPath = n.path), remove: () => remove(n.path) }))}
+            openMenu(e, objectMenu(n, { open: () => (selectedPath = n.path), remove: () => remove(n.path, n.id) }))}
         >
           <span class="item-top">
             <span class="item-title">{n.title}</span>
@@ -226,7 +232,7 @@
           </span>
           {#if confirmDelete}
             <span class="confirm">
-              <button class="btn danger" onclick={() => remove(selected.path)}>Usuń</button>
+              <button class="btn danger" onclick={() => remove(selected.path, selected.id)}>Usuń</button>
               <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
             </span>
           {:else}
@@ -255,6 +261,7 @@
           {#key selected.id}
             <RichText
               path={selected.path}
+              id={selected.id}
               source={selected.body}
               placeholder="Pisz… wpisz [[ żeby podlinkować zadanie, część albo inną notatkę"
               onsave={edit.saveBody}

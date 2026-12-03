@@ -6,7 +6,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use titanium_core::fsutil::{create_vault_lock, lock_vault, VaultLock};
 use titanium_core::{
-    CanvasInfo, FileList, FileUse, OldFile, ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, SettingsPatch, TrashInfo, Vault,
+    CanvasInfo, FileList, FileUse, Misnamed, OldFile, ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, SettingsPatch, TrashInfo, Vault,
     VaultSettings, VaultSummary,
 };
 
@@ -330,8 +330,8 @@ fn create_object(
 }
 
 #[tauri::command]
-fn read_object(state: State<'_, AppState>, path: String) -> CmdResult<ObjectData> {
-    with_vault(&state, |v| Ok(v.read_object(&path)?.to_data()))
+fn read_object(state: State<'_, AppState>, path: String, id: Option<String>) -> CmdResult<ObjectData> {
+    with_vault(&state, |v| Ok(v.read_object(&v.locate(&path, id.as_deref())?)?.to_data()))
 }
 
 #[tauri::command]
@@ -510,7 +510,8 @@ fn body_bytes(body: &tauri::ipc::InvokeBody) -> CmdResult<std::borrow::Cow<'_, [
 }
 
 /// Odczyt pliku z vaulta jako surowe bajty (UI robi z nich obrazek).
-#[tauri::command]
+// Poza głównym wątkiem: duże zdjęcia nie mogą zatrzymywać okna.
+#[tauri::command(async)]
 fn read_file(state: State<'_, AppState>, path: String) -> CmdResult<tauri::ipc::Response> {
     with_vault(&state, |v| v.read_attachment(&path)).map(tauri::ipc::Response::new)
 }
@@ -631,8 +632,25 @@ fn percent_decode(s: &str) -> String {
 }
 
 #[tauri::command]
-fn delete_object(state: State<'_, AppState>, path: String, root: String, drafts: String) -> CmdResult<()> {
-    with_vault_at(&state, Some(&root), |v| v.delete_with_attachments(&path, &drafts))
+fn delete_object(
+    state: State<'_, AppState>,
+    path: String,
+    id: Option<String>,
+    root: String,
+    drafts: String,
+) -> CmdResult<()> {
+    with_vault_at(&state, Some(&root), |v| v.delete_with_attachments(&v.locate(&path, id.as_deref())?, &drafts))
+}
+
+/// Obiekty, których plik nazywa się inaczej niż wynika z tytułu.
+#[tauri::command(async)]
+fn misnamed_objects(state: State<'_, AppState>) -> CmdResult<Vec<Misnamed>> {
+    with_vault(&state, |v| v.misnamed())
+}
+
+#[tauri::command(async)]
+fn fix_names(state: State<'_, AppState>, paths: Vec<String>, root: String) -> CmdResult<Vec<String>> {
+    with_vault_at(&state, Some(&root), |v| Ok(v.fix_names(&paths)))
 }
 
 fn expand_home(path: &str) -> PathBuf {
@@ -736,6 +754,8 @@ pub fn run() {
             create_object,
             read_object,
             update_object,
+            misnamed_objects,
+            fix_names,
             delete_object,
             project_objects,
             list_project_level,

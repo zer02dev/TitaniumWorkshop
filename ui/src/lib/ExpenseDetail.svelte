@@ -29,6 +29,7 @@
     (path, patch, base) => onsave(path, patch, base),
   );
   const expense = $derived(edit.current);
+  const openedId = $derived(expense.id);
 
   let title = $state("");
   let value = $state("");
@@ -53,6 +54,8 @@
   });
 
   $effect(() => {
+    // Kolejny nowy obiekt może się otworzyć w tym samym panelu.
+    void openedId;
     const input = titleInput;
     if (autofocus && input) {
       tick().then(() => {
@@ -141,6 +144,7 @@
     {#key expense.id}
       <RichText
         path={expense.path}
+        id={expense.id}
         source={expense.body}
         placeholder="Szczegóły; zdjęcie paragonu: przycisk zdjęcia w pasku, wklej albo przeciągnij"
         onsave={edit.saveBody}
