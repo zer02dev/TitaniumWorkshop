@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-46658f"></a>
-  <img alt="Status: early development" src="https://img.shields.io/badge/status-early%20development-c08a2e">
+  <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-c08a2e">
   <img alt="Rust" src="https://img.shields.io/badge/core-Rust-5f6872">
   <img alt="Tauri 2" src="https://img.shields.io/badge/desktop-Tauri%202-5f6872">
   <img alt="Svelte 5" src="https://img.shields.io/badge/ui-Svelte%205-5f6872">
@@ -40,7 +40,7 @@ TitaniumWorkshop keeps each project together:
 - **Assumptions first.** Goals, constraints and decisions (with the options you rejected and why) sit at the top of every project and region, so you can always check a plan against what you set out to do. Changing an assumption keeps the old version, so the history of decisions is never lost.
 - **Plain files, no lock-in.** Every task, note, part or log entry is a Markdown file with YAML frontmatter. Open the folder in Finder, edit it in Obsidian, sync it however you like, or point your own AI assistant at it.
 
-> **Status:** early development. The desktop app works end to end on the sample vault; expect breaking changes to the file format until 1.0.
+> **Status:** alpha. The app and sync are in daily use, but expect rough edges. Your data stays in plain Markdown files that you can always open without the app. The interface is in Polish for now; English is on the roadmap.
 
 ## Features
 
@@ -65,7 +65,7 @@ Across all modules:
 - **Search everything.** `Cmd/Ctrl+K` searches titles and text across all projects, ignoring case and diacritics, and jumps to projects, regions or commands.
 - **Make it yours.** Rename projects and regions without breaking links, pick a project icon, and choose which modules to show in each vault.
 - **Quick to use.** Right-click (or two-finger click) for a context menu, and collapse the sidebar to icons with `Cmd/Ctrl+\`.
-- **Optional self-hosted sync (experimental).** Pair the app with your own server, preview the first sync, and resolve conflicts side by side. Large deletions need your approval, and folders in iCloud or another known sync service are refused. A server panel lets admins manage devices, browse file history, restore earlier versions and check the server's status. Use it only with test data for now.
+- **Optional self-hosted sync.** Pair the app with your own server, preview the first sync, and resolve conflicts side by side. Large deletions need your approval, and folders in iCloud or another known sync service are refused. A server panel lets admins manage devices, browse file history, restore earlier versions and check the server's status. The server installs with [one script](deploy/README.md#quick-install).
 - **Built-in MCP server.** Let Claude or another local MCP client work with one vault. Access is off by default, and reading and writing have separate switches in Settings. AI tools can search, read, summarize budgets, and create or edit objects and Canvas boards, with new cards placed automatically. They cannot delete files, or remove or move cards on a board. Data the assistant reads is sent to its provider unless the model runs locally.
 - **Live folder updates.** Changes made outside the app (iCloud, Obsidian, an editor, an AI agent) show up immediately.
 - **Safe by design.** Atomic writes, deleted items go to a trash folder, unknown frontmatter fields are preserved, paths can never escape the vault.
@@ -99,13 +99,25 @@ Across all modules:
 
 ## Getting started
 
-### Prerequisites
+### Download
+
+Installers for macOS (Apple Silicon and Intel), Windows and Linux are on the [Releases](https://github.com/zer02dev/TitaniumWorkshop/releases) page. They are not signed with a paid certificate, so the system warns you the first time:
+
+- **macOS:** open the app once, then go to *System Settings → Privacy & Security* and click *Open Anyway*. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/TitaniumWorkshop.app`.
+- **Windows:** if SmartScreen appears, click *More info → Run anyway*.
+- **Linux:** use the `.deb`, `.rpm` or `.AppImage` file.
+
+To sync between computers, [install the server](deploy/README.md#quick-install) on an always-on Linux machine.
+
+### Build from source
+
+#### Prerequisites
 
 - [Rust](https://rustup.rs) (stable)
 - [Node.js](https://nodejs.org) 20 or newer
 - Platform dependencies for Tauri: Xcode Command Line Tools on macOS, [WebKitGTK and friends](https://tauri.app/start/prerequisites/) on Linux, WebView2 and the MSVC build tools on Windows
 
-### Run the desktop app
+#### Run the desktop app
 
 ```bash
 git clone https://github.com/zer02dev/TitaniumWorkshop.git
@@ -118,7 +130,7 @@ On first launch the app asks for a name and a location for your vault, the folde
 
 To explore the app with sample data, choose "Open existing vault" and pick `examples/vault`. It contains one example project, an E36 turbo build with tasks, plans, parts, log entries, specs and a budget. The Rust tests use the same folder as a fixture, so restore it with `git checkout examples/vault` after experimenting.
 
-### Other commands
+#### Other commands
 
 | Command | Purpose |
 | --- | --- |
@@ -188,7 +200,7 @@ The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every objec
 - [x] Rich Markdown editor: tables, callouts, wiki links, image embeds, LaTeX formulas
 - [x] Global search and command palette (`Cmd/Ctrl+K`)
 - [x] Create, archive, restore and delete projects and regions
-- [x] Self-hosted sync with `titanium-server` (experimental)
+- [x] Self-hosted sync with `titanium-server`
 - [x] Server management panel in the app
 - [x] Built-in MCP server so AI assistants can query and update a vault safely
 - [x] Canvas boards in the JSON Canvas format

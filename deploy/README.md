@@ -1,19 +1,39 @@
 # Running the sync server
 
-> The desktop app does not use the server yet. Use it with test data only.
+The server keeps a copy of your vaults and every earlier version of each file. The desktop app pairs with it and syncs in the background.
 
-The image is `linux/amd64` and built for baseline x86-64, so it also targets old CPUs. It contains only the server and the C library, with no shell or package manager. The container runs as user `10001` with a read-only root file system and no capabilities, and can write only to its state and data folders (plus a small in-memory `/tmp`).
+The image is `linux/amd64` and built for baseline x86-64, so it also runs on old CPUs. It contains only the server and the C library, with no shell or package manager. The container runs as user `10001` with a read-only root file system and no capabilities, and can write only to its state and data folders (plus a small in-memory `/tmp`).
 
 ## Requirements
 
-- Linux with Docker Compose, and access over your LAN or VPN. **Do not forward the port on your router.**
+- Linux on x86-64 with Docker and Docker Compose v2, reachable over your LAN or a VPN such as Tailscale or WireGuard. **Do not forward the port on your router.** The app trusts the server by its pinned key, so you need no domain and no certificate.
 - A **local Linux file system** for both folders. Network shares and Docker Desktop shared folders are not supported: file locks may not work there, which can damage the database.
 - At least 5 GB free on the data disk and 500 MB on the state disk. Below that, the server refuses new content.
 - Btrfs is recommended for data, because the readable copy then shares space with the stored versions. Keep the whole data folder in one mount and one subvolume.
 
-## Building the image
+## Quick install
 
-Images are not published. Build one on a development computer (macOS or Linux) with Rust, Git and Docker:
+On the server, download the script, read it, then run it:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/zer02dev/TitaniumWorkshop/main/deploy/install.sh
+less install.sh
+sudo sh install.sh
+```
+
+It checks the computer, asks which address to listen on and where to keep the data, downloads the image from `ghcr.io/zer02dev/titanium-server`, and pins it by digest in `.env`, so Docker never changes it on its own. Then it starts the server and prints a one-time pairing code. In the app, open **Sync** in the sidebar and paste the code.
+
+To update later, run `sudo sh install.sh update`. It exports the database, keeps the previous settings in `.env.previous` and the old image on disk, and tells you how to go back if the new version does not start.
+
+Every setting can also be passed as an environment variable, so the script can run without questions. See the top of `install.sh`.
+
+## Manual setup
+
+Use this to build the image yourself or to control every step.
+
+### Building the image
+
+Published images are built by GitHub Actions with the same checks. To build one yourself, use a development computer (macOS or Linux) with Rust, Git and Docker:
 
 ```bash
 deploy/check.sh
@@ -28,7 +48,7 @@ sha256sum titanium-server-<commit>.tar.gz
 docker load -i titanium-server-<commit>.tar.gz
 ```
 
-## Setup
+### Setup
 
 1. Create the folders. Compose never creates them, so an unmounted disk cannot be replaced by an empty folder:
 

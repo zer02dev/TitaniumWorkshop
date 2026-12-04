@@ -1,0 +1,67 @@
+# Instalatory aplikacji dla macOS, Windows i Linuksa. Tag v* tworzy szkic
+# wydania (pre-release) z plikami; publikuje się je ręcznie na GitHubie.
+#
+# Bez płatnych podpisów: macOS dostaje podpis ad hoc (bundle.macOS w
+# tauri.conf.json), Windows jest niepodpisany. README opisuje pierwsze otwarcie.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target aarch64-apple-darwin
+            rust_targets: aarch64-apple-darwin
+          - os: macos-latest
+            args: --target x86_64-apple-darwin
+            rust_targets: x86_64-apple-darwin
+          # Starsze glibc, więc pliki działają też na starszych dystrybucjach.
+          - os: ubuntu-22.04
+            args: ""
+            rust_targets: ""
+          - os: windows-latest
+            args: ""
+            rust_targets: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.rust_targets }}
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: TitaniumWorkshop ${{ github.ref_name }}
+          releaseBody: See the README for the first launch of an unsigned app.
+          releaseDraft: true
+          prerelease: true
+          args: ${{ matrix.args }}

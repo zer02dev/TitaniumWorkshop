@@ -1,0 +1,74 @@
+# Obraz serwera w GHCR. Publikujemy tylko obraz, który przeszedł deploy/check.sh.
+#
+# Tag v* daje ghcr.io/<właściciel>/titanium-server:<wersja> i :latest.
+# Ręczne uruchomienie daje tylko :edge, do testów przed wydaniem.
+name: Server image
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: server-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      # `cargo test --workspace` kompiluje też aplikację, a Tauri potrzebuje
+      # bibliotek systemowych i zbudowanego interfejsu (frontendDist).
+      - name: Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Checks and image
+        run: deploy/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
+
+      - name: Publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          local_image=$(sed -n 's/^Obraz: *//p' "$RUNNER_TEMP/check.log")
+          case "$local_image" in
+            titanium-server:*-dev | "") echo "Brak sprawdzonego obrazu z czystego commita" >&2; exit 1 ;;
+          esac
+          repo="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/titanium-server"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tags="${GITHUB_REF_NAME#v} latest"
+          else
+            tags=edge
+          fi
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for tag in $tags; do
+            docker tag "$local_image" "$repo:$tag"
+            docker push -q "$repo:$tag"
+          done
+          digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$repo:$(echo "$tags" | cut -d' ' -f1)")
+          {
+            echo "### Obraz serwera"
+            echo
+            echo "Tagi: \`$tags\`"
+            echo
+            echo "\`\`\`"
+            echo "$digest"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"
