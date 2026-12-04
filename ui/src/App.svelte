@@ -33,6 +33,8 @@
   import SyncDialog from "./lib/SyncDialog.svelte";
   import ServerPanel from "./lib/ServerPanel.svelte";
   import ConflictsDialog from "./lib/ConflictsDialog.svelte";
+  import UpdateDialog from "./lib/UpdateDialog.svelte";
+  import { checkForUpdate, updates } from "./lib/updates.svelte";
   import { needsAttention, syncLabel, type Conflict, type SyncOverview } from "./lib/sync";
   import { currentDrafts, setVaultRoot, settle, unsaved } from "./lib/saves.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
@@ -433,25 +435,47 @@
 
   let closing = false;
 
+  /**
+   * Zapisuje otwarte edytory przed końcem programu (zamknięcie albo aktualizacja).
+   * Zwraca false, gdy program nie może się jeszcze zakończyć; powód widać w oknie.
+   */
+  async function saveBeforeExit(): Promise<boolean> {
+    try {
+      const timeout = new Promise<false>((done) => setTimeout(() => done(false), 15_000));
+      if (!(await Promise.race([settle().then(() => true), timeout]))) {
+        error = "Zapis jeszcze trwa. Spróbuj ponownie za chwilę.";
+        return false;
+      }
+      if (currentDrafts().length > 0 && !unsaved.persisted) {
+        // Te zmiany są tylko w pamięci, więc zakończenie programu by je skasowało.
+        unsavedOpen = true;
+        return false;
+      }
+      return true;
+    } catch (e) {
+      error = `Nie udało się zapisać zmian: ${e}`;
+      return false;
+    }
+  }
+
   /** Zapisuje otwarte edytory i dopiero wtedy zamyka aplikację. */
   async function closeApp() {
     if (closing) return;
     closing = true;
     try {
-      const timeout = new Promise<false>((done) => setTimeout(() => done(false), 15_000));
-      if (!(await Promise.race([settle().then(() => true), timeout]))) {
-        error = "Zapis jeszcze trwa. Spróbuj zamknąć aplikację ponownie za chwilę.";
-      } else if (currentDrafts().length > 0 && !unsaved.persisted) {
-        // Te zmiany są tylko w pamięci, więc zamknięcie by je skasowało.
-        unsavedOpen = true;
-      } else {
-        await backend.closeApp();
-      }
+      if (await saveBeforeExit()) await backend.closeApp();
     } catch (e) {
-      error = `Nie udało się zapisać zmian przed zamknięciem: ${e}`;
+      error = `Nie udało się zamknąć aplikacji: ${e}`;
     } finally {
       closing = false;
     }
+  }
+
+  /** Przed instalacją aktualizacji: okno aktualizacji ustępuje oknu niezapisanych zmian. */
+  async function prepareUpdate(): Promise<boolean> {
+    const ready = await saveBeforeExit();
+    if (!ready) updates.dismissed = true;
+    return ready;
   }
 
   async function loadVaultList() {
@@ -651,6 +675,8 @@
       } finally {
         booting = false;
       }
+      // Po starcie, żeby nie spowalniać otwierania vaulta.
+      setTimeout(() => checkForUpdate(), 5_000);
     })();
     return () => {
       unlisten?.();
@@ -801,6 +827,8 @@
 {/if}
 {#if unsavedOpen && drafts.length > 0}
   <UnsavedDialog {version} onclose={() => (unsavedOpen = false)} />
+{:else if ["available", "downloading", "installing"].includes(updates.status) && !updates.dismissed}
+  <UpdateDialog prepare={prepareUpdate} />
 {/if}
 {#if setup === "add"}
   <VaultSetup mode="add" onopen={entered} oncancel={() => (setup = null)} />

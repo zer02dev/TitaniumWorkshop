@@ -1,7 +1,9 @@
 # Obraz serwera w GHCR. Publikujemy tylko obraz, który przeszedł deploy/check.sh.
 #
-# Tag v* daje ghcr.io/<właściciel>/titanium-server:<wersja> i :latest.
-# Ręczne uruchomienie daje tylko :edge, do testów przed wydaniem.
+# Tag v* daje ghcr.io/<właściciel>/titanium-server:<wersja> i :latest, ale
+# tylko gdy od poprzedniego tagu v* zmieniło się coś, co trafia do obrazu.
+# Inaczej :latest zostaje bez zmian. Ręczne uruchomienie zawsze buduje i daje
+# tylko :edge, do testów przed wydaniem.
 name: Server image
 
 on:
@@ -18,7 +20,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.diff.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Te same ścieżki co w Dockerfile.dockerignore, bez aplikacji
+      # i bibliotek, których serwer nie używa.
+      - id: diff
+        run: |
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            previous=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
+            if [ -n "$previous" ] && git diff --quiet "$previous" HEAD -- \
+              Cargo.toml Cargo.lock LICENSE crates/server crates/core crates/sync \
+              deploy/Dockerfile deploy/Dockerfile.dockerignore examples/vault/AGENTS.md; then
+              build=false
+              echo "Serwer bez zmian od $previous: obraz nie powstaje." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   image:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:

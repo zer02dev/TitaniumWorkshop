@@ -107,6 +107,8 @@ Installers for macOS (Apple Silicon and Intel), Windows and Linux are on the [Re
 - **Windows:** if SmartScreen appears, click *More info → Run anyway*.
 - **Linux:** use the `.deb`, `.rpm` or `.AppImage` file.
 
+The app checks for a new version at startup and asks before installing it. Updates are signed with the project's own key, and the app saves your open changes before it restarts. On Linux this works for the AppImage; with `.deb` or `.rpm`, install the new package yourself.
+
 To sync between computers, [install the server](deploy/README.md#quick-install) on an always-on Linux machine.
 
 ### Build from source

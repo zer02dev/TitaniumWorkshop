@@ -1,8 +1,15 @@
 # Instalatory aplikacji dla macOS, Windows i Linuksa. Tag v* tworzy szkic
-# wydania (pre-release) z plikami; publikuje się je ręcznie na GitHubie.
+# wydania z plikami; publikuje się je ręcznie na GitHubie. Nie oznaczamy go
+# jako pre-release: updater czyta releases/latest, które takie wydania pomija.
 #
 # Bez płatnych podpisów: macOS dostaje podpis ad hoc (bundle.macOS w
 # tauri.conf.json), Windows jest niepodpisany. README opisuje pierwsze otwarcie.
+#
+# Aktualizacje: pliki dla updatera i latest.json powstają tylko tutaj
+# (app/tauri.updater.conf.json), więc
+# lokalne `tauri build` nie potrzebuje klucza. Sekrety repozytorium:
+# TAURI_SIGNING_PRIVATE_KEY (treść pliku klucza) i
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Klucz publiczny jest w tauri.conf.json.
 name: Release
 
 on:
@@ -58,10 +65,12 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: TitaniumWorkshop ${{ github.ref_name }}
           releaseBody: See the README for the first launch of an unsigned app.
           releaseDraft: true
-          prerelease: true
-          args: ${{ matrix.args }}
+          includeUpdaterJson: true
+          args: ${{ matrix.args }} --config app/tauri.updater.conf.json

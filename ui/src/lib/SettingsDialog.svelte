@@ -2,7 +2,8 @@
   // Okno ustawień (⌘,): zakładki po lewej, treść po prawej.
   // Ustawienia vaulta zapisują się od razu do .titanium/vault.toml.
   import { onMount } from "svelte";
-  import { backend, type AppInfo, type McpAccess, type McpInfo, type Misnamed, type ObjectType, type SettingsPatch, type TrashInfo, type VaultSummary } from "./api";
+  import { checkForUpdate, updates } from "./updates.svelte";
+  import { backend, inTauri, type AppInfo, type McpAccess, type McpInfo, type Misnamed, type ObjectType, type SettingsPatch, type TrashInfo, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
   import RegionCategories from "./RegionCategories.svelte";
   import type { IconName } from "./icons";
@@ -559,6 +560,33 @@
               <div class="small muted">github.com/zer02dev/TitaniumWorkshop</div>
             </div>
           </section>
+          {#if inTauri()}
+            <section>
+              <h3>Aktualizacje</h3>
+              <div class="row-between">
+                <span class="small muted grow" role="status">
+                  {#if updates.status === "checking"}
+                    Sprawdzanie…
+                  {:else if updates.status === "none"}
+                    Masz najnowszą wersję.
+                  {:else if updates.version && ["available", "downloading", "installing"].includes(updates.status)}
+                    Dostępna jest wersja {updates.version}.
+                  {:else if updates.status === "error"}
+                    Nie udało się sprawdzić: {updates.error}
+                  {:else}
+                    Aplikacja sprawdza aktualizacje przy każdym uruchomieniu.
+                  {/if}
+                </span>
+                {#if updates.version && updates.status === "available"}
+                  <button class="btn primary" onclick={() => (updates.dismissed = false)}>Zainstaluj…</button>
+                {:else}
+                  <button class="btn" disabled={updates.status === "checking"} onclick={() => checkForUpdate(true)}>
+                    Sprawdź aktualizacje
+                  </button>
+                {/if}
+              </div>
+            </section>
+          {/if}
           <section>
             <h3>Skróty klawiszowe</h3>
             <div class="list">

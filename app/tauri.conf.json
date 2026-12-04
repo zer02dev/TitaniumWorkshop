@@ -39,5 +39,14 @@
     "macOS": {
       "signingIdentity": "-"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDkwMkY5Mjc5NEZDQUE1QzgKUldUSXBjcFBlWkl2a00xbzgxakpCVzBIT0ZValhqT1EzWUsvWXhFcVhFQm5VeWNoVnc2STFwbVIK",
+      "endpoints": ["https://github.com/zer02dev/TitaniumWorkshop/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

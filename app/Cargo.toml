@@ -25,3 +25,5 @@ titanium-sync = { path = "../crates/sync" }
 notify-debouncer-mini = "0.8"
 tauri-plugin-dialog = "2"
 keyring = "4.2.0"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"

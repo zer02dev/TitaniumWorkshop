@@ -674,6 +674,10 @@ pub fn run() {
     });
     builder
         .plugin(tauri_plugin_dialog::init())
+        // Aktualizacje z GitHub Releases. Interfejs pyta przed instalacją
+        // i najpierw zapisuje otwarte edytory.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(closing::Closing::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
