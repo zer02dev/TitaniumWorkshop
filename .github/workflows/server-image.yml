@@ -26,7 +26,7 @@ jobs:
     outputs:
       build: ${{ steps.diff.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       # Te same ścieżki co w Dockerfile.dockerignore, bez aplikacji
@@ -51,7 +51,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+
+      # Testy obrazu uruchamiają serwer, który wymaga 5 GB wolnego miejsca na
+      # dane, a maszyna GitHuba ma go mało. Usuwamy narzędzia, których nie używamy.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force > /dev/null
+          df -h /
 
       # `cargo test --workspace` kompiluje też aplikację, a Tauri potrzebuje
       # bibliotek systemowych i zbudowanego interfejsu (frontendDist).
@@ -60,7 +69,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -69,7 +78,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       # Z testem na Core 2 Duo: publikowany obraz ma działać na starych procesorach.
+      # `shell: bash` włącza pipefail: bez niego błąd check.sh ginie w `tee`.
       - name: Checks and image
+        shell: bash
         run: deploy/check.sh --cpu 2>&1 | tee "$RUNNER_TEMP/check.log"
 
       - name: Publish
