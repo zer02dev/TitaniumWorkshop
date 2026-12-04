@@ -90,7 +90,7 @@ Install it as `/usr/local/lib/titanium/host-status.py`, put your settings (see `
 
 - the Rust tests, also on Btrfs for the server
 - `test-image.sh`, which tests the saved image with this Compose file in a separate Docker
-- `test-cpu.sh`, which runs the server tests against the program from the image on an emulated Core 2 Duo
+- with `--cpu` only, `test-cpu.sh`, which runs the server tests against the program from the image on an emulated Core 2 Duo. It takes the longest, so run it before a release or after changing dependencies or build settings
 - `test_host_status.py` and ShellCheck
 
 To test a running server from another computer, copy a new `pair-admin` code and pass it on standard input. On macOS, from the repository folder:

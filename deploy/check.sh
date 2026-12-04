@@ -5,8 +5,19 @@
 # Działa na Macu i Linuksie. Wymaga cargo, gita i Dockera. Testy Btrfs
 # i obrazu używają tymczasowych kontenerów z pełnymi uprawnieniami
 # (--privileged), więc nie uruchamiaj ich na serwerze z ważnymi danymi.
+#
+#   deploy/check.sh         wszystkie testy oprócz emulatora
+#   deploy/check.sh --cpu   także testy serwera na emulowanym Core 2 Duo (długie)
 set -eu
 cd "$(dirname "$0")/.."
+
+cpu=false
+for arg in "$@"; do
+    case $arg in
+        --cpu) cpu=true ;;
+        *) echo "Nieznana opcja: $arg (dostępna: --cpu)" >&2; exit 2 ;;
+    esac
+done
 
 commit=$(git rev-parse --short=12 HEAD)
 # Obraz z niezapisanymi zmianami ma to w nazwie.
@@ -63,16 +74,19 @@ docker exec "$linux" sh -euc '
     TMPDIR=/mnt/btrfs cargo test --locked -p titanium-server --test e2e -- --include-ignored
     umount /mnt/btrfs'
 
-step "Program z obrazu w emulatorze Core 2 Duo"
-docker exec "$linux" mkdir /rootfs
-container=$(docker create --platform linux/amd64 "$image")
-docker export "$container" | docker exec -i "$linux" tar -x -C /rootfs
-docker rm "$container" >/dev/null
-docker exec "$linux" deploy/test-cpu.sh /rootfs
+if [ "$cpu" = true ]; then
+    step "Program z obrazu w emulatorze Core 2 Duo"
+    docker exec "$linux" mkdir /rootfs
+    container=$(docker create --platform linux/amd64 "$image")
+    docker export "$container" | docker exec -i "$linux" tar -x -C /rootfs
+    docker rm "$container" >/dev/null
+    docker exec "$linux" deploy/test-cpu.sh /rootfs
+fi
 
 step "Gotowe: wszystkie testy przeszły"
 gzip -f "$untested"
 mv "$untested.gz" "$file"
 echo "Obraz:   $image"
+[ "$cpu" = true ] || echo "Uwaga:   bez testu na Core 2 Duo (deploy/check.sh --cpu)"
 echo "Plik:    $file"
 if command -v sha256sum >/dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi | awk '{print "SHA-256: " $1}'

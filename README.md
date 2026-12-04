@@ -137,7 +137,7 @@ To explore the app with sample data, choose "Open existing vault" and pick `exam
 | Command | Purpose |
 | --- | --- |
 | `cargo test --workspace` | Run the Rust tests (on Windows, add `--exclude titanium-server`) |
-| `deploy/check.sh` | Run all server checks and save the tested image (macOS or Linux, needs Docker) |
+| `deploy/check.sh` | Run the server checks and save the tested image (macOS or Linux, needs Docker); add `--cpu` for the slow test on an emulated Core 2 Duo |
 | `npm run check` | Type-check the UI |
 | `npm run dev` | Run only the UI in a browser, with demo data |
 | `npm run tauri build` | Build an installer for the current platform |

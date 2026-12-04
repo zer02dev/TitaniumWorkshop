@@ -68,8 +68,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
+      # Z testem na Core 2 Duo: publikowany obraz ma działać na starych procesorach.
       - name: Checks and image
-        run: deploy/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
+        run: deploy/check.sh --cpu 2>&1 | tee "$RUNNER_TEMP/check.log"
 
       - name: Publish
         env:
