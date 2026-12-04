@@ -19,15 +19,32 @@
 </p>
 
 <p align="center">
+  <a href="#download"><strong>Download</strong></a> ·
   <a href="#features">Features</a> ·
   <a href="#how-it-works">How it works</a> ·
-  <a href="#getting-started">Getting started</a> ·
+  <a href="#build-from-source">Build from source</a> ·
   <a href="#vault-format">Vault format</a> ·
   <a href="#roadmap">Roadmap</a> ·
   <a href="#contributing">Contributing</a>
 </p>
 
----
+<p align="center">
+  <img src=".github/assets/screenshots/overview.webp" alt="Project overview: assumptions, modules, budget and regions of an example car build" width="900" />
+</p>
+
+> **Status:** alpha. The app and sync are in daily use, but expect rough edges. Your data stays in plain Markdown files that you can always open without the app. The interface is in Polish for now; English is on the roadmap.
+
+## Download
+
+Installers for macOS (Apple Silicon and Intel), Windows and Linux are on the [Releases](https://github.com/zer02dev/TitaniumWorkshop/releases) page. They are not signed with a paid certificate, so the system warns you the first time:
+
+- **macOS:** open the app once, then go to *System Settings → Privacy & Security* and click *Open Anyway*. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/TitaniumWorkshop.app`.
+- **Windows:** if SmartScreen appears, click *More info → Run anyway*.
+- **Linux:** use the `.deb`, `.rpm` or `.AppImage` file.
+
+The app checks for a new version at startup and asks before installing it. Updates are signed with the project's own key, and the app saves your open changes before it restarts. On Linux this works for the AppImage; with `.deb` or `.rpm`, install the new package yourself.
+
+To sync between computers, [install the server](deploy/README.md#quick-install) on an always-on Linux machine.
 
 ## Why
 
@@ -40,9 +57,29 @@ TitaniumWorkshop keeps each project together:
 - **Assumptions first.** Goals, constraints and decisions (with the options you rejected and why) sit at the top of every project and region, so you can always check a plan against what you set out to do. Changing an assumption keeps the old version, so the history of decisions is never lost.
 - **Plain files, no lock-in.** Every task, note, part or log entry is a Markdown file with YAML frontmatter. Open the folder in Finder, edit it in Obsidian, sync it however you like, or point your own AI assistant at it.
 
-> **Status:** alpha. The app and sync are in daily use, but expect rough edges. Your data stays in plain Markdown files that you can always open without the app. The interface is in Polish for now; English is on the roadmap.
-
 ## Features
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/assets/screenshots/tasks.webp" alt="Tasks on a Kanban board" /><br/><sub><b>Tasks.</b> Kanban board or list, due dates and checklists.</sub></td>
+    <td width="50%"><img src=".github/assets/screenshots/notes.webp" alt="Note with a table, a callout and a formula" /><br/><sub><b>Notes.</b> Tables, callouts, formulas and links, saved as Markdown.</sub></td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/screenshots/plans.webp" alt="Plan comparing variants" /><br/><sub><b>Planning.</b> Compare variants, record the decision, turn steps into tasks.</sub></td>
+    <td><img src=".github/assets/screenshots/canvas.webp" alt="Canvas board with cards and arrows" /><br/><sub><b>Canvas.</b> Boards with cards, linked objects and photos, in JSON Canvas.</sub></td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/screenshots/parts.webp" alt="Parts table with statuses and totals" /><br/><sub><b>Parts.</b> Bill of materials with prices, shops and statuses.</sub></td>
+    <td><img src=".github/assets/screenshots/budget.webp" alt="Budget with expenses and limits" /><br/><sub><b>Budget.</b> Expenses, limits and a forecast with parts still to buy.</sub></td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/screenshots/specs.webp" alt="Spec cards with torque values and fluids" /><br/><sub><b>Specs.</b> Torque settings, fluids and codes on readable cards.</sub></td>
+    <td><img src=".github/assets/screenshots/files.webp" alt="Photo with markers and captions" /><br/><sub><b>Files.</b> Photos and PDFs with markers, bookmarks and search.</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>All modules in detail</b></summary>
 
 | Module | What it does |
 | --- | --- |
@@ -55,6 +92,8 @@ TitaniumWorkshop keeps each project together:
 | **Budget** | Expenses with receipt photos, region and project limits with warnings, forecast including parts still to buy |
 | **Canvas** | Boards with cards, linked tasks and parts, photos, links and groups connected by arrows; stored as [JSON Canvas](https://jsoncanvas.org), so they open in Obsidian too |
 | **Files** | Photos, PDFs, text files and Word documents, organized in folders. Zoom with scroll or trackpad gestures. Photos and PDFs get colored X markers with captions; PDFs also have bookmarks and full-text search |
+
+</details>
 
 Across all modules:
 
@@ -97,29 +136,15 @@ Across all modules:
 - **`app`** is a thin Tauri layer: it exposes the core as commands and watches the vault folder for changes.
 - **`ui`** is a Svelte 5 single-page app. It also runs in a plain browser with an in-memory demo backend, which is handy for UI work.
 
-## Getting started
+## Build from source
 
-### Download
-
-Installers for macOS (Apple Silicon and Intel), Windows and Linux are on the [Releases](https://github.com/zer02dev/TitaniumWorkshop/releases) page. They are not signed with a paid certificate, so the system warns you the first time:
-
-- **macOS:** open the app once, then go to *System Settings → Privacy & Security* and click *Open Anyway*. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/TitaniumWorkshop.app`.
-- **Windows:** if SmartScreen appears, click *More info → Run anyway*.
-- **Linux:** use the `.deb`, `.rpm` or `.AppImage` file.
-
-The app checks for a new version at startup and asks before installing it. Updates are signed with the project's own key, and the app saves your open changes before it restarts. On Linux this works for the AppImage; with `.deb` or `.rpm`, install the new package yourself.
-
-To sync between computers, [install the server](deploy/README.md#quick-install) on an always-on Linux machine.
-
-### Build from source
-
-#### Prerequisites
+### Prerequisites
 
 - [Rust](https://rustup.rs) (stable)
 - [Node.js](https://nodejs.org) 20 or newer
 - Platform dependencies for Tauri: Xcode Command Line Tools on macOS, [WebKitGTK and friends](https://tauri.app/start/prerequisites/) on Linux, WebView2 and the MSVC build tools on Windows
 
-#### Run the desktop app
+### Run the desktop app
 
 ```bash
 git clone https://github.com/zer02dev/TitaniumWorkshop.git
@@ -132,7 +157,7 @@ On first launch the app asks for a name and a location for your vault, the folde
 
 To explore the app with sample data, choose "Open existing vault" and pick `examples/vault`. It contains one example project, an E36 turbo build with tasks, plans, parts, log entries, specs and a budget. The Rust tests use the same folder as a fixture, so restore it with `git checkout examples/vault` after experimenting.
 
-#### Other commands
+### Other commands
 
 | Command | Purpose |
 | --- | --- |
@@ -140,6 +165,7 @@ To explore the app with sample data, choose "Open existing vault" and pick `exam
 | `deploy/check.sh` | Run the server checks and save the tested image (macOS or Linux, needs Docker); add `--cpu` for the slow test on an emulated Core 2 Duo |
 | `npm run check` | Type-check the UI |
 | `npm run dev` | Run only the UI in a browser, with demo data |
+| `npm run screenshots` | Retake the README screenshots from the demo UI (needs `npm run dev` and Google Chrome) |
 | `npm run tauri build` | Build an installer for the current platform |
 
 ## Vault format
