@@ -248,6 +248,8 @@ Issues and pull requests are welcome. Before opening a larger pull request, plea
 3. Run `cargo test --workspace` and `npm run check`.
 4. Open a pull request describing what changed and why.
 
+To report a security problem, please follow the [security policy](SECURITY.md) instead of opening an issue.
+
 ## License
 
 TitaniumWorkshop is licensed under the [GNU Affero General Public License v3.0](LICENSE) or later.
