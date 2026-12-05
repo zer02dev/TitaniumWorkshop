@@ -44,6 +44,7 @@ jobs:
             echo "END_OF_NOTES"
           } >> "$GITHUB_OUTPUT"
           printf '%s\n' "$notes" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "$notes" > "$RUNNER_TEMP/notes.md"
 
       # Jeden szkic dla wszystkich platform. Gdy każdy job tworzył go sam,
       # równoległe joby potrafiły założyć dwa szkice z połową plików każdy.
@@ -55,9 +56,10 @@ jobs:
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
             --jq ".[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n 1)
           if [ -z "$id" ]; then
+            notes=$(cat "$RUNNER_TEMP/notes.md")
             id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
               -f tag_name="$GITHUB_REF_NAME" -f name="TitaniumWorkshop $GITHUB_REF_NAME" \
-              -F draft=true -F prerelease=false --jq .id)
+              -f body="$notes" -F draft=true -F prerelease=false --jq .id)
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
