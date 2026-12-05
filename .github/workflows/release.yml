@@ -15,7 +15,8 @@
 # CHANGELOG.md dla tej wersji. Bez niej albo przy innej wersji w plikach
 # aplikacji niż w tagu nic się nie buduje. tauri-action wpisuje ten sam tekst
 # do latest.json, więc stopkę z .github/release-footer.md (pliki do pobrania,
-# pierwsze uruchomienie) dokleja do szkicu dopiero ostatni job.
+# pierwsze uruchomienie) dokleja do szkicu dopiero ostatni job. On też
+# sprawdza, czy latest.json ma wszystkie platformy.
 name: Release
 
 on:
@@ -31,6 +32,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       body: ${{ steps.notes.outputs.body }}
+      release_id: ${{ steps.draft.outputs.id }}
     steps:
       - uses: actions/checkout@v5
       - id: notes
@@ -42,6 +44,22 @@ jobs:
             echo "END_OF_NOTES"
           } >> "$GITHUB_OUTPUT"
           printf '%s\n' "$notes" >> "$GITHUB_STEP_SUMMARY"
+
+      # Jeden szkic dla wszystkich platform. Gdy każdy job tworzył go sam,
+      # równoległe joby potrafiły założyć dwa szkice z połową plików każdy.
+      - id: draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n 1)
+          if [ -z "$id" ]; then
+            id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$GITHUB_REF_NAME" -f name="TitaniumWorkshop $GITHUB_REF_NAME" \
+              -F draft=true -F prerelease=false --jq .id)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
     needs: notes
@@ -103,6 +121,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          releaseId: ${{ needs.notes.outputs.release_id }}
           tagName: ${{ github.ref_name }}
           releaseName: TitaniumWorkshop ${{ github.ref_name }}
           releaseBody: ${{ needs.notes.outputs.body }}
@@ -110,10 +129,10 @@ jobs:
           includeUpdaterJson: true
           args: ${{ matrix.args }} --config app/tauri.updater.conf.json
 
-  # Pełny opis szkicu: notatki z CHANGELOG i stopka. latest.json zostaje
-  # z samymi notatkami.
-  footer:
-    needs: build
+  # Sprawdza latest.json i dopisuje stopkę do opisu szkicu. latest.json zostaje
+  # z samymi notatkami z CHANGELOG.
+  finish:
+    needs: [notes, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -121,10 +140,20 @@ jobs:
       - shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ID: ${{ needs.notes.outputs.release_id }}
         run: |
+          # Joby dopisują swoje platformy do jednego latest.json; gdy dwa skończą
+          # naraz, jeden może nadpisać drugi. Wtedy w przebiegu uruchom ponownie
+          # job brakującej platformy, a po nim ten.
+          asset=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --paginate \
+            --jq '.[] | select(.name == "latest.json") | .id')
+          [ -n "$asset" ] || { echo "Brak latest.json w szkicu" >&2; exit 1; }
+          gh api -H "Accept: application/octet-stream" \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$RUNNER_TEMP/latest.json"
+          missing=$(jq -r '["darwin-aarch64","darwin-x86_64","linux-x86_64","windows-x86_64"]
+            - (.platforms | keys) | join(" ")' "$RUNNER_TEMP/latest.json")
+          [ -z "$missing" ] || { echo "latest.json bez platform: $missing" >&2; exit 1; }
+
           scripts/release-notes.sh --full "$GITHUB_REF_NAME" > "$RUNNER_TEMP/body.md"
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
-            --jq ".[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n 1)
-          [ -n "$id" ] || { echo "Brak szkicu wydania dla $GITHUB_REF_NAME" >&2; exit 1; }
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F "body=@$RUNNER_TEMP/body.md" > /dev/null
-          echo "Opis szkicu $GITHUB_REF_NAME uzupełniony" >> "$GITHUB_STEP_SUMMARY"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F "body=@$RUNNER_TEMP/body.md" > /dev/null
+          echo "Szkic $GITHUB_REF_NAME gotowy: latest.json ma wszystkie platformy, opis uzupełniony." >> "$GITHUB_STEP_SUMMARY"
