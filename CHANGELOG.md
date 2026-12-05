@@ -2,7 +2,11 @@
 
 What changed in each release. The section for a version is also shown in the app's update window, so write it for users: what is new, what is fixed, what to watch out for.
 
-Format: one `## <version>` heading per release, newest first. The release workflow refuses to build a version without a section here.
+Format: one `## <version>` heading per release, newest first. The release workflow refuses to build a version without a section here. Collect changes under `## Unreleased` and rename it to the version when you release.
+
+## Unreleased
+
+- The interface is now in English and Polish. It follows your system language, and you can change it in Settings → Appearance and language.
 
 ## 0.1.0 - 2026-12-05
 

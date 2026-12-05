@@ -171,7 +171,7 @@ To explore the app with sample data, choose "Open existing vault" and pick `exam
 ### Releasing
 
 1. Set the new version in `app/tauri.conf.json`, `package.json` and `Cargo.toml` (`[workspace.package]`), then run `cargo check` and `npm install` so the lock files follow.
-2. Add a `## <version>` section to [CHANGELOG.md](CHANGELOG.md). It becomes the release description and the text in the app's update window. Check it with `scripts/release-notes.sh <version>`.
+2. Rename `## Unreleased` in [CHANGELOG.md](CHANGELOG.md) to `## <version>` (or add that section). It becomes the release description and the text in the app's update window. Check it with `scripts/release-notes.sh <version>`.
 3. Commit, then push a tag: `git tag v<version> && git push origin main v<version>`.
 4. GitHub Actions builds the installers into a draft release, and a new server image if the server changed. Publish the draft when it looks right; only then do apps see the update.
 
