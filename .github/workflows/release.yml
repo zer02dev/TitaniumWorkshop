@@ -10,6 +10,10 @@
 # lokalne `tauri build` nie potrzebuje klucza. Sekrety repozytorium:
 # TAURI_SIGNING_PRIVATE_KEY (treść pliku klucza) i
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Klucz publiczny jest w tauri.conf.json.
+#
+# Opis wydania (także w oknie aktualizacji w aplikacji) pochodzi z sekcji
+# CHANGELOG.md dla tej wersji. Bez niej albo przy innej wersji w plikach
+# aplikacji niż w tagu nic się nie buduje.
 name: Release
 
 on:
@@ -20,7 +24,25 @@ permissions:
   contents: write
 
 jobs:
+  notes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      body: ${{ steps.notes.outputs.body }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: notes
+        run: |
+          notes=$(scripts/release-notes.sh "$GITHUB_REF_NAME")
+          {
+            echo "body<<END_OF_NOTES"
+            printf '%s\n' "$notes"
+            echo "END_OF_NOTES"
+          } >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$notes" >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: notes
     strategy:
       fail-fast: false
       matrix:
@@ -81,7 +103,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: TitaniumWorkshop ${{ github.ref_name }}
-          releaseBody: See the README for the first launch of an unsigned app.
+          releaseBody: ${{ needs.notes.outputs.body }}
           releaseDraft: true
           includeUpdaterJson: true
           args: ${{ matrix.args }} --config app/tauri.updater.conf.json
