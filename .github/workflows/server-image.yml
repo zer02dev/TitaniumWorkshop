@@ -30,17 +30,26 @@ jobs:
         with:
           fetch-depth: 0
       # Te same ścieżki co w Dockerfile.dockerignore, bez aplikacji
-      # i bibliotek, których serwer nie używa.
+      # i bibliotek, których serwer nie używa. W Cargo.toml i Cargo.lock
+      # pomijamy linie `version = …`, bo każde wydanie podbija wersję. Zmiana
+      # zależności i tak się pokaże (checksum, source, nowe pakiety).
       - id: diff
+        shell: bash
         run: |
           build=true
+          cargo_changes=""
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             previous=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
-            if [ -n "$previous" ] && git diff --quiet "$previous" HEAD -- \
-              Cargo.toml Cargo.lock LICENSE crates/server crates/core crates/sync \
-              deploy/Dockerfile deploy/Dockerfile.dockerignore examples/vault/AGENTS.md; then
+            if [ -n "$previous" ]; then
+              cargo_changes=$(git diff -U0 "$previous" HEAD -- Cargo.toml Cargo.lock \
+                | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -vE '^[-+]version = "' || true)
+            fi
+            if [ -n "$previous" ] && [ -z "$cargo_changes" ] \
+              && git diff --quiet "$previous" HEAD -- \
+                LICENSE crates/server crates/core crates/sync \
+                deploy/Dockerfile deploy/Dockerfile.dockerignore examples/vault/AGENTS.md; then
               build=false
-              echo "Serwer bez zmian od $previous: obraz nie powstaje." >> "$GITHUB_STEP_SUMMARY"
+              echo "Serwer bez zmian od $previous (poza numerem wersji): obraz nie powstaje." >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
