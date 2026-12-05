@@ -139,7 +139,8 @@ export function formatMoney(n: number | null): string {
 export function decisionBody(p: ObjectData): string {
   const vs = variants(p);
   const pick = chosen(p);
-  const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ") || "–";
+  // Najpierw `\`, potem `|`, żeby `\|` w tekście nie rozbiło tabeli.
+  const cell = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ") || "–";
   const rows = vs
     .map((v) => `| ${cell(v.name)} | ${cell(formatMoney(v.cost))} | ${cell(v.pros)} | ${cell(v.cons)} |`)
     .join("\n");
