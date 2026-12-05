@@ -4,7 +4,7 @@
 //   npm run screenshots
 //
 // Interfejs po angielsku; po polsku: SCREENSHOT_LANG=pl npm run screenshots.
-// Dane demo są po polsku w obu wersjach.
+// Dane demo są po angielsku w obu wersjach.
 // Używa zainstalowanego Chrome. Inna ścieżka: zmienna CHROME.
 // Zapisuje do .github/assets/screenshots/.
 import puppeteer from "puppeteer-core";
@@ -76,7 +76,7 @@ async function shot(name) {
 await page.goto(url, { waitUntil: "networkidle0" });
 await sleep(800);
 await shot("overview");
-await clickButton("Silnik");
+await clickButton("Engine");
 // Nazwy kart w obu językach; region i plan to dane demo.
 const TABS = {
   tasks: ["Zadania", "Tasks"],
@@ -88,7 +88,7 @@ const TABS = {
   canvas: ["Canvas", "Canvas"],
   files: ["Pliki", "Files"],
 };
-const THEN = { plans: "Doładowanie: turbo czy kompresor" };
+const THEN = { plans: "Forced induction: turbo or supercharger" };
 for (const [name, labels] of Object.entries(TABS)) {
   const tab = labels[lang === "pl" ? 0 : 1];
   const then = THEN[name];

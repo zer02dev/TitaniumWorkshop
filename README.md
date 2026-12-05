@@ -225,7 +225,7 @@ plan: '[[turbo-vs-supercharger]]'
 
 The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every object type and field. It is also what an AI assistant should read before editing a vault.
 
-> The sample data is in Polish, and so are the status values in the file format (such as `do-zrobienia`). The app shows them in your interface language.
+> The sample vault in `examples/vault` is in Polish, and so are the status values in the file format (such as `do-zrobienia`). The app shows them in your interface language. The browser demo (`npm run dev`) uses English data.
 
 ## Roadmap
 
