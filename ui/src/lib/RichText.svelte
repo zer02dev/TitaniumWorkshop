@@ -21,6 +21,7 @@
   import { hasDraft, isHeld, registerEditor } from "./saves.svelte";
   import { WikiLink } from "./wikilink";
   import { Callout } from "./callout";
+  import { errorText, t } from "./i18n.svelte";
 
   const links = getLinkContext();
 
@@ -119,7 +120,7 @@
         forgetFile(path);
         nodes.push({ type: "embed", attrs: { target: path } }, { type: "text", text: " " });
       } catch (e) {
-        uploadError = `Nie udało się zapisać ${file.name}: ${e}`;
+        uploadError = t("Nie udało się zapisać {name}: {error}", { name: file.name, error: errorText(e) });
       } finally {
         uploading--;
       }
@@ -191,7 +192,7 @@
           link: { openOnClick: false },
         }),
         Markdown,
-        Placeholder.configure({ placeholder }),
+        Placeholder.configure({ placeholder: () => placeholder }),
         TableKit.configure({ table: { resizable: false } }),
         Callout,
         Embed,
@@ -354,15 +355,15 @@
       if (editor && command(editor)) flush();
     };
     const entries: MenuEntry[] = [
-      { header: "Tabela" },
-      { label: "Wiersz powyżej", icon: "plus", run: run((x) => x.chain().focus().addRowBefore().run()) },
-      { label: "Wiersz poniżej", icon: "plus", run: run((x) => x.chain().focus().addRowAfter().run()) },
-      { label: "Kolumna z lewej", icon: "plus", run: run((x) => x.chain().focus().addColumnBefore().run()) },
-      { label: "Kolumna z prawej", icon: "plus", run: run((x) => x.chain().focus().addColumnAfter().run()) },
+      { header: t("Tabela") },
+      { label: t("Wiersz powyżej"), icon: "plus", run: run((x) => x.chain().focus().addRowBefore().run()) },
+      { label: t("Wiersz poniżej"), icon: "plus", run: run((x) => x.chain().focus().addRowAfter().run()) },
+      { label: t("Kolumna z lewej"), icon: "plus", run: run((x) => x.chain().focus().addColumnBefore().run()) },
+      { label: t("Kolumna z prawej"), icon: "plus", run: run((x) => x.chain().focus().addColumnAfter().run()) },
       "separator",
-      { label: "Usuń wiersz", icon: "trash", run: run((x) => x.chain().focus().deleteRow().run()) },
-      { label: "Usuń kolumnę", icon: "trash", run: run((x) => x.chain().focus().deleteColumn().run()) },
-      { label: "Usuń tabelę", icon: "trash", danger: true, run: run((x) => x.chain().focus().deleteTable().run()) },
+      { label: t("Usuń wiersz"), icon: "trash", run: run((x) => x.chain().focus().deleteRow().run()) },
+      { label: t("Usuń kolumnę"), icon: "trash", run: run((x) => x.chain().focus().deleteColumn().run()) },
+      { label: t("Usuń tabelę"), icon: "trash", danger: true, run: run((x) => x.chain().focus().deleteTable().run()) },
     ];
     openEditorMenu(e, entries);
   }
@@ -408,68 +409,90 @@
 
   const TOOLS: (Tool | "sep")[] = [
     {
-      title: "Pogrubienie (⌘B)",
+      get title() {
+        return t("Pogrubienie (⌘B)");
+      },
       label: "B",
       active: (e) => e.isActive("bold"),
       run: (e) => e.chain().focus().toggleBold().run(),
     },
     {
-      title: "Kursywa (⌘I)",
+      get title() {
+        return t("Kursywa (⌘I)");
+      },
       label: "I",
       active: (e) => e.isActive("italic"),
       run: (e) => e.chain().focus().toggleItalic().run(),
     },
     {
-      title: "Przekreślenie",
+      get title() {
+        return t("Przekreślenie");
+      },
       label: "S",
       active: (e) => e.isActive("strike"),
       run: (e) => e.chain().focus().toggleStrike().run(),
     },
     "sep",
     {
-      title: "Nagłówek",
+      get title() {
+        return t("Nagłówek");
+      },
       label: "H",
       active: (e) => e.isActive("heading"),
       run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run(),
     },
     {
-      title: "Lista",
+      get title() {
+        return t("Lista");
+      },
       icon: "list",
       active: (e) => e.isActive("bulletList"),
       run: (e) => e.chain().focus().toggleBulletList().run(),
     },
     {
-      title: "Lista numerowana",
+      get title() {
+        return t("Lista numerowana");
+      },
       icon: "listOrdered",
       active: (e) => e.isActive("orderedList"),
       run: (e) => e.chain().focus().toggleOrderedList().run(),
     },
     {
-      title: "Cytat",
+      get title() {
+        return t("Cytat");
+      },
       icon: "quote",
       active: (e) => e.isActive("blockquote"),
       run: (e) => e.chain().focus().toggleBlockquote().run(),
     },
     {
-      title: "Ramka (Uwaga, Wskazówka, Info…)",
+      get title() {
+        return t("Ramka (Uwaga, Wskazówka, Info…)");
+      },
       icon: "callout",
       active: (e) => e.isActive("callout"),
       run: (e) => e.chain().focus().toggleCallout().run(),
     },
     {
-      title: "Tabela",
+      get title() {
+        return t("Tabela");
+      },
       icon: "table",
       active: (e) => e.isActive("table"),
       run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
     },
     {
-      title: "Kod",
+      get title() {
+        return t("Kod");
+      },
       icon: "code",
       active: (e) => e.isActive("code"),
       run: (e) => e.chain().focus().toggleCode().run(),
     },
     {
-      title: "Wzór LaTeX ($…$ w tekście, $$…$$ w osobnym wierszu)",
+      get title() {
+        return t("Wzór LaTeX ($…$ w tekście, $$…$$ w osobnym wierszu)");
+      },
       label: "∑",
       active: (e) => e.isActive("mathInline") || e.isActive("mathBlock"),
       run: insertMath,
@@ -478,7 +501,7 @@
 </script>
 
 <div class="rich">
-  <div class="toolbar" role="toolbar" aria-label="Formatowanie">
+  <div class="toolbar" role="toolbar" aria-label={t("Formatowanie")}>
     {#each TOOLS as tool, i (i)}
       {#if tool === "sep"}
         <span class="sep"></span>
@@ -504,7 +527,7 @@
       <button
         type="button"
         class="tool"
-        title="Dodaj zdjęcie lub plik (możesz też wkleić ⌘V albo przeciągnąć)"
+        title={t("Dodaj zdjęcie lub plik (możesz też wkleić ⌘V albo przeciągnąć)")}
         onmousedown={(e) => e.preventDefault()}
         onclick={() => fileInput?.click()}
       >
@@ -524,7 +547,7 @@
       />
     {/if}
     {#if uploading > 0}
-      <span class="upload small muted">Zapisywanie zdjęć…</span>
+      <span class="upload small muted">{t("Zapisywanie zdjęć…")}</span>
     {:else if uploadError}
       <span class="upload small error" title={uploadError}>{uploadError}</span>
     {/if}
@@ -543,7 +566,7 @@
       <button
         type="button"
         class="edge edge-col"
-        title="Dodaj kolumnę"
+        title={t("Dodaj kolumnę")}
         style:left="{edges.right}px"
         style:top="{edges.top}px"
         style:height="{edges.height}px"
@@ -555,7 +578,7 @@
       <button
         type="button"
         class="edge edge-row"
-        title="Dodaj wiersz"
+        title={t("Dodaj wiersz")}
         style:left="{edges.left}px"
         style:top="{edges.bottom}px"
         style:width="{edges.width}px"

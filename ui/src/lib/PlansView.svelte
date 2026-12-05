@@ -21,7 +21,8 @@
     type Step,
   } from "./plans";
   import { taskStatus } from "./tasks";
-  import { follow, plural, replaceSaved, upsert } from "./text";
+  import { follow, replaceSaved, upsert } from "./text";
+  import { compareText, errorText, t, tn } from "./i18n.svelte";
 
   let {
     project,
@@ -108,7 +109,7 @@
       loaded = true;
       applyFocus();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -117,12 +118,12 @@
     try {
       return await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
   async function create(status: PlanStatus = "pomysl") {
-    const p = await run(() => backend.create(project, region, "plan", "Nowy plan", status));
+    const p = await run(() => backend.create(project, region, "plan", t("Nowy plan"), status));
     if (!p) return;
     plans = upsert(plans, p);
     selectedPath = p.path;
@@ -248,14 +249,14 @@
 <div class="plans" class:with-detail={selected} class:expanded={selected && expanded}>
   <div class="main-col">
     <div class="toolbar">
-      <span class="muted small num">{plans.length} {plural(plans.length, "plan", "plany", "planów")}</span>
+      <span class="muted small num">{tn(plans.length, "{n} plan|{n} plany|{n} planów")}</span>
       {#if rejected.length > 0}
         <button class="link-btn small" onclick={() => (showRejected = !showRejected)}>
-          {showRejected ? "Ukryj" : "Pokaż"} odrzucone ({rejected.length})
+          {showRejected ? t("Ukryj odrzucone ({n})", { n: rejected.length }) : t("Pokaż odrzucone ({n})", { n: rejected.length })}
         </button>
       {/if}
       <button class="btn primary new" onclick={() => create()}>
-        <Icon name="plus" size={14} /> Nowy plan
+        <Icon name="plus" size={14} /> {t("Nowy plan")}
       </button>
     </div>
 
@@ -264,13 +265,13 @@
     {/if}
 
     {#if !loaded}
-      <div class="empty muted">Wczytywanie…</div>
+      <div class="empty muted">{t("Wczytywanie…")}</div>
     {:else}
       <div class="board" style:--cols={columns.length}>
         {#each columns as s (s.key)}
           {@const col = plans
             .filter((p) => planStatus(p) === s.key)
-            .sort((a, b) => a.title.localeCompare(b.title, "pl"))}
+            .sort((a, b) => compareText(a.title, b.title))}
           <section
             class="column"
             class:drop={dropTarget === s.key && dragging}
@@ -293,7 +294,7 @@
               <span class="col-title">{s.label}</span>
               <span class="num faint">{col.length}</span>
               {#if s.key !== "odrzucone"}
-                <button class="col-add" title="Dodaj plan" onclick={() => create(s.key)}>
+                <button class="col-add" title={t("Dodaj plan")} onclick={() => create(s.key)}>
                   <Icon name="plus" size={13} />
                 </button>
               {/if}
@@ -327,10 +328,10 @@
                     <span class="plan-meta">
                       {#if cost !== null}<span class="num">{formatMoney(cost)}</span>{/if}
                       {#if vcount > 0 && !pick}
-                        <span>{vcount} {plural(vcount, "wariant", "warianty", "wariantów")}</span>
+                        <span>{tn(vcount, "{n} wariant|{n} warianty|{n} wariantów")}</span>
                       {/if}
                       {#if prog.total > 0}
-                        <span class="progress" title="Zadania z planu">
+                        <span class="progress" title={t("Zadania z planu")}>
                           <span class="bar"><span style:width="{(prog.done / prog.total) * 100}%"></span></span>
                           <span class="num">{prog.done}/{prog.total}</span>
                         </span>

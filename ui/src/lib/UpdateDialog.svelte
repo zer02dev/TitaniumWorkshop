@@ -2,6 +2,7 @@
   // Nowa wersja aplikacji: pytanie, pobieranie i ponowne uruchomienie.
   import Icon from "./Icon.svelte";
   import { installUpdate, updates } from "./updates.svelte";
+  import { t } from "./i18n.svelte";
 
   let { prepare }: { prepare: () => Promise<boolean> } = $props();
 
@@ -18,19 +19,19 @@
   <div
     class="dialog"
     role="dialog"
-    aria-label="Nowa wersja"
+    aria-label={t("Nowa wersja")}
     tabindex="-1"
     onclick={(e) => e.stopPropagation()}
     onkeydown={(e) => e.key === "Escape" && later()}
   >
     <div class="head">
-      <span class="title">Nowa wersja {updates.version}</span>
-      <button type="button" class="icon-btn" onclick={later} disabled={busy} title="Zamknij">
+      <span class="title">{t("Nowa wersja {version}", { version: updates.version ?? "" })}</span>
+      <button type="button" class="icon-btn" onclick={later} disabled={busy} title={t("Zamknij")}>
         <Icon name="close" size={14} />
       </button>
     </div>
     <p class="small muted">
-      Masz wersję {updates.current}. Przed instalacją aplikacja zapisze otwarte zmiany i uruchomi się ponownie.
+      {t("Masz wersję {version}. Przed instalacją aplikacja zapisze otwarte zmiany i uruchomi się ponownie.", { version: updates.current ?? "" })}
     </p>
     {#if updates.notes}
       <div class="notes small">{updates.notes}</div>
@@ -39,15 +40,15 @@
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round((updates.progress ?? 0) * 100)}>
         <div class="bar" class:unknown={updates.progress === null} style:width={`${Math.round((updates.progress ?? 0.3) * 100)}%`}></div>
       </div>
-      <p class="small muted">Pobieranie…</p>
+      <p class="small muted">{t("Pobieranie…")}</p>
     {:else if updates.status === "installing"}
-      <p class="small muted">Instalowanie…</p>
+      <p class="small muted">{t("Instalowanie…")}</p>
     {/if}
     {#if updates.error}<div class="error small" role="alert"><Icon name="warning" size={13} /> {updates.error}</div>{/if}
     <div class="actions">
-      <button type="button" class="btn" onclick={later} disabled={busy}>Później</button>
+      <button type="button" class="btn" onclick={later} disabled={busy}>{t("Później")}</button>
       <button type="button" class="btn primary" onclick={() => installUpdate(prepare)} disabled={busy}>
-        Zainstaluj i uruchom ponownie
+        {t("Zainstaluj i uruchom ponownie")}
       </button>
     </div>
   </div>

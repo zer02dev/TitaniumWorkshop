@@ -1,6 +1,7 @@
 <script lang="ts">
   // Podgląd dokumentu DOCX (tylko do czytania).
   import { docxToHtml } from "./docx";
+  import { t } from "./i18n.svelte";
 
   let { data }: { data: Blob } = $props();
 
@@ -13,24 +14,24 @@
     let cancelled = false;
     error = null;
     if (blob.size > MAX) {
-      error = "Ten dokument jest za duży na podgląd (limit to 50 MB). Otwórz go w innym programie.";
+      error = t("Ten dokument jest za duży na podgląd (limit to 50 MB). Otwórz go w innym programie.");
       return;
     }
     docxToHtml(blob)
       .then((h) => !cancelled && (html = h))
-      .catch(() => !cancelled && (error = "Nie udało się odczytać dokumentu. Otwórz go w innym programie."));
+      .catch(() => !cancelled && (error = t("Nie udało się odczytać dokumentu. Otwórz go w innym programie.")));
     return () => {
       cancelled = true;
     };
   });
 </script>
 
-<div class="bar small muted">Uproszczony podgląd. Dokument możesz edytować w innym programie, a zmiany same się tu pojawią.</div>
+<div class="bar small muted">{t("Uproszczony podgląd. Dokument możesz edytować w innym programie, a zmiany same się tu pojawią.")}</div>
 <div class="box">
   {#if error}
     <p class="muted message">{error}</p>
   {:else if html === null}
-    <p class="muted message">Wczytywanie dokumentu…</p>
+    <p class="muted message">{t("Wczytywanie dokumentu…")}</p>
   {:else}
     <!-- `safeHtml` zostawia tylko znane elementy, bez skryptów i linków. -->
     <article>{@html html || "<p>Dokument jest pusty.</p>"}</article>

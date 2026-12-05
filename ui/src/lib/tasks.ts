@@ -1,11 +1,12 @@
 // Logika zadań: statusy, checklisty w treści Markdown, terminy.
 import type { ObjectData } from "./api";
+import { i18n, t } from "./i18n.svelte";
 
 export const TASK_STATUSES = [
-  { key: "do-zrobienia", label: "Do zrobienia" },
-  { key: "w-trakcie", label: "W trakcie" },
-  { key: "wstrzymane", label: "Wstrzymane" },
-  { key: "zrobione", label: "Zrobione" },
+  { key: "do-zrobienia", get label() { return t("Do zrobienia"); } },
+  { key: "w-trakcie", get label() { return t("W trakcie"); } },
+  { key: "wstrzymane", get label() { return t("Wstrzymane"); } },
+  { key: "zrobione", get label() { return t("Zrobione"); } },
 ] as const;
 
 export type TaskStatus = (typeof TASK_STATUSES)[number]["key"];
@@ -18,7 +19,7 @@ export function taskStatus(t: ObjectData): TaskStatus {
 }
 
 export function statusLabel(key: string | null): string {
-  return TASK_STATUSES.find((s) => s.key === key)?.label ?? key ?? "Do zrobienia";
+  return TASK_STATUSES.find((s) => s.key === key)?.label ?? key ?? t("Do zrobienia");
 }
 
 // Checklisty: linie "- [ ] tekst" / "- [x] tekst" (także "*").
@@ -113,9 +114,11 @@ export function dueDate(t: ObjectData): string | null {
   return typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null;
 }
 
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 export function formatDue(iso: string): string {
   const [y, m, d] = iso.split("-");
-  return `${d}.${m}.${y}`;
+  return i18n.lang === "en" ? `${Number(d)} ${MONTHS_EN[Number(m) - 1]} ${y}` : `${d}.${m}.${y}`;
 }
 
 export function isOverdue(t: ObjectData): boolean {

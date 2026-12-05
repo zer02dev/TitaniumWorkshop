@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
   import { PROJECT_ICONS, projectIcon, type IconName } from "./icons";
   import { MAIN_CATEGORY, regionCategories } from "./settings.svelte";
+  import { t } from "./i18n.svelte";
 
   let {
     project = null,
@@ -65,7 +66,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <form
     class="dialog"
-    aria-label={start ? "Edytuj projekt" : "Nowy projekt"}
+    aria-label={start ? t("Edytuj projekt") : t("Nowy projekt")}
     onclick={(e) => e.stopPropagation()}
     onsubmit={(e) => {
       e.preventDefault();
@@ -74,18 +75,18 @@
     onkeydown={(e) => e.key === "Escape" && oncancel()}
   >
     <div class="head">
-      <span class="heading">{start ? "Edytuj projekt" : "Nowy projekt"}</span>
-      <button type="button" class="icon-btn" onclick={oncancel} title="Zamknij"><Icon name="close" size={14} /></button>
+      <span class="heading">{start ? t("Edytuj projekt") : t("Nowy projekt")}</span>
+      <button type="button" class="icon-btn" onclick={oncancel} title={t("Zamknij")}><Icon name="close" size={14} /></button>
     </div>
 
     <div class="scroll">
       <label class="field">
-        <span class="small muted">Nazwa projektu</span>
-        <input class="input" bind:this={input} bind:value={title} placeholder="np. Mazda MX-5 NA, Wyjazd do Norwegii" />
+        <span class="small muted">{t("Nazwa projektu")}</span>
+        <input class="input" bind:this={input} bind:value={title} placeholder={t("np. Mazda MX-5 NA, Wyjazd do Norwegii")} />
       </label>
 
       <div class="field">
-        <span class="small muted">Ikona</span>
+        <span class="small muted">{t("Ikona")}</span>
         <div class="icons">
           {#each PROJECT_ICONS as i (i.name)}
             <button
@@ -105,10 +106,10 @@
 
       {#if !start}
         <div class="field">
-          <span class="small muted">Regiony</span>
+          <span class="small muted">{t("Regiony")}</span>
           <div class="chips">
             <button type="button" class="chip" class:active={!category} aria-pressed={!category} onclick={() => pick(null)}>
-              Bez regionów
+              {t("Bez regionów")}
             </button>
             {#each categories as c (c.id)}
               <button
@@ -128,8 +129,8 @@
           <div class="field">
             <span class="small muted">
               {category.regions.length > 0
-                ? `Powstaną: ${regions.length} z ${category.regions.length}. Kliknij region, żeby go pominąć lub przywrócić.`
-                : "Ta kategoria jest pusta. Regiony dodasz w ustawieniach vaulta."}
+                ? t("Powstaną: {n} z {total}. Kliknij region, żeby go pominąć lub przywrócić.", { n: regions.length, total: category.regions.length })
+                : t("Ta kategoria jest pusta. Regiony dodasz w ustawieniach vaulta.")}
             </span>
             <div class="chips">
               {#each category.regions as r (r)}
@@ -147,8 +148,8 @@
 
     {#if error}<div class="error small" role="alert"><Icon name="warning" size={13} /> {error}</div>{/if}
     <div class="actions">
-      <button type="button" class="btn" onclick={oncancel}>Anuluj</button>
-      <button type="submit" class="btn primary" disabled={!title.trim() || busy}>{start ? "Zapisz" : "Utwórz"}</button>
+      <button type="button" class="btn" onclick={oncancel}>{t("Anuluj")}</button>
+      <button type="submit" class="btn primary" disabled={!title.trim() || busy}>{start ? t("Zapisz") : t("Utwórz")}</button>
     </div>
   </form>
 </div>

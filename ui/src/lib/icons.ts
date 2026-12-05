@@ -1,5 +1,6 @@
 // Proste piktogramy liniowe (siatka 24×24, obrys 1.6).
 // Rysowane ręcznie, żeby nie dociągać biblioteki ikon.
+import { t } from "./i18n.svelte";
 
 const paths = {
   task: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m8 12 3 3 5-6"/>',
@@ -89,30 +90,30 @@ export function iconSvg(name: IconName, size = 16): string {
 
 /** Ikony projektu do wyboru. Nazwa trafia do pola `icon` w project.md, więc jej nie zmieniaj. */
 export const PROJECT_ICONS: { name: IconName; label: string }[] = [
-  { name: "project", label: "Domyślna" },
-  { name: "car", label: "Samochód" },
-  { name: "truck", label: "Ciężarówka" },
-  { name: "bike", label: "Rower" },
-  { name: "boat", label: "Łódź" },
-  { name: "plane", label: "Samolot" },
-  { name: "compass", label: "Kompas" },
-  { name: "mountain", label: "Góry" },
-  { name: "tent", label: "Namiot" },
-  { name: "home", label: "Dom" },
-  { name: "hammer", label: "Młotek" },
-  { name: "wrench", label: "Klucz" },
-  { name: "ruler", label: "Miarka" },
-  { name: "zap", label: "Prąd" },
-  { name: "chip", label: "Elektronika" },
-  { name: "monitor", label: "Komputer" },
-  { name: "camera", label: "Aparat" },
-  { name: "music", label: "Muzyka" },
-  { name: "book", label: "Książka" },
-  { name: "briefcase", label: "Praca" },
-  { name: "calendar", label: "Kalendarz" },
-  { name: "leaf", label: "Ogród" },
-  { name: "star", label: "Gwiazda" },
-  { name: "heart", label: "Serce" },
+  { name: "project", get label() { return t("Domyślna"); } },
+  { name: "car", get label() { return t("Samochód"); } },
+  { name: "truck", get label() { return t("Ciężarówka"); } },
+  { name: "bike", get label() { return t("Rower"); } },
+  { name: "boat", get label() { return t("Łódź"); } },
+  { name: "plane", get label() { return t("Samolot"); } },
+  { name: "compass", get label() { return t("Kompas"); } },
+  { name: "mountain", get label() { return t("Góry"); } },
+  { name: "tent", get label() { return t("Namiot"); } },
+  { name: "home", get label() { return t("Dom"); } },
+  { name: "hammer", get label() { return t("Młotek"); } },
+  { name: "wrench", get label() { return t("Klucz"); } },
+  { name: "ruler", get label() { return t("Miarka"); } },
+  { name: "zap", get label() { return t("Prąd"); } },
+  { name: "chip", get label() { return t("Elektronika"); } },
+  { name: "monitor", get label() { return t("Komputer"); } },
+  { name: "camera", get label() { return t("Aparat"); } },
+  { name: "music", get label() { return t("Muzyka"); } },
+  { name: "book", get label() { return t("Książka"); } },
+  { name: "briefcase", get label() { return t("Praca"); } },
+  { name: "calendar", get label() { return t("Kalendarz"); } },
+  { name: "leaf", get label() { return t("Ogród"); } },
+  { name: "star", get label() { return t("Gwiazda"); } },
+  { name: "heart", get label() { return t("Serce"); } },
 ];
 
 /** Ikona projektu. Nieznana nazwa (np. z nowszej wersji) = domyślna. */

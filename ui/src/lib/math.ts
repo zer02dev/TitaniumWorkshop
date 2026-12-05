@@ -3,13 +3,21 @@
 import { Extension, InputRule, Node, type Editor, type JSONContent, type NodeViewRenderer } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
 import { cleanMath, hasMath, loadMath, matchMath, matchMathBlock, renderMath, repairMath } from "./math.svelte";
+import { t } from "./i18n.svelte";
 
 export interface MathOptions {
   /** Otwarcie i zamknięcie pola edycji wzoru. */
   onEditing: (open: boolean) => void;
 }
 
-const HINT = { inline: "Enter: gotowe · Esc: anuluj", block: "⌘/Ctrl+Enter: gotowe · Esc: anuluj" };
+const HINT = {
+  get inline() {
+    return t("Enter: gotowe · Esc: anuluj");
+  },
+  get block() {
+    return t("⌘/Ctrl+Enter: gotowe · Esc: anuluj");
+  },
+};
 
 function nodeView(block: boolean, onEditing: MathOptions["onEditing"]): NodeViewRenderer {
   return ({ node, getPos, editor }) => {
@@ -18,14 +26,14 @@ function nodeView(block: boolean, onEditing: MathOptions["onEditing"]): NodeView
     let destroyed = false;
     const dom = document.createElement(block ? "div" : "span");
     dom.contentEditable = "false";
-    dom.title = "Kliknij, żeby edytować wzór";
+    dom.title = t("Kliknij, żeby edytować wzór");
 
     const draw = () => {
       const latex: string = current.attrs.latex;
       const display = block || current.attrs.display;
       dom.className = `math${display ? " math-display" : ""}${latex.trim() ? "" : " math-empty"}`;
       if (latex.trim()) dom.innerHTML = renderMath(latex, display);
-      else dom.textContent = "Wzór";
+      else dom.textContent = t("Wzór");
     };
 
     /** Wzór zmienia się w dokumencie od razu, więc zamknięcie aplikacji go nie zgubi. */
@@ -45,7 +53,7 @@ function nodeView(block: boolean, onEditing: MathOptions["onEditing"]): NodeView
       input.rows = block ? 4 : 2;
       input.spellcheck = false;
       input.placeholder = "np. P = \\frac{M \\cdot n}{9549}";
-      input.setAttribute("aria-label", "Wzór LaTeX");
+      input.setAttribute("aria-label", t("Wzór LaTeX"));
       const hint = document.createElement("span");
       hint.className = "math-hint";
       hint.textContent = block ? HINT.block : HINT.inline;

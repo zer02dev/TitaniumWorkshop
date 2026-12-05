@@ -4,6 +4,7 @@
   import Icon from "./Icon.svelte";
   import { getLinkContext } from "./links";
   import { TYPE_LABELS } from "./wikilink";
+  import { t } from "./i18n.svelte";
 
   let { slug }: { slug: string } = $props();
 
@@ -27,14 +28,14 @@
 </script>
 
 <div class="backlinks">
-  <span class="label"><Icon name="link" size={12} /> Wspomniane w <span class="num">{refs.length}</span></span>
+  <span class="label"><Icon name="link" size={12} /> {t("Wspomniane w")} <span class="num">{refs.length}</span></span>
   {#each refs as r (r.path)}
     <button class="ref" onclick={() => links?.openRef(r)}>
       <span class="ref-title">{r.title}</span>
       <span class="ref-meta">{TYPE_LABELS[r.object_type] ?? r.object_type}</span>
     </button>
   {:else}
-    <span class="none small faint">Nic jeszcze nie linkuje do tego miejsca.</span>
+    <span class="none small faint">{t("Nic jeszcze nie linkuje do tego miejsca.")}</span>
   {/each}
 </div>
 

@@ -3,6 +3,7 @@
   import { tick } from "svelte";
   import Icon from "./Icon.svelte";
   import { menu, type MenuItem } from "./menu.svelte";
+  import { errorText, t } from "./i18n.svelte";
 
   let { onerror }: { onerror: (message: string) => void } = $props();
 
@@ -55,7 +56,7 @@
     try {
       await item.run();
     } catch (e) {
-      onerror(String(e));
+      onerror(errorText(e));
     }
   }
 
@@ -117,8 +118,8 @@
       {@const item = asking}
       <div class="question">{item.confirm}</div>
       <div class="answers">
-        <button class="btn cancel" role="menuitem" onclick={close}>Anuluj</button>
-        <button class="btn danger" role="menuitem" onclick={() => pick(item, true)}>{item.confirmLabel ?? "Usuń"}</button>
+        <button class="btn cancel" role="menuitem" onclick={close}>{t("Anuluj")}</button>
+        <button class="btn danger" role="menuitem" onclick={() => pick(item, true)}>{item.confirmLabel ?? t("Usuń")}</button>
       </div>
     {:else}
       {#each menu.open.entries as entry, i (i)}

@@ -32,7 +32,7 @@
   <img src=".github/assets/screenshots/overview.webp" alt="Project overview: assumptions, modules, budget and regions of an example car build" width="900" />
 </p>
 
-> **Status:** alpha. The app and sync are in daily use, but expect rough edges. Your data stays in plain Markdown files that you can always open without the app. The interface is in Polish for now; English is on the roadmap.
+> **Status:** alpha. The app and sync are in daily use, but expect rough edges. Your data stays in plain Markdown files that you can always open without the app. The interface is in English and Polish: it follows your system language, and you can change it in Settings.
 
 ## Download
 
@@ -171,7 +171,7 @@ To explore the app with sample data, choose "Open existing vault" and pick `exam
 ### Releasing
 
 1. Set the new version in `app/tauri.conf.json`, `package.json` and `Cargo.toml` (`[workspace.package]`), then run `cargo check` and `npm install` so the lock files follow.
-2. Add a `## <version>` section to [CHANGELOG.md](CHANGELOG.md). It becomes the release description and the text in the app's update window. Check it with `scripts/release-notes.sh <version>`.
+2. Rename `## Unreleased` in [CHANGELOG.md](CHANGELOG.md) to `## <version>` (or add that section). It becomes the release description and the text in the app's update window. Check it with `scripts/release-notes.sh <version>`.
 3. Commit, then push a tag: `git tag v<version> && git push origin main v<version>`.
 4. GitHub Actions builds the installers into a draft release, and a new server image if the server changed. Publish the draft when it looks right; only then do apps see the update.
 
@@ -225,7 +225,7 @@ plan: '[[turbo-vs-supercharger]]'
 
 The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every object type and field. It is also what an AI assistant should read before editing a vault.
 
-> The interface and the sample data are currently in Polish. English localisation is planned.
+> The sample vault in `examples/vault` is in Polish, and so are the status values in the file format (such as `do-zrobienia`). The app shows them in your interface language. The browser demo (`npm run dev`) uses English data.
 
 ## Roadmap
 
@@ -244,7 +244,6 @@ The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every objec
 - [x] Region categories for different kinds of projects
 - [ ] Mobile companion for quick capture and photos
 - [ ] Custom object types and project templates
-- [ ] English localisation
 
 ## Contributing
 

@@ -6,8 +6,9 @@
   import { objectMenu, openMenu } from "./menu.svelte";
   import { createEdit, saveObject, trash } from "./saves.svelte";
   import RichText from "./RichText.svelte";
-  import { follow, plural, replaceSaved, upsert } from "./text";
+  import { follow, replaceSaved, upsert } from "./text";
   import { fold } from "./wikilink";
+  import { compareText, errorText, t, tn } from "./i18n.svelte";
 
   let {
     project,
@@ -39,7 +40,7 @@
   const visible = $derived(
     [...notes]
       .filter((n) => !query.trim() || fold(`${n.title} ${n.body}`).includes(fold(query.trim())))
-      .sort((a, b) => updated(b).localeCompare(updated(a)) || a.title.localeCompare(b.title, "pl")),
+      .sort((a, b) => updated(b).localeCompare(updated(a)) || compareText(a.title, b.title)),
   );
 
   // Zmiana regionu: czyścimy wybór.
@@ -97,7 +98,7 @@
         selectedPath = [...list].sort((a, b) => updated(b).localeCompare(updated(a)))[0].path;
       }
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -106,12 +107,12 @@
     try {
       return await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
   async function create() {
-    const n = await run(() => backend.create(project, region, "note", "Nowa notatka"));
+    const n = await run(() => backend.create(project, region, "note", t("Nowa notatka")));
     if (!n) return;
     notes = upsert(notes, n);
     query = "";
@@ -180,15 +181,15 @@
     <div class="list-head">
       <div class="search">
         <Icon name="search" size={13} />
-        <input bind:value={query} placeholder="Szukaj w notatkach" />
+        <input bind:value={query} placeholder={t("Szukaj w notatkach")} />
       </div>
-      <button class="btn primary add" title="Nowa notatka" onclick={create}>
+      <button class="btn primary add" title={t("Nowa notatka")} onclick={create}>
         <Icon name="plus" size={14} />
       </button>
     </div>
     <div class="list-count small muted">
       <span class="num">{visible.length}</span>
-      {plural(visible.length, "notatka", "notatki", "notatek")}
+      {tn(visible.length, "notatka|notatki|notatek")}
     </div>
     <div class="items">
       {#each visible as n (n.path)}
@@ -210,7 +211,7 @@
       {:else}
         {#if loaded}
           <p class="empty small muted">
-            {query ? "Nic nie pasuje do wyszukiwania." : "Brak notatek w tym regionie."}
+            {query ? t("Nic nie pasuje do wyszukiwania.") : t("Brak notatek w tym regionie.")}
           </p>
         {/if}
       {/each}
@@ -225,18 +226,18 @@
       <!-- Znika razem z notatką, więc pole tytułu zdąży zapisać zmianę (zob. createEdit). -->
       <div class="form" use:edit.track>
         <div class="page-head">
-          <span class="tag">Notatka</span>
+          <span class="tag">{t("Notatka")}</span>
           <span class="page-meta small faint">
-            {#if updated(selected)}Zmieniona {shortDate(updated(selected))} ·{/if}
+            {#if updated(selected)}{t("Zmieniona {date}", { date: shortDate(updated(selected)) })} ·{/if}
             <code title={selected.path}>{selected.path}</code>
           </span>
           {#if confirmDelete}
             <span class="confirm">
-              <button class="btn danger" onclick={() => remove(selected.path, selected.id)}>Usuń</button>
-              <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+              <button class="btn danger" onclick={() => remove(selected.path, selected.id)}>{t("Usuń")}</button>
+              <button class="btn" onclick={() => (confirmDelete = false)}>{t("Anuluj")}</button>
             </span>
           {:else}
-            <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+            <button class="icon-btn" title={t("Przenieś do kosza")} onclick={() => (confirmDelete = true)}>
               <Icon name="trash" size={15} />
             </button>
           {/if}
@@ -263,7 +264,7 @@
               path={selected.path}
               id={selected.id}
               source={selected.body}
-              placeholder="Pisz… wpisz [[ żeby podlinkować zadanie, część albo inną notatkę"
+              placeholder={t("Pisz… wpisz [[ żeby podlinkować zadanie, część albo inną notatkę")}
               onsave={edit.saveBody}
             />
           {/key}
@@ -278,12 +279,12 @@
         <span class="metal-badge"><Icon name="note" size={16} /></span>
         {#if loaded && notes.length === 0}
           <div>
-            <div class="ph-title">Brak notatek</div>
-            <div class="small">Zapisuj tu pomiary, ustalenia i wiedzę o tym regionie.</div>
+            <div class="ph-title">{t("Brak notatek")}</div>
+            <div class="small">{t("Zapisuj tu pomiary, ustalenia i wiedzę o tym regionie.")}</div>
           </div>
-          <button class="btn primary" onclick={create}><Icon name="plus" size={14} /> Nowa notatka</button>
+          <button class="btn primary" onclick={create}><Icon name="plus" size={14} /> {t("Nowa notatka")}</button>
         {:else}
-          <div class="small">Wybierz notatkę z listy.</div>
+          <div class="small">{t("Wybierz notatkę z listy.")}</div>
         {/if}
       </div>
     {/if}

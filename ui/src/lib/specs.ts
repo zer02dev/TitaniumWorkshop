@@ -9,14 +9,15 @@
 // Starszy, prosty zapis `value: 6,5 l 5W-40` też jest czytany (jako jeden wiersz).
 import type { ObjectData } from "./api";
 import type { IconName } from "./icons";
+import { t } from "./i18n.svelte";
 
 export const SPEC_CATEGORIES: { key: string; label: string; icon: IconName }[] = [
-  { key: "moment", label: "Momenty dokręcania", icon: "wrench" },
-  { key: "plyny", label: "Płyny i pojemności", icon: "droplet" },
-  { key: "wymiary", label: "Wymiary i luzy", icon: "ruler" },
-  { key: "elektryka", label: "Elektryka", icon: "zap" },
-  { key: "kody", label: "Kody i numery", icon: "hash" },
-  { key: "inne", label: "Inne", icon: "spec" },
+  { key: "moment", get label() { return t("Momenty dokręcania"); }, icon: "wrench" },
+  { key: "plyny", get label() { return t("Płyny i pojemności"); }, icon: "droplet" },
+  { key: "wymiary", get label() { return t("Wymiary i luzy"); }, icon: "ruler" },
+  { key: "elektryka", get label() { return t("Elektryka"); }, icon: "zap" },
+  { key: "kody", get label() { return t("Kody i numery"); }, icon: "hash" },
+  { key: "inne", get label() { return t("Inne"); }, icon: "spec" },
 ];
 
 export function category(s: ObjectData): (typeof SPEC_CATEGORIES)[number] {

@@ -5,7 +5,7 @@
   import { objectMenu, openMenu } from "./menu.svelte";
   import { baseOf, saveObject, trash } from "./saves.svelte";
   import TaskDetail from "./TaskDetail.svelte";
-  import { follow, plural, replaceSaved, upsert } from "./text";
+  import { follow, replaceSaved, upsert } from "./text";
   import {
     TASK_STATUSES,
     dueDate,
@@ -16,6 +16,7 @@
     taskStatus,
     type TaskStatus,
   } from "./tasks";
+  import { compareText, errorText, t, tn } from "./i18n.svelte";
 
   let {
     project,
@@ -65,7 +66,7 @@
   const order = (s: TaskStatus) => TASK_STATUSES.findIndex((x) => x.key === s);
   const sorted = $derived(
     [...tasks].sort(
-      (a, b) => order(taskStatus(a)) - order(taskStatus(b)) || a.title.localeCompare(b.title, "pl"),
+      (a, b) => order(taskStatus(a)) - order(taskStatus(b)) || compareText(a.title, b.title),
     ),
   );
 
@@ -104,7 +105,7 @@
         applyFocus();
       }
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -113,15 +114,15 @@
     try {
       return await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
   async function create(status: TaskStatus = "do-zrobienia") {
-    const t = await run(() => backend.create(project, region, "task", "Nowe zadanie", status));
-    if (!t) return;
-    tasks = upsert(tasks, t);
-    selectedPath = t.path;
+    const task = await run(() => backend.create(project, region, "task", t("Nowe zadanie"), status));
+    if (!task) return;
+    tasks = upsert(tasks, task);
+    selectedPath = task.path;
     focusNew = true;
   }
 
@@ -167,17 +168,17 @@
     });
 </script>
 
-{#snippet meta(t: ObjectData)}
-  {@const p = progress(t)}
-  {@const due = dueDate(t)}
+{#snippet meta(task: ObjectData)}
+  {@const p = progress(task)}
+  {@const due = dueDate(task)}
   {#if p.total > 0}
-    <span class="progress" title="Checklista">
+    <span class="progress" title={t("Checklista")}>
       <span class="bar"><span style:width="{(p.done / p.total) * 100}%"></span></span>
       <span class="num">{p.done}/{p.total}</span>
     </span>
   {/if}
   {#if due}
-    <span class="due" class:overdue={isOverdue(t)} title="Termin">
+    <span class="due" class:overdue={isOverdue(task)} title={t("Termin")}>
       <Icon name="calendar" size={12} />
       <span class="num">{formatDue(due)}</span>
     </span>
@@ -199,15 +200,15 @@
     <div class="toolbar">
       <div class="segmented">
         <button class="seg" class:active={view === "kanban"} onclick={() => (view = "kanban")}>
-          <Icon name="kanban" size={14} /> Tablica
+          <Icon name="kanban" size={14} /> {t("Tablica")}
         </button>
         <button class="seg" class:active={view === "list"} onclick={() => (view = "list")}>
-          <Icon name="list" size={14} /> Lista
+          <Icon name="list" size={14} /> {t("Lista")}
         </button>
       </div>
-      <span class="muted small num">{tasks.length} {plural(tasks.length, "zadanie", "zadania", "zadań")}</span>
+      <span class="muted small num">{tn(tasks.length, "{n} zadanie|{n} zadania|{n} zadań")}</span>
       <button class="btn primary new" onclick={() => create()}>
-        <Icon name="plus" size={14} /> Nowe zadanie
+        <Icon name="plus" size={14} /> {t("Nowe zadanie")}
       </button>
     </div>
 
@@ -216,7 +217,7 @@
     {/if}
 
     {#if !loaded}
-      <div class="empty muted">Wczytywanie…</div>
+      <div class="empty muted">{t("Wczytywanie…")}</div>
     {:else if view === "kanban"}
       <div class="board">
         {#each TASK_STATUSES as s (s.key)}
@@ -242,7 +243,7 @@
               <span class="status-dot {s.key}"></span>
               <span class="col-title">{s.label}</span>
               <span class="num faint">{col.length}</span>
-              <button class="col-add" title="Dodaj zadanie" onclick={() => create(s.key)}>
+              <button class="col-add" title={t("Dodaj zadanie")} onclick={() => create(s.key)}>
                 <Icon name="plus" size={13} />
               </button>
             </header>
@@ -289,7 +290,7 @@
             <span class="tag">{statusLabel(st)}</span>
           </button>
         {:else}
-          <p class="empty-row muted">Brak zadań w tym regionie.</p>
+          <p class="empty-row muted">{t("Brak zadań w tym regionie.")}</p>
         {/each}
       </div>
     {/if}

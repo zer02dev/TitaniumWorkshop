@@ -21,8 +21,9 @@
   import { openMenu, type MenuEntry } from "./menu.svelte";
   import PromptDialog from "./PromptDialog.svelte";
   import { currentDrafts, settle, unsaved } from "./saves.svelte";
-  import { plural, upsert } from "./text";
+  import { upsert } from "./text";
   import { fold } from "./wikilink";
+  import { compareText, errorText, locale, t, tn } from "./i18n.svelte";
 
   let {
     project,
@@ -40,9 +41,15 @@
   const MAX_SIZE = 200 * 1024 * 1024;
 
   const FILTERS: { key: "all" | "image" | "doc"; label: string }[] = [
-    { key: "all", label: "Wszystkie" },
-    { key: "image", label: "Zdjęcia" },
-    { key: "doc", label: "Dokumenty" },
+    { key: "all", get label() {
+        return t("Wszystkie");
+      } },
+    { key: "image", get label() {
+        return t("Zdjęcia");
+      } },
+    { key: "doc", get label() {
+        return t("Dokumenty");
+      } },
   ];
 
   const EMPTY: FileList = { files: [], folders: [] };
@@ -70,7 +77,7 @@
 
   const dir = $derived(`projects/${project}/regions/${region}/documents`);
   const entries = $derived(
-    fileEntries(disk, notes, dir).sort((a, b) => a.title.localeCompare(b.title, "pl", { numeric: true })),
+    fileEntries(disk, notes, dir).sort((a, b) => compareText(a.title, b.title, true)),
   );
   const selected = $derived(entries.find((e) => e.path === selectedPath) ?? null);
   const matches = (kind: FileKind) => filter === "all" || (filter === "image") === (kind === "image");
@@ -174,7 +181,7 @@
       applyFocus();
       if (!selected && !pendingFocus && !busy) selectFirst();
     } catch (e) {
-      if (n === loads) error = String(e);
+      if (n === loads) error = errorText(e);
     }
   }
 
@@ -198,7 +205,7 @@
     try {
       await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -213,9 +220,9 @@
     for (const [i, file] of list.entries()) {
       // Po zmianie vaulta reszta plików nie może trafić do nowego.
       if (unsaved.root !== root) break;
-      adding = list.length > 1 ? `Dodawanie ${i + 1} z ${list.length}…` : "Dodawanie…";
+      adding = list.length > 1 ? t("Dodawanie {n} z {total}…", { n: i + 1, total: list.length }) : t("Dodawanie…");
       if (file.size > MAX_SIZE) {
-        problems.push(`${file.name}: plik jest większy niż 200 MB`);
+        problems.push(`${file.name}: ${t("plik jest większy niż 200 MB")}`);
         continue;
       }
       try {
@@ -226,7 +233,7 @@
       }
     }
     adding = null;
-    if (problems.length > 0) error = `Nie dodano: ${problems.join("; ")}`;
+    if (problems.length > 0) error = t("Nie dodano: {list}", { list: problems.join("; ") });
     if (p !== project || r !== region || unsaved.root !== root) return;
     if (last) {
       query = "";
@@ -250,7 +257,7 @@
       filter = "all";
       await load(project, region);
     } catch (e) {
-      newTextError = String(e);
+      newTextError = errorText(e);
     }
   }
 
@@ -289,7 +296,7 @@
    * zostałby ze starą ścieżką. `done` działa tylko w tym samym regionie.
    */
   async function change<T>(paths: string[], action: (root: string) => Promise<T>, done: (result: T) => void) {
-    if (busy || adding) throw "Poczekaj na koniec poprzedniej operacji";
+    if (busy || adding) throw t("Poczekaj na koniec poprzedniej operacji");
     const [p, r, root] = [project, region, unsaved.root];
     const same = () => p === project && r === region && root === unsaved.root;
     busy = true;
@@ -297,7 +304,7 @@
       await settle();
       if (!same()) return;
       const draft = currentDrafts().find((d) => paths.some((path) => isInside(d.path, path)));
-      if (draft) throw `Najpierw zapisz albo odrzuć niezapisane zmiany w pliku ${fileName(draft.path)}`;
+      if (draft) throw t("Najpierw zapisz albo odrzuć niezapisane zmiany w pliku {name}", { name: fileName(draft.path) });
       const result = await action(root);
       if (same()) done(result);
     } finally {
@@ -339,7 +346,7 @@
       }
       naming = null;
     } catch (e) {
-      dialogError = String(e);
+      dialogError = errorText(e);
     }
   }
 
@@ -360,7 +367,7 @@
       await moveTo(moving, target);
       moving = null;
     } catch (e) {
-      dialogError = String(e);
+      dialogError = errorText(e);
     }
   }
 
@@ -377,7 +384,7 @@
       old = found;
       applyFocus();
     } catch (e) {
-      if (p === project && r === region) error = String(e);
+      if (p === project && r === region) error = errorText(e);
     }
   }
 
@@ -400,7 +407,7 @@
             try {
               last = await backend.importFile(path, root);
             } catch (e) {
-              problems.push(`${fileName(path)}: ${e}`);
+              problems.push(`${fileName(path)}: ${errorText(e)}`);
             }
           }
           return last;
@@ -412,10 +419,10 @@
           selectedPath = last;
         },
       );
-      if (problems.length > 0) dialogError = `Nie dodano: ${problems.join("; ")}`;
+      if (problems.length > 0) dialogError = t("Nie dodano: {list}", { list: problems.join("; ") });
       else importing = null;
     } catch (e) {
-      dialogError = String(e);
+      dialogError = errorText(e);
     }
     await loadOld(project, region);
   }
@@ -450,7 +457,7 @@
       const found = await backend.fileUses(target.path);
       if (toDelete === target) uses = found;
     } catch (e) {
-      if (toDelete === target) deleteError = `Nie udało się sprawdzić, gdzie są używane te pliki: ${e}`;
+      if (toDelete === target) deleteError = t("Nie udało się sprawdzić, gdzie są używane te pliki: {error}", { error: errorText(e) });
     }
   }
 
@@ -479,21 +486,23 @@
       );
       toDelete = null;
     } catch (e) {
-      deleteError = String(e);
+      deleteError = errorText(e);
     }
   }
 
   const folderMenu = (f: string): MenuEntry[] => [
-    { label: "Otwórz", icon: "enter", run: () => enter(f) },
-    { label: "Zmień nazwę", icon: "pencil", run: () => openNaming(f) },
+    { label: t("Otwórz"), icon: "enter", run: () => enter(f) },
+    { label: t("Zmień nazwę"), icon: "pencil", run: () => openNaming(f) },
     "separator",
-    { label: "Przenieś do kosza…", icon: "trash", danger: true, run: () => askDeleteFolder(f) },
+    { label: t("Przenieś do kosza…"), icon: "trash", danger: true, run: () => askDeleteFolder(f) },
   ];
 
   const menuFor = (e: FileEntry): MenuEntry[] => [
-    { label: "Otwórz", icon: "enter", run: () => open(e) },
+    { label: t("Otwórz"), icon: "enter", run: () => open(e) },
     {
-      label: "Zmień tytuł",
+      get label() {
+        return t("Zmień tytuł");
+      },
       icon: "pencil",
       run: () => {
         open(e);
@@ -503,7 +512,7 @@
     ...(e.file
       ? [
           {
-            label: "Przenieś do folderu…",
+            label: t("Przenieś do folderu…"),
             icon: "folder" as const,
             run: () => {
               dialogError = null;
@@ -512,13 +521,13 @@
           },
           "separator" as const,
           ...(canOpen(e.path)
-            ? [{ label: "Otwórz w programie", icon: "file" as const, run: () => run(() => backend.openFile(e.path)) }]
+            ? [{ label: t("Otwórz w programie"), icon: "file" as const, run: () => run(() => backend.openFile(e.path)) }]
             : []),
-          { label: "Pokaż w folderze", icon: "folder" as const, run: () => run(() => backend.revealFile(e.path)) },
+          { label: t("Pokaż w folderze"), icon: "folder" as const, run: () => run(() => backend.revealFile(e.path)) },
         ]
       : []),
     "separator",
-    { label: "Przenieś do kosza…", icon: "trash", danger: true, run: () => askDelete(e) },
+    { label: t("Przenieś do kosza…"), icon: "trash", danger: true, run: () => askDelete(e) },
   ];
 
   function closeDialog() {
@@ -528,7 +537,7 @@
     importing = null;
   }
 
-  const date = (ms: number) => new Date(ms).toLocaleDateString("pl", { day: "numeric", month: "short", year: "numeric" });
+  const date = (ms: number) => new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && closeDialog()} />
@@ -568,16 +577,16 @@
   {#if !wide || !selected}
     <aside class="card list">
       <div class="card-header">
-        <span>Pliki</span>
+        <span>{t("Pliki")}</span>
         <span class="spacer"></span>
-        <button class="btn" title="Nowy folder" onclick={() => openNaming(null)}><Icon name="folder" size={14} /></button>
-        <button class="btn" title="Nowy plik tekstowy" onclick={() => (newText = true)}><Icon name="text" size={14} /></button>
-        <button class="btn primary" title="Dodaj pliki z dysku" disabled={adding !== null} onclick={() => picker?.click()}>
+        <button class="btn" title={t("Nowy folder")} onclick={() => openNaming(null)}><Icon name="folder" size={14} /></button>
+        <button class="btn" title={t("Nowy plik tekstowy")} onclick={() => (newText = true)}><Icon name="text" size={14} /></button>
+        <button class="btn primary" title={t("Dodaj pliki z dysku")} disabled={adding !== null} onclick={() => picker?.click()}>
           <Icon name="plus" size={14} />
         </button>
       </div>
       <div class="filters">
-        <input class="input" type="search" placeholder="Szukaj pliku" aria-label="Szukaj pliku" bind:value={query} />
+        <input class="input" type="search" placeholder={t("Szukaj pliku")} aria-label={t("Szukaj pliku")} bind:value={query} />
         <div class="kinds">
           {#each FILTERS as f (f.key)}
             <button class="kind small" class:on={filter === f.key} aria-pressed={filter === f.key} onclick={() => (filter = f.key)}>
@@ -587,8 +596,8 @@
         </div>
       </div>
       {#if folder && !query.trim()}
-        <nav class="crumbs small" aria-label="Folder">
-          <button class="crumb" class:target={dropTarget === ""} onclick={() => enter("")} {...dropOn("")}>Pliki</button>
+        <nav class="crumbs small" aria-label={t("Folder")}>
+          <button class="crumb" class:target={dropTarget === ""} onclick={() => enter("")} {...dropOn("")}>{t("Pliki")}</button>
           {#each crumbs as c (c)}
             <span class="faint">/</span>
             <button
@@ -617,7 +626,7 @@
             <Icon name="folder" size={16} />
             <span class="texts">
               <span class="i-title">{fileName(f)}</span>
-              <span class="small faint">{count} {plural(count, "plik", "pliki", "plików")}</span>
+              <span class="small faint">{tn(count, "{n} plik|{n} pliki|{n} plików")}</span>
             </span>
           </button>
         {/each}
@@ -647,19 +656,19 @@
         {:else}
           {#if loaded}<p class="small muted empty">
               {query.trim() || filter !== "all"
-                ? "Brak pasujących plików."
+                ? t("Brak pasujących plików.")
                 : folder
-                  ? "Brak plików w tym folderze."
+                  ? t("Brak plików w tym folderze.")
                   : entries.length > 0
-                    ? "Pliki są w folderach."
-                    : "Brak plików w tym regionie."}
+                    ? t("Pliki są w folderach.")
+                    : t("Brak plików w tym regionie.")}
             </p>{/if}
         {/each}
       </div>
       {#if old.length > 0}
-        <button class="old small" onclick={openImport}>Dodane wcześniej: {old.length}</button>
+        <button class="old small" onclick={openImport}>{t("Dodane wcześniej: {n}", { n: old.length })}</button>
       {/if}
-      <p class="small faint foot">{adding ?? "Możesz też przeciągnąć tu pliki."}</p>
+      <p class="small faint foot">{adding ?? t("Możesz też przeciągnąć tu pliki.")}</p>
     </aside>
   {/if}
 
@@ -667,7 +676,7 @@
     {#if error}
       <div class="alert small" role="alert">
         <Icon name="warning" size={14} /> <span>{error}</span>
-        <button class="close" title="Zamknij" onclick={() => (error = null)}><Icon name="close" size={12} /></button>
+        <button class="close" title={t("Zamknij")} onclick={() => (error = null)}><Icon name="close" size={12} /></button>
       </div>
     {/if}
     {#if selected}
@@ -686,25 +695,25 @@
       <div class="card placeholder muted">
         <span class="metal-badge"><Icon name="file" size={16} /></span>
         <div>
-          <div class="ph-title">{entries.length > 0 ? "Wybierz plik z listy" : "Brak plików"}</div>
-          <div class="small">Zdjęcia i PDF-y ze znacznikami, notatki TXT i dokumenty.</div>
+          <div class="ph-title">{entries.length > 0 ? t("Wybierz plik z listy") : t("Brak plików")}</div>
+          <div class="small">{t("Zdjęcia i PDF-y ze znacznikami, notatki TXT i dokumenty.")}</div>
         </div>
         <button class="btn primary" disabled={adding !== null} onclick={() => picker?.click()}>
-          <Icon name="plus" size={14} /> Dodaj pliki
+          <Icon name="plus" size={14} /> {t("Dodaj pliki")}
         </button>
       </div>
     {/if}
     {#if dropping}
-      <div class="drop">Upuść pliki, żeby je dodać{folder ? ` do folderu „${fileName(folder)}”` : ""}</div>
+      <div class="drop">{folder ? t("Upuść pliki, żeby je dodać do folderu „{name}”", { name: fileName(folder) }) : t("Upuść pliki, żeby je dodać")}</div>
     {/if}
   </div>
 </div>
 
 {#if newText}
   <PromptDialog
-    title="Nowy plik tekstowy"
-    label="Nazwa pliku"
-    placeholder="np. lista zakupów"
+    title={t("Nowy plik tekstowy")}
+    label={t("Nazwa pliku")}
+    placeholder={t("np. lista zakupów")}
     error={newTextError}
     onconfirm={createText}
     oncancel={() => {
@@ -716,11 +725,11 @@
 
 {#if naming}
   <PromptDialog
-    title={naming.rename === null ? "Nowy folder" : "Zmiana nazwy folderu"}
-    label={naming.rename === null && folder ? `Nazwa folderu (w „${fileName(folder)}”)` : "Nazwa folderu"}
-    placeholder="np. Faktury"
+    title={naming.rename === null ? t("Nowy folder") : t("Zmiana nazwy folderu")}
+    label={naming.rename === null && folder ? t("Nazwa folderu (w „{name}”)", { name: fileName(folder) }) : t("Nazwa folderu")}
+    placeholder={t("np. Faktury")}
     initial={naming.rename === null ? "" : fileName(naming.rename)}
-    confirmLabel={naming.rename === null ? "Utwórz" : "Zapisz"}
+    confirmLabel={naming.rename === null ? t("Utwórz") : t("Zapisz")}
     error={dialogError}
     {busy}
     onconfirm={saveName}
@@ -733,8 +742,8 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="overlay" onclick={closeDialog}>
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div class="dialog" role="dialog" aria-label="Przenoszenie pliku" onclick={(e) => e.stopPropagation()}>
-      <div class="ph-title">Przenieś „{entry.title}” do folderu</div>
+    <div class="dialog" role="dialog" aria-label={t("Przenoszenie pliku")} onclick={(e) => e.stopPropagation()}>
+      <div class="ph-title">{t("Przenieś „{title}” do folderu", { title: entry.title })}</div>
       <div class="targets">
         {#each ["", ...disk.folders] as f (f)}
           <button
@@ -744,14 +753,14 @@
             onclick={() => confirmMove(f)}
           >
             <Icon name="folder" size={15} />
-            <span class="i-title">{f ? fileName(f) : "Pliki"}</span>
+            <span class="i-title">{f ? fileName(f) : t("Pliki")}</span>
             {#if f === entry.folder}<span class="small faint">obecny</span>{/if}
           </button>
         {/each}
       </div>
-      {#if disk.folders.length === 0}<p class="small muted">Nie ma jeszcze żadnego folderu.</p>{/if}
+      {#if disk.folders.length === 0}<p class="small muted">{t("Nie ma jeszcze żadnego folderu.")}</p>{/if}
       {#if dialogError}<p class="small danger" role="alert">{dialogError}</p>{/if}
-      <div class="actions"><button class="btn" disabled={busy} onclick={closeDialog}>Anuluj</button></div>
+      <div class="actions"><button class="btn" disabled={busy} onclick={closeDialog}>{t("Anuluj")}</button></div>
     </div>
   </div>
 {/if}
@@ -760,7 +769,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="overlay" onclick={closeDialog}>
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div class="dialog" role="dialog" aria-label="Pliki dodane wcześniej" onclick={(e) => e.stopPropagation()}>
+    <div class="dialog" role="dialog" aria-label={t("Pliki dodane wcześniej")} onclick={(e) => e.stopPropagation()}>
       <ImportFiles files={old} initial={importing} {busy} error={dialogError} onconfirm={confirmImport} oncancel={closeDialog} />
     </div>
   </div>
@@ -770,36 +779,42 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="overlay" onclick={closeDialog}>
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div class="dialog" role="alertdialog" aria-label="Usuwanie" onclick={(e) => e.stopPropagation()}>
-      <div class="ph-title">Przenieść „{toDelete.title}” do kosza?</div>
+    <div class="dialog" role="alertdialog" aria-label={t("Usuwanie")} onclick={(e) => e.stopPropagation()}>
+      <div class="ph-title">{t("Przenieść „{title}” do kosza?", { title: toDelete.title })}</div>
       <p class="small muted">
         {#if toDelete.entry}
-          Do kosza vaulta trafi {toDelete.entry.file ? "plik" : "opis"}{toDelete.entry.file &&
-          toDelete.entry.notes.length > 0
-            ? " razem z tytułem, znacznikami i zakładkami"
-            : ""}.
+          {!toDelete.entry.file
+            ? t("Do kosza vaulta trafi opis.")
+            : toDelete.entry.notes.length > 0
+              ? t("Do kosza vaulta trafi plik razem z tytułem, znacznikami i zakładkami.")
+              : t("Do kosza vaulta trafi plik.")}
         {:else}
-          Do kosza vaulta trafi cały folder ({toDelete.count}
-          {plural(toDelete.count, "plik", "pliki", "plików")}) razem z podfolderami, znacznikami i zakładkami.
+          {tn(
+            toDelete.count,
+            "Do kosza vaulta trafi cały folder ({n} plik) razem z podfolderami, znacznikami i zakładkami.|Do kosza vaulta trafi cały folder ({n} pliki) razem z podfolderami, znacznikami i zakładkami.|Do kosza vaulta trafi cały folder ({n} plików) razem z podfolderami, znacznikami i zakładkami.",
+          )}
         {/if}
       </p>
       {#if uses && uses.length > 0}
         <div class="used small">
           <p>
-            <Icon name="warning" size={13} /> {toDelete.entry ? "Plik jest używany" : "Pliki z tego folderu są używane"} w {uses.length}
-            {plural(uses.length, "miejscu", "miejscach", "miejscach")}. Po usunięciu przestanie tam działać link albo podgląd:
+            <Icon name="warning" size={13} />
+            {toDelete.entry
+              ? tn(uses.length, "Plik jest używany w {n} miejscu.|Plik jest używany w {n} miejscach.")
+              : tn(uses.length, "Pliki z tego folderu są używane w {n} miejscu.|Pliki z tego folderu są używane w {n} miejscach.")}
+            {t("Po usunięciu przestanie tam działać link albo podgląd:")}
           </p>
           <ul>
             {#each uses as u (u.path)}<li title={u.path}>{u.title}</li>{/each}
           </ul>
         </div>
       {:else if !uses && !deleteError}
-        <p class="small muted">Sprawdzam, gdzie {toDelete.entry ? "plik jest używany" : "pliki są używane"}…</p>
+        <p class="small muted">{toDelete.entry ? t("Sprawdzam, gdzie plik jest używany…") : t("Sprawdzam, gdzie pliki są używane…")}</p>
       {/if}
       {#if deleteError}<p class="small danger" role="alert">{deleteError}</p>{/if}
       <div class="actions">
-        <button class="btn" bind:this={cancelButton} disabled={busy} onclick={closeDialog}>Anuluj</button>
-        <button class="btn danger" disabled={busy || (!uses && !deleteError)} onclick={confirmDelete}>Przenieś do kosza</button>
+        <button class="btn" bind:this={cancelButton} disabled={busy} onclick={closeDialog}>{t("Anuluj")}</button>
+        <button class="btn danger" disabled={busy || (!uses && !deleteError)} onclick={confirmDelete}>{t("Przenieś do kosza")}</button>
       </div>
     </div>
   </div>

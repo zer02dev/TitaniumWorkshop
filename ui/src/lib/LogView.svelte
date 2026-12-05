@@ -17,7 +17,8 @@
     sortEntries,
     today,
   } from "./log";
-  import { follow, plural, replaceSaved, upsert } from "./text";
+  import { follow, replaceSaved, upsert } from "./text";
+  import { errorText, t, tn } from "./i18n.svelte";
 
   let {
     project,
@@ -105,7 +106,7 @@
       loaded = true;
       applyFocus();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -114,13 +115,13 @@
     try {
       return await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
   /** Szybki wpis: tytuł + data, potem od razu otwiera się edytor. */
   async function create() {
-    const title = newTitle.trim() || "Prace";
+    const title = newTitle.trim() || t("Prace");
     const date = newDate || today();
     const created = await run(async () => {
       // Data na początku nazwy pliku: w Finderze wpisy układają się chronologicznie.
@@ -175,15 +176,15 @@
       }}
     >
       <span class="metal-badge"><Icon name="log" size={16} /></span>
-      <input class="input title-in" bind:value={newTitle} placeholder="Co dziś zrobiłeś? np. Montaż kolektora" />
+      <input class="input title-in" bind:value={newTitle} placeholder={t("Co dziś zrobiłeś? np. Montaż kolektora")} />
       <input class="input date-in" type="date" bind:value={newDate} />
-      <button class="btn primary" type="submit"><Icon name="plus" size={14} /> Dodaj wpis</button>
+      <button class="btn primary" type="submit"><Icon name="plus" size={14} /> {t("Dodaj wpis")}</button>
     </form>
 
     <div class="summary small muted">
       <span class="num">{entries.length}</span>
-      {plural(entries.length, "wpis", "wpisy", "wpisów")}
-      {#if totalHours > 0}· łącznie <span class="num">{formatHours(totalHours)}</span> pracy{/if}
+      {tn(entries.length, "wpis|wpisy|wpisów")}
+      {#if totalHours > 0}· {t("łącznie")} <span class="num">{formatHours(totalHours)}</span> {t("pracy")}{/if}
     </div>
 
     {#if error}
@@ -191,13 +192,13 @@
     {/if}
 
     {#if !loaded}
-      <div class="empty muted">Wczytywanie…</div>
+      <div class="empty muted">{t("Wczytywanie…")}</div>
     {:else if entries.length === 0}
       <div class="card empty-card muted">
         <span class="metal-badge"><Icon name="log" size={16} /></span>
         <div>
-          <div class="ph-title">Dziennik jest pusty</div>
-          <div class="small">Zapisuj, co zrobiłeś danego dnia: zdjęcia, problemy, ustalenia. Za rok będzie jak znalazł.</div>
+          <div class="ph-title">{t("Dziennik jest pusty")}</div>
+          <div class="small">{t("Zapisuj, co zrobiłeś danego dnia: zdjęcia, problemy, ustalenia. Za rok będzie jak znalazł.")}</div>
         </div>
       </div>
     {:else}
@@ -208,7 +209,7 @@
               <span class="month-label">{m.label}</span>
               <span class="small faint">
                 {m.items.length}
-                {plural(m.items.length, "wpis", "wpisy", "wpisów")}{#if m.hours > 0}&nbsp;· {formatHours(m.hours)}{/if}
+                {tn(m.items.length, "wpis|wpisy|wpisów")}{#if m.hours > 0}&nbsp;· {formatHours(m.hours)}{/if}
               </span>
             </header>
             {#each m.items as e (e.path)}

@@ -7,6 +7,7 @@
   import { dateTime, PAGE, size, type HistoryItem, type VersionPreview } from "./server";
   import type { ServerVault } from "./sync";
   import { fold } from "./wikilink";
+  import { errorText, t } from "./i18n.svelte";
 
   let { vaults, openVault }: { vaults: ServerVault[]; openVault: string | null } = $props();
 
@@ -70,7 +71,7 @@
     try {
       await fn(id, isCurrent);
     } catch (e) {
-      if (isCurrent()) error = String(e);
+      if (isCurrent()) error = errorText(e);
     } finally {
       if (isCurrent()) loading = false;
     }
@@ -142,7 +143,7 @@
       const [a, b] = await Promise.all([read(item), read(head)]);
       if (mine === previewing) [preview, current] = [a, b];
     } catch (e) {
-      if (mine === previewing) error = String(e);
+      if (mine === previewing) error = errorText(e);
     }
   }
 
@@ -158,29 +159,29 @@
       if (id === openVault) await settle();
       await backend.server.restore(id, file, seq, parent);
     } catch (e) {
-      failure = String(e);
+      failure = errorText(e);
     }
     restoring = false;
     if (id !== vault || file !== path) return;
     // Po błędzie lista też mogła się zmienić.
     await loadVersions(file);
-    if (failure) error = failure;
-    else notice = "Przywrócono wersję na serwerze. Trafi na urządzenia przy najbliższej synchronizacji.";
+    if (failure) error = errorText(failure);
+    else notice = t("Przywrócono wersję na serwerze. Trafi na urządzenia przy najbliższej synchronizacji.");
   }
 
   const show_ = (v: VersionPreview | null, item: HistoryItem | null) =>
     !item
       ? ""
       : !item.entry.op.blob
-        ? "(plik usunięty)"
+        ? t("(plik usunięty)")
         : !v
-          ? "Wczytywanie…"
-          : (v.text ?? `Podgląd niedostępny: plik jest za duży albo nie jest tekstem (${size(v.size)})`);
+          ? t("Wczytywanie…")
+          : (v.text ?? t("Podgląd niedostępny: plik jest za duży albo nie jest tekstem ({size})", { size: size(v.size) }));
 </script>
 
 <div class="row">
   {#if path}
-    <button class="btn" disabled={restoring} onclick={() => (back(), loadItems())}>Wróć do listy</button>
+    <button class="btn" disabled={restoring} onclick={() => (back(), loadItems())}>{t("Wróć do listy")}</button>
     <code class="path">{path}</code>
   {:else}
     {#if vaults.length > 1}
@@ -188,33 +189,33 @@
         {#each vaults as v (v.id)}<option value={v.id}>{v.name}</option>{/each}
       </select>
     {/if}
-    <input class="input search" bind:value={query} placeholder="Szukaj pliku" />
-    <label class="row"><input type="checkbox" bind:checked={onlyDeleted} /> Tylko usunięte</label>
+    <input class="input search" bind:value={query} placeholder={t("Szukaj pliku")} />
+    <label class="row"><input type="checkbox" bind:checked={onlyDeleted} /> {t("Tylko usunięte")}</label>
   {/if}
   <span class="spacer"></span>
-  <button class="btn" disabled={loading || restoring} onclick={() => (path ? loadVersions(path) : loadItems())}>Odśwież</button>
+  <button class="btn" disabled={loading || restoring} onclick={() => (path ? loadVersions(path) : loadItems())}>{t("Odśwież")}</button>
 </div>
 
 {#if error}<p class="warn"><Icon name="warning" size={14} /> {error}</p>{/if}
 {#if notice}<p class="small">{notice}</p>{/if}
 
 {#if !vault}
-  <p class="muted">Na serwerze nie ma jeszcze vaultów.</p>
+  <p class="muted">{t("Na serwerze nie ma jeszcze vaultów.")}</p>
 {:else if !path}
   <div class="list">
     {#each shown as item (item.entry.version.seq)}
       <button class="item" onclick={() => openFile(item.entry.op.path)}>
         <span class="path">{item.entry.op.path}</span>
         <span class="small muted">
-          {item.entry.op.blob ? "Zapisano" : "Usunięto"}, {dateTime(item.entry.time_ms)}, {item.device_name ?? "nieznane urządzenie"}
+          {item.entry.op.blob ? t("Zapisano") : t("Usunięto")}, {dateTime(item.entry.time_ms)}, {item.device_name ?? t("nieznane urządzenie")}
         </span>
       </button>
     {:else}
-      <p class="muted">{loading ? "Wczytywanie…" : "Nie znaleziono zmian w wczytanej części historii."}</p>
+      <p class="muted">{loading ? t("Wczytywanie…") : t("Nie znaleziono zmian w wczytanej części historii.")}</p>
     {/each}
   </div>
   {#if more}
-    <div><button class="btn" disabled={loading} onclick={() => loadItems(true)}>Wczytaj starsze</button></div>
+    <div><button class="btn" disabled={loading} onclick={() => loadItems(true)}>{t("Wczytaj starsze")}</button></div>
   {/if}
 {:else}
   <div class="file">
@@ -226,36 +227,36 @@
           disabled={restoring}
           onclick={() => show(item)}
         >
-          <span>{dateTime(item.entry.time_ms)}{i === 0 ? " (bieżąca)" : ""}</span>
+          <span>{dateTime(item.entry.time_ms)}{i === 0 ? ` (${t("bieżąca")})` : ""}</span>
           <span class="small muted">
-            {item.entry.op.blob ? size(item.entry.op.blob.size) : "usunięto"}, {item.device_name ?? "nieznane urządzenie"}
+            {item.entry.op.blob ? size(item.entry.op.blob.size) : t("usunięto")}, {item.device_name ?? t("nieznane urządzenie")}
           </span>
         </button>
       {/each}
       {#if moreVersions && path}
-        <button class="btn" disabled={loading} onclick={() => path && loadVersions(path, true)}>Wczytaj starsze</button>
+        <button class="btn" disabled={loading} onclick={() => path && loadVersions(path, true)}>{t("Wczytaj starsze")}</button>
       {/if}
     </div>
     <div class="previews">
       {#if version && version !== newest}
-        <span class="small muted">Wybrana wersja</span>
+        <span class="small muted">{t("Wybrana wersja")}</span>
         <pre>{show_(preview, version)}</pre>
       {/if}
-      <span class="small muted">Bieżąca wersja</span>
+      <span class="small muted">{t("Bieżąca wersja")}</span>
       <pre>{show_(current, newest)}</pre>
       {#if version && version !== newest && version.entry.op.blob}
         {#if confirm}
           <p class="small">
-            Wybrana wersja stanie się bieżącą na wszystkich urządzeniach. Obecna zostanie w historii, więc możesz do niej wrócić.
+            {t("Wybrana wersja stanie się bieżącą na wszystkich urządzeniach. Obecna zostanie w historii, więc możesz do niej wrócić.")}
           </p>
           <div class="row">
-            <button class="btn primary" disabled={restoring || loading} onclick={restore}>Przywróć</button>
-            <button class="btn" onclick={() => (confirm = false)}>Anuluj</button>
+            <button class="btn primary" disabled={restoring || loading} onclick={restore}>{t("Przywróć")}</button>
+            <button class="btn" onclick={() => (confirm = false)}>{t("Anuluj")}</button>
           </div>
         {:else}
           <div class="row">
             <button class="btn primary" disabled={restoring || loading} onclick={() => (confirm = true)}>
-              <Icon name="restore" size={13} /> Przywróć tę wersję…
+              <Icon name="restore" size={13} /> {t("Przywróć tę wersję…")}
             </button>
           </div>
         {/if}

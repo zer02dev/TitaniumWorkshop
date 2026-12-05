@@ -6,8 +6,8 @@ const HOUR = 3_600_000;
 const start = Date.now();
 
 let devices: ServerDevice[] = [
-  { id: "d1", name: "Mój komputer", role: "admin", vaults: [], created_ms: start - 90 * HOUR, last_seen_ms: start, revoked_ms: null },
-  { id: "d2", name: "Laptop w garażu", role: "member", vaults: [VAULT], created_ms: start - 50 * HOUR, last_seen_ms: start - 5 * HOUR, revoked_ms: null },
+  { id: "d1", name: "My computer", role: "admin", vaults: [], created_ms: start - 90 * HOUR, last_seen_ms: start, revoked_ms: null },
+  { id: "d2", name: "Garage laptop", role: "member", vaults: [VAULT], created_ms: start - 50 * HOUR, last_seen_ms: start - 5 * HOUR, revoked_ms: null },
   { id: "d3", name: "Stary laptop", role: "member", vaults: [], created_ms: start - 80 * HOUR, last_seen_ms: start - 60 * HOUR, revoked_ms: start - 55 * HOUR },
 ];
 
@@ -26,18 +26,18 @@ function add(path: string, text: string | null, hoursAgo: number, device = devic
     device_name: device.name,
   });
 }
-const note = "projects/e36/regions/silnik/notes/dobor-turbo.md";
+const note = "projects/e36/regions/engine/notes/choosing-a-turbo.md";
 add(note, "Do wyboru.\n", 30);
-add("inbox/lista-zakupow.md", "Olej, filtr, świece.\n", 26);
-add(note, "Wybieram G25-550, ale sprawdzić miejsce.\n", 8, devices[1]);
-add("inbox/lista-zakupow.md", null, 5, devices[1]);
-add(note, "Wybieram GT2860 z mniejszym A/R.\n", 1);
+add("inbox/shopping-list.md", "Oil, filter, spark plugs.\n", 26);
+add(note, "Going with the G25-550, but check the space.\n", 8, devices[1]);
+add("inbox/shopping-list.md", null, 5, devices[1]);
+add(note, "Going with the GT2860 with a smaller A/R.\n", 1);
 
 const events: ServerEvent[] = [
   { id: 4, time_ms: start - 5 * HOUR, kind: "pairing_failed", device_id: null, device_name: null, detail: "zły sekret" },
-  { id: 3, time_ms: start - 50 * HOUR, kind: "device_paired", device_id: "d2", device_name: "Laptop w garażu", detail: "member" },
-  { id: 2, time_ms: start - 55 * HOUR, kind: "device_revoked", device_id: "d1", device_name: "Mój komputer", detail: "d3" },
-  { id: 1, time_ms: start - 90 * HOUR, kind: "vault_created", device_id: "d1", device_name: "Mój komputer", detail: VAULT },
+  { id: 3, time_ms: start - 50 * HOUR, kind: "device_paired", device_id: "d2", device_name: "Garage laptop", detail: "member" },
+  { id: 2, time_ms: start - 55 * HOUR, kind: "device_revoked", device_id: "d1", device_name: "My computer", detail: "d3" },
+  { id: 1, time_ms: start - 90 * HOUR, kind: "vault_created", device_id: "d1", device_name: "My computer", detail: VAULT },
 ];
 
 export const demoServer: ServerBackend = {

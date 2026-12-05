@@ -7,6 +7,7 @@ import { Node, mergeAttributes } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import type { ObjectType } from "./api";
+import { t } from "./i18n.svelte";
 
 export interface LinkItem {
   /** Nazwa obiektu albo ścieżka pliku lub folderu. */
@@ -26,18 +27,18 @@ export interface WikiLinkOptions {
 const LINK_RE = /^\[\[([^\]|\n]+?)(?:\|([^\]\n]+?))?\]\]/;
 
 export const TYPE_LABELS: Partial<Record<ObjectType, string>> = {
-  project: "Projekt",
-  region: "Region",
-  assumption: "Założenie",
-  plan: "Plan",
-  task: "Zadanie",
-  note: "Notatka",
-  part: "Część",
-  spec: "Specyfikacja",
-  log: "Dziennik",
-  expense: "Wydatek",
-  contact: "Kontakt",
-  file: "Plik",
+  get project() { return t("Projekt"); },
+  get region() { return t("Region"); },
+  get assumption() { return t("Założenie"); },
+  get plan() { return t("Plan"); },
+  get task() { return t("Zadanie"); },
+  get note() { return t("Notatka"); },
+  get part() { return t("Część"); },
+  get spec() { return t("Specyfikacja"); },
+  get log() { return t("Dziennik"); },
+  get expense() { return t("Wydatek"); },
+  get contact() { return t("Kontakt"); },
+  get file() { return t("Plik"); },
 };
 
 export const WikiLink = Node.create<WikiLinkOptions>({
@@ -79,7 +80,7 @@ export const WikiLink = Node.create<WikiLinkOptions>({
         "data-target": node.attrs.target,
         "data-label": node.attrs.label ?? undefined,
         class: "wikilink",
-        title: `Otwórz: ${node.attrs.target}`,
+        title: t("Otwórz: {name}", { name: node.attrs.target }),
       }),
       node.attrs.label || node.attrs.target,
     ];
@@ -168,7 +169,7 @@ function popup() {
     if (items.length === 0) {
       const empty = document.createElement("div");
       empty.className = "wl-empty";
-      empty.textContent = loading ? "Szukam…" : "Brak wyników";
+      empty.textContent = loading ? t("Szukam…") : t("Brak wyników");
       el.appendChild(empty);
       return;
     }

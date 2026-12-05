@@ -4,6 +4,7 @@
   import type { MarkTools } from "./fileNotes.svelte";
   import MarkLayer from "./MarkLayer.svelte";
   import type { Hit, Pdfjs } from "./pdf";
+  import { t } from "./i18n.svelte";
 
   let {
     lib,
@@ -159,7 +160,7 @@
 >
   <div class="paper" bind:this={host}></div>
   <div class="text" bind:this={textHost}></div>
-  {#if failed}<p class="failed small muted">Nie udało się narysować strony {number}.</p>{/if}
+  {#if failed}<p class="failed small muted">{t("Nie udało się narysować strony {n}.", { n: number })}</p>{/if}
   {#if visible}<MarkLayer {tools} page={number} />{/if}
 </div>
 

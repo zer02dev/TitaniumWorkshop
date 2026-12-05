@@ -7,6 +7,7 @@
   import Icon from "./Icon.svelte";
   import { settle } from "./saves.svelte";
   import { inICloud, joinPath, prettyPath, vaultError } from "./vaults";
+  import { t } from "./i18n.svelte";
 
   let {
     mode,
@@ -27,7 +28,7 @@
     onsync?: () => void;
   } = $props();
 
-  let name = $state("Warsztat");
+  let name = $state(t("Warsztat"));
   let parent = $state<string | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
@@ -58,7 +59,7 @@
   }
 
   async function chooseLocation() {
-    const picked = await backend.pickFolder("Gdzie utworzyć vault?");
+    const picked = await backend.pickFolder(t("Gdzie utworzyć vault?"));
     if (picked) parent = picked;
   }
 
@@ -73,7 +74,7 @@
 
   function openExisting() {
     run(async () => {
-      const picked = await backend.pickFolder("Wybierz folder vaulta");
+      const picked = await backend.pickFolder(t("Wybierz folder vaulta"));
       if (!picked) return null;
       await settle();
       return backend.openVault(picked);
@@ -96,33 +97,33 @@
     <div class="setup-head">
       <span class="metal-badge"><Icon name="folder" size={16} /></span>
       <div>
-        <div class="setup-title">Nowy vault</div>
-        <div class="small muted">Folder, w którym aplikacja trzyma projekty jako zwykłe pliki Markdown.</div>
+        <div class="setup-title">{t("Nowy vault")}</div>
+        <div class="small muted">{t("Folder, w którym aplikacja trzyma projekty jako zwykłe pliki Markdown.")}</div>
       </div>
     </div>
 
     <label class="field">
-      <span class="small muted">Nazwa</span>
-      <input class="input" bind:this={nameInput} bind:value={name} placeholder="np. Warsztat" maxlength="120" />
+      <span class="small muted">{t("Nazwa")}</span>
+      <input class="input" bind:this={nameInput} bind:value={name} placeholder={t("np. Warsztat")} maxlength="120" />
     </label>
 
     <div class="field">
-      <span class="small muted">Lokalizacja</span>
+      <span class="small muted">{t("Lokalizacja")}</span>
       <div class="location">
         <span class="loc-path" title={parent ?? ""}>
           {#if parent && inICloud(parent)}<Icon name="cloud" size={14} />{:else}<Icon name="folder" size={14} />{/if}
-          <span class="loc-text">{parent ? prettyPath(parent) : "Wybierz folder"}</span>
+          <span class="loc-text">{parent ? prettyPath(parent) : t("Wybierz folder")}</span>
         </span>
-        <button type="button" class="btn" onclick={chooseLocation} disabled={busy}>Zmień…</button>
+        <button type="button" class="btn" onclick={chooseLocation} disabled={busy}>{t("Zmień…")}</button>
       </div>
       {#if parent && inICloud(parent)}
-        <span class="small faint">iCloud Drive: vault będzie dostępny na Twoich innych urządzeniach.</span>
+        <span class="small faint">{t("iCloud Drive: vault będzie dostępny na Twoich innych urządzeniach.")}</span>
       {/if}
     </div>
 
     {#if target}
       <div class="target small">
-        <span class="muted">Zostanie utworzony folder</span>
+        <span class="muted">{t("Zostanie utworzony folder")}</span>
         <code title={target}>{prettyPath(target)}</code>
       </div>
     {/if}
@@ -133,13 +134,13 @@
 
     <div class="actions">
       <button type="button" class="btn ghost" onclick={openExisting} disabled={busy}>
-        <Icon name="folder" size={14} /> Otwórz istniejący vault…
+        <Icon name="folder" size={14} /> {t("Otwórz istniejący vault…")}
       </button>
       <span class="spacer"></span>
       {#if oncancel}
-        <button type="button" class="btn" onclick={oncancel}>Anuluj</button>
+        <button type="button" class="btn" onclick={oncancel}>{t("Anuluj")}</button>
       {/if}
-      <button type="submit" class="btn primary" disabled={!canCreate}>Utwórz vault</button>
+      <button type="submit" class="btn primary" disabled={!canCreate}>{t("Utwórz vault")}</button>
     </div>
   </form>
 {/snippet}
@@ -148,10 +149,9 @@
   <div class="first">
     <div class="hero">
       <img class="logo" src="/logo.svg" alt="" width="56" height="56" />
-      <h1>Witaj w TitaniumWorkshop</h1>
+      <h1>{t("Witaj w TitaniumWorkshop")}</h1>
       <p class="lead muted">
-        Zacznij od vaulta: to folder na Twoim dysku. Możesz go otworzyć w Obsidianie, zsynchronizować przez iCloud i
-        dać dostęp swojemu AI.
+        {t("Zacznij od vaulta: to folder na Twoim dysku. Możesz go otworzyć w Obsidianie, zsynchronizować przez iCloud i dać dostęp swojemu AI.")}
       </p>
     </div>
 
@@ -162,23 +162,23 @@
     {@render form()}
 
     {#if onsync}
-      <button class="btn" onclick={onsync}><Icon name="sync" size={14} /> Pobierz vault ze swojego serwera…</button>
+      <button class="btn" onclick={onsync}><Icon name="sync" size={14} /> {t("Pobierz vault ze swojego serwera…")}</button>
     {/if}
 
     {#if known.length > 0}
       <div class="card known">
-        <div class="card-header">Twoje vaulty</div>
+        <div class="card-header">{t("Twoje vaulty")}</div>
         {#each known as v (v.path)}
           <div class="known-row">
             <button class="known-open" disabled={!v.available || busy} onclick={() => openKnown(v)}>
               <Icon name={inICloud(v.path) ? "cloud" : "folder"} size={14} />
               <span class="known-name">{v.name}</span>
               <span class="known-path small faint" title={v.path}>
-                {v.available ? prettyPath(v.path) : "Folder niedostępny"}
+                {v.available ? prettyPath(v.path) : t("Folder niedostępny")}
               </span>
             </button>
             {#if onforget}
-              <button class="icon-btn" title="Usuń z listy (pliki zostają)" onclick={() => onforget?.(v.path)}>
+              <button class="icon-btn" title={t("Usuń z listy (pliki zostają)")} onclick={() => onforget?.(v.path)}>
                 <Icon name="close" size={13} />
               </button>
             {/if}

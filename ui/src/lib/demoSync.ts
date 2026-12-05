@@ -43,15 +43,15 @@ function ask(root: string) {
 
 const text = (file: string, content: string) => ({ file, size: new Blob([content]).size, text: content });
 
-const NOTE = "projects/e36/regions/silnik/notes/dobor-turbo.md";
-const PHOTO = "projects/e36/regions/silnik/files/blok.jpg";
-const head = "---\nid: 01DEMONOTE\ntype: note\ntitle: Dobór turbo\n---\n";
+const NOTE = "projects/e36/regions/engine/notes/choosing-a-turbo.md";
+const PHOTO = "projects/e36/regions/engine/files/engine-block.jpg";
+const head = "---\nid: 01DEMONOTE\ntype: note\ntitle: Choosing a turbo\n---\n";
 let conflicts: ConflictDetails[] = [
   {
     id: "c1",
     info: { path: NOTE, kind: "edited", reason: "ten sam fragment zmieniono inaczej", device_id: "d2" },
-    current: text(NOTE, `${head}Wybieram GT2860 z mniejszym A/R.\n`),
-    others: [text(".titanium/conflicts/c1/other.md", `${head}Wybieram G25-550, ale sprawdzić miejsce.\n`)],
+    current: text(NOTE, `${head}Going with the GT2860 with a smaller A/R.\n`),
+    others: [text(".titanium/conflicts/c1/other.md", `${head}Going with the G25-550, but check the space.\n`)],
     base: text(".titanium/conflicts/c1/base.md", `${head}Do wyboru.\n`),
     seen: "1",
     can_keep_both: false,

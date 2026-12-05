@@ -13,13 +13,14 @@
 // Treść pliku to notatka z researchu.
 import type { ObjectData } from "./api";
 import { formatAmount } from "./settings.svelte";
+import { t } from "./i18n.svelte";
 
 export const PLAN_STATUSES = [
-  { key: "pomysl", label: "Pomysł" },
-  { key: "research", label: "Research" },
-  { key: "decyzja", label: "Decyzja" },
-  { key: "zaplanowane", label: "Zaplanowane" },
-  { key: "odrzucone", label: "Odrzucone" },
+  { key: "pomysl", get label() { return t("Pomysł"); } },
+  { key: "research", get label() { return t("Research"); } },
+  { key: "decyzja", get label() { return t("Decyzja"); } },
+  { key: "zaplanowane", get label() { return t("Zaplanowane"); } },
+  { key: "odrzucone", get label() { return t("Odrzucone"); } },
 ] as const;
 
 export type PlanStatus = (typeof PLAN_STATUSES)[number]["key"];
@@ -31,7 +32,7 @@ export function planStatus(p: ObjectData): PlanStatus {
 }
 
 export function planStatusLabel(key: string | null): string {
-  return PLAN_STATUSES.find((s) => s.key === key)?.label ?? key ?? "Pomysł";
+  return PLAN_STATUSES.find((s) => s.key === key)?.label ?? key ?? t("Pomysł");
 }
 
 export interface Variant {
@@ -145,11 +146,11 @@ export function decisionBody(p: ObjectData): string {
   const chosenVariant = vs.find((v) => v.name === pick);
   return [
     "",
-    "## Kontekst",
-    `Z planu [[${p.slug}|${p.title}]].`,
+    t("## Kontekst"),
+    t("Z planu {link}.", { link: `[[${p.slug}|${p.title}]]` }),
     "",
-    ...(vs.length > 0 ? ["## Opcje", "| Opcja | Koszt | Plusy | Minusy |", "|---|---|---|---|", rows, ""] : []),
-    "## Wybór",
+    ...(vs.length > 0 ? [t("## Opcje"), t("| Opcja | Koszt | Plusy | Minusy |"), "|---|---|---|---|", rows, ""] : []),
+    t("## Wybór"),
     `**${pick}**${chosenVariant?.pros ? `: ${chosenVariant.pros}` : ""}`,
     "",
   ].join("\n");

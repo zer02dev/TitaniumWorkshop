@@ -10,6 +10,7 @@
   import { getLinkContext } from "./links";
   import { KINDS, STATUSES, amountInText, kindOf } from "./assumptions";
   import { formatMoney, linkSlug, toNumber } from "./plans";
+  import { t } from "./i18n.svelte";
 
   let {
     assumption: incoming,
@@ -177,8 +178,8 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <aside use:edit.track class="drawer" onclick={(e) => e.stopPropagation()}>
     <div class="head">
-      <span class="tag">Założenie</span>
-      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+      <span class="tag">{t("Założenie")}</span>
+      <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={15} /></button>
     </div>
 
     <input
@@ -199,10 +200,9 @@
       <div class="inplace small">
         <Icon name="restore" size={13} />
         <span>
-          Zmieniłeś brzmienie z „{original.title}”. Jeśli to zmiana założenia, a nie poprawka literówki, zapisz ją jako
-          nową wersję: poprzednia zostanie w historii.
+          {t("Zmieniłeś brzmienie z „{title}”. Jeśli to zmiana założenia, a nie poprawka literówki, zapisz ją jako nową wersję: poprzednia zostanie w historii.", { title: original.title })}
         </span>
-        <button class="btn" onclick={startRevision}>Zapisz jako nową wersję</button>
+        <button class="btn" onclick={startRevision}>{t("Zapisz jako nową wersję")}</button>
       </div>
     {/if}
 
@@ -216,44 +216,43 @@
       >
         <div class="rev-head">
           <Icon name="restore" size={14} />
-          <span>Nowa wersja założenia</span>
+          <span>{t("Nowa wersja założenia")}</span>
         </div>
         <p class="small muted">
-          Poprzednia wersja („{original.title}”) zostanie w historii ze statusem „Zmienione”, a nowa będzie na nią
-          wskazywać.
+          {t("Poprzednia wersja („{title}”) zostanie w historii ze statusem „Zmienione”, a nowa będzie na nią wskazywać.", { title: original.title })}
         </p>
         <label class="field">
-          <span class="small muted">Nowe brzmienie</span>
+          <span class="small muted">{t("Nowe brzmienie")}</span>
           <!-- svelte-ignore a11y_autofocus -->
           <input class="input" bind:value={revTitle} autofocus />
         </label>
         {#if kind === "ograniczenie"}
           <label class="field">
-            <span class="small muted">Limit liczony w module Budżet</span>
+            <span class="small muted">{t("Limit liczony w module Budżet")}</span>
             <span class="money">
               <input
                 class="input num"
                 inputmode="decimal"
                 bind:value={revBudget}
                 oninput={() => (revBudgetTouched = true)}
-                placeholder="np. 18000"
+                placeholder={t("np. 18000")}
               />
               <span class="unit">{currencySymbol()}</span>
             </span>
           </label>
         {/if}
         <div class="rev-actions">
-          {#if !revChanged}<span class="small faint">Zmień brzmienie albo limit, żeby zapisać.</span>{/if}
-          <button type="button" class="btn" onclick={() => (revising = false)}>Anuluj</button>
+          {#if !revChanged}<span class="small faint">{t("Zmień brzmienie albo limit, żeby zapisać.")}</span>{/if}
+          <button type="button" class="btn" onclick={() => (revising = false)}>{t("Anuluj")}</button>
           <button type="submit" class="btn primary" disabled={!revChanged || revSaving}>
-            {revSaving ? "Zapisywanie…" : "Zapisz nową wersję"}
+            {revSaving ? t("Zapisywanie…") : t("Zapisz nową wersję")}
           </button>
         </div>
       </form>
     {/if}
 
     <div class="field">
-      <span class="label">Rodzaj</span>
+      <span class="label">{t("Rodzaj")}</span>
       <div class="chips">
         {#each KINDS as k (k.key)}
           <button class="chip" class:active={kind === k.key} onclick={() => kind !== k.key && edit.save({ fields: { kind: k.key } })}>
@@ -264,7 +263,7 @@
     </div>
 
     <div class="field">
-      <span class="label">Status</span>
+      <span class="label">{t("Status")}</span>
       <div class="chips">
         {#each STATUSES as s (s.key)}
           <button class="chip st-{s.key}" class:active={status === s.key} onclick={() => status !== s.key && edit.save({ status: s.key })}>
@@ -276,23 +275,23 @@
 
     {#if kind === "ograniczenie"}
       <label class="field">
-        <span class="label">Limit liczony w module Budżet</span>
+        <span class="label">{t("Limit liczony w module Budżet")}</span>
         <span class="money">
-          <input class="input num" inputmode="decimal" bind:value={budget} onblur={saveBudget} placeholder="np. 15000" />
+          <input class="input num" inputmode="decimal" bind:value={budget} onblur={saveBudget} placeholder={t("np. 15000")} />
           <span class="unit">{currencySymbol()}</span>
         </span>
         <span class="small faint">
-          Ta liczba (nie nazwa) jest porównywana z wydatkami. Kwota wpisana w nazwę ustawia ją automatycznie.
+          {t("Ta liczba (nie nazwa) jest porównywana z wydatkami. Kwota wpisana w nazwę ustawia ją automatycznie.")}
         </span>
       </label>
       {#if mismatch}
         <div class="mismatch small">
           <Icon name="warning" size={13} />
           <span>
-            W nazwie jest {formatMoney(mismatch.inTitle)}, a limit wynosi {formatMoney(mismatch.limit)}.
+            {t("W nazwie jest {inTitle}, a limit wynosi {limit}.", { inTitle: formatMoney(mismatch.inTitle), limit: formatMoney(mismatch.limit) })}
           </span>
           <button class="btn" onclick={() => ((budget = String(mismatch.inTitle)), edit.save({ fields: { budget: mismatch.inTitle } }))}>
-            Ustaw limit {formatMoney(mismatch.inTitle)}
+            {t("Ustaw limit {amount}", { amount: formatMoney(mismatch.inTitle) })}
           </button>
         </div>
       {/if}
@@ -300,7 +299,7 @@
 
     {#if kind === "decyzja"}
       <label class="field">
-        <span class="label">Data decyzji</span>
+        <span class="label">{t("Data decyzji")}</span>
         <input class="input date" type="date" bind:value={decided} onchange={saveDecided} />
       </label>
     {/if}
@@ -308,19 +307,19 @@
     {#if supersedes}
       <div class="history small">
         <Icon name="restore" size={13} />
-        Zastępuje wcześniejsze założenie:
+        {t("Zastępuje wcześniejsze założenie:")}
         <button class="link" onclick={() => links?.open(supersedes)}>{supersededTitle ?? supersedes}</button>
       </div>
     {/if}
 
     <div class="field grow">
-      <span class="label">Uzasadnienie i szczegóły</span>
+      <span class="label">{t("Uzasadnienie i szczegóły")}</span>
       {#key assumption.id}
         <RichText
           path={assumption.path}
           id={assumption.id}
           source={assumption.body}
-          placeholder="Dlaczego tak? Jakie były opcje? Co z tego wynika?"
+          placeholder={t("Dlaczego tak? Jakie były opcje? Co z tego wynika?")}
           onsave={edit.saveBody}
         />
       {/key}
@@ -331,19 +330,19 @@
 
     <div class="footer">
       {#if status === "aktywne" && !revising}
-        <button class="btn" onclick={startRevision} title="Zapisuje nową wersję; ta zostaje w historii jako Zmienione">
-          <Icon name="restore" size={13} /> Zmień założenie
+        <button class="btn" onclick={startRevision} title={t("Zapisuje nową wersję; ta zostaje w historii jako Zmienione")}>
+          <Icon name="restore" size={13} /> {t("Zmień założenie")}
         </button>
       {:else}
         <span></span>
       {/if}
       {#if confirmDelete}
         <span class="confirm">
-          <button class="btn danger" onclick={onremove}>Usuń</button>
-          <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+          <button class="btn danger" onclick={onremove}>{t("Usuń")}</button>
+          <button class="btn" onclick={() => (confirmDelete = false)}>{t("Anuluj")}</button>
         </span>
       {:else}
-        <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+        <button class="icon-btn" title={t("Przenieś do kosza")} onclick={() => (confirmDelete = true)}>
           <Icon name="trash" size={15} />
         </button>
       {/if}

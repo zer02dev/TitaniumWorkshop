@@ -37,8 +37,8 @@ const PROJECTS: Record<string, DemoProject> = {
     title: "BMW E36 328i Turbo",
     archived: false,
     regions: {
-      silnik: { title: "Silnik", archived: false },
-      zawieszenie: { title: "Zawieszenie", archived: false },
+      engine: { title: "Engine", archived: false },
+      suspension: { title: "Suspension", archived: false },
     },
   },
 };
@@ -72,227 +72,229 @@ function obj(
   };
 }
 
+// Dane po angielsku (zrzuty do README). Klucze statusów, rodzajów i kategorii
+// zostają jak w formacie plików (np. `do-zrobienia`), interfejs je tłumaczy.
 let objects: ObjectData[] = [
-  obj("assumption", null, "budzet", "Budżet całkowity 40 000 zł", "aktywne", { kind: "ograniczenie", budget: 40000 }),
-  obj("assumption", "silnik", "budzet-silnika", "Budżet silnika 15 000 zł", "aktywne", {
+  obj("assumption", null, "total-budget", "Total budget 10,000 €", "aktywne", { kind: "ograniczenie", budget: 10000 }),
+  obj("assumption", "engine", "engine-budget", "Engine budget 4,000 €", "aktywne", {
     kind: "ograniczenie",
-    budget: 15000,
+    budget: 4000,
   }),
-  obj("expense", "silnik", "hamownia-przed", "Hamownia: pomiar przed przebudową", null, {
-    amount: 350,
+  obj("expense", "engine", "dyno-baseline", "Dyno: baseline before the build", null, {
+    amount: 90,
     date: "2026-11-05",
     category: "uslugi",
     vendor: "Dyno Garage",
   }),
-  obj("expense", "silnik", "klucz-dynamometryczny", "Klucz dynamometryczny 20–200 Nm", null, {
-    amount: 280,
+  obj("expense", "engine", "torque-wrench", "Torque wrench 20–200 Nm", null, {
+    amount: 75,
     date: "2026-11-08",
     category: "narzedzia",
-    vendor: "Castorama",
+    vendor: "Tool Depot",
   }),
-  obj("expense", "silnik", "wysylka-turbo", "Wysyłka turbo", null, {
-    amount: 60,
+  obj("expense", "engine", "turbo-shipping", "Turbo shipping", null, {
+    amount: 20,
     date: "2026-11-21",
     category: "transport",
   }),
-  obj("expense", "silnik", "olej-i-filtr", "Olej 5W-40 i filtr", null, {
-    amount: 260,
+  obj("expense", "engine", "oil-and-filter", "5W-40 oil and filter", null, {
+    amount: 65,
     date: "2026-11-27",
     category: "chemia",
   }),
-  obj("expense", "zawieszenie", "geometria-kol", "Geometria kół", null, {
-    amount: 200,
+  obj("expense", "suspension", "wheel-alignment", "Wheel alignment", null, {
+    amount: 60,
     date: "2026-11-15",
     category: "uslugi",
-    vendor: "Serwis opon",
+    vendor: "Tyre Service",
   }),
-  obj("assumption", null, "cel-moc", "300 KM na kołach", "aktywne", { kind: "cel" }),
-  obj("assumption", "silnik", "turbo-zamiast-kompresora", "Turbo zamiast kompresora", "aktywne", {
+  obj("assumption", null, "power-goal", "300 hp at the wheels", "aktywne", { kind: "cel" }),
+  obj("assumption", "engine", "turbo-not-supercharger", "Turbo instead of a supercharger", "aktywne", {
     kind: "decyzja",
-    plan: "[[turbo-vs-kompresor]]",
+    plan: "[[turbo-vs-supercharger]]",
   }),
   obj(
     "plan",
-    "silnik",
-    "mapa-ecu",
-    "Mapa ECU pod turbo",
+    "engine",
+    "ecu-tune",
+    "ECU tune for the turbo",
     "research",
     {
-      cost_estimate: 4000,
-      time_estimate: "2 weekendy",
+      cost_estimate: 1000,
+      time_estimate: "2 weekends",
       variants: [
-        { name: "Speeduino", cost: 1500, pros: "tani, open-source", cons: "dużo strojenia" },
-        { name: "MaxxECU Mini", cost: 6500, pros: "gotowe mapy, wsparcie", cons: "drogi" },
-        { name: "Przeróbka MS41", cost: 2500, pros: "oryginalna wiązka", cons: "ograniczenia przy doładowaniu" },
+        { name: "Speeduino", cost: 400, pros: "cheap, open source", cons: "lots of tuning" },
+        { name: "MaxxECU Mini", cost: 1600, pros: "base maps, support", cons: "expensive" },
+        { name: "Modified MS41", cost: 650, pros: "stock wiring loom", cons: "limits with boost" },
       ],
     },
-    "\nPotrzebne: sterowanie wtryskiwaczami 440 cc, czujnik MAP 3 bar.\n\n> [!question] Do sprawdzenia\n> Czy MS41 obsłuży czujnik MAP bez dodatkowej przejściówki?\n",
+    "\nNeeded: control for 440 cc injectors and a 3 bar MAP sensor.\n\n> [!question] To check\n> Can the MS41 read a MAP sensor without an adapter?\n",
   ),
   obj(
     "plan",
-    "silnik",
-    "turbo-vs-kompresor",
-    "Doładowanie: turbo czy kompresor",
+    "engine",
+    "turbo-vs-supercharger",
+    "Forced induction: turbo or supercharger",
     "zaplanowane",
     {
-      cost_estimate: 15000,
-      time_estimate: "miesiąc",
+      cost_estimate: 4000,
+      time_estimate: "a month",
       variants: [
-        { name: "Turbo GT2860RS", cost: 9000, pros: "moc, potencjał", cons: "lag, więcej roboty" },
-        { name: "Kompresor", cost: 13000, pros: "liniowa moc", cons: "drogi, mniejszy potencjał" },
+        { name: "Turbo GT2860RS", cost: 2300, pros: "power, headroom", cons: "lag, more work" },
+        { name: "Supercharger", cost: 3300, pros: "linear power", cons: "expensive, less headroom" },
       ],
       chosen: "Turbo GT2860RS",
-      decision: "[[turbo-zamiast-kompresora]]",
+      decision: "[[turbo-not-supercharger]]",
       steps: [
-        { title: "Demontaż kolektora wydechowego", task: "[[demontaz-kolektora]]" },
-        { title: "Montaż turbo", task: "[[montaz-turbo]]" },
-        { title: "Strojenie na hamowni" },
+        { title: "Remove the exhaust manifold", task: "[[remove-exhaust-manifold]]" },
+        { title: "Fit the turbo", task: "[[fit-turbo]]" },
+        { title: "Tune on the dyno" },
       ],
     },
-    "\nCel: 300 KM przy budżecie silnika 15 000 zł.\n",
+    "\nGoal: 300 hp within the 4,000 € engine budget.\n",
   ),
-  obj("plan", "silnik", "lzejsze-kolo", "Lżejsze koło zamachowe", "pomysl"),
+  obj("plan", "engine", "lighter-flywheel", "Lighter flywheel", "pomysl"),
   obj(
     "task",
-    "silnik",
-    "demontaz-kolektora",
-    "Demontaż kolektora wydechowego",
+    "engine",
+    "remove-exhaust-manifold",
+    "Remove the exhaust manifold",
     "zrobione",
     {},
-    "\n- [x] Odkręcić osłony\n- [x] Zdjąć kolektor\n",
+    "\n- [x] Remove the heat shields\n- [x] Take off the manifold\n",
   ),
   obj(
     "task",
-    "silnik",
-    "montaz-turbo",
-    "Montaż turbo",
+    "engine",
+    "fit-turbo",
+    "Fit the turbo",
     "w-trakcie",
-    { due: "2026-12-15", plan: "[[turbo-vs-kompresor]]", parts: ["[[turbo-gt2860]]"] },
-    "\n## Plan\n- [x] Zdjąć stary kolektor\n- [ ] Zamontować turbo\n- [ ] Podpiąć olej i wodę\n\nSprawdzić luz na wałku przed montażem.\n",
+    { due: "2026-12-15", plan: "[[turbo-vs-supercharger]]", parts: ["[[turbo-gt2860]]"] },
+    "\n## Plan\n- [x] Remove the old manifold\n- [ ] Mount the turbo\n- [ ] Connect oil and coolant\n\nCheck the shaft play before fitting.\n",
   ),
-  obj("task", "silnik", "wymiana-uszczelki", "Wymiana uszczelki pod głowicą", "wstrzymane", {
+  obj("task", "engine", "head-gasket", "Replace the head gasket", "wstrzymane", {
     due: "2026-11-20",
   }),
   obj(
     "task",
-    "silnik",
-    "przewody-oleju-turbo",
-    "Przewody oleju do turbo",
+    "engine",
+    "turbo-oil-lines",
+    "Turbo oil lines",
     "do-zrobienia",
     { due: "2026-12-10" },
-    "\n- [ ] Zasilanie: przewód w oplocie AN4\n- [ ] Powrót: AN10 do miski olejowej\n- [ ] Sprawdzić szczelność\n",
+    "\n- [ ] Feed: AN4 braided line\n- [ ] Return: AN10 to the oil pan\n- [ ] Leak test\n",
   ),
-  obj("task", "silnik", "intercooler", "Montaż intercoolera i rur", "do-zrobienia", {}, "\n- [ ] Przymiarka za zderzakiem\n- [ ] Docięcie rur\n- [ ] Opaski T-bolt\n"),
-  obj("task", "silnik", "czujnik-afr", "Szerokopasmowa sonda lambda", "do-zrobienia", { due: "2026-12-20" }),
-  obj("task", "silnik", "pompa-paliwa", "Wydajniejsza pompa paliwa", "w-trakcie", {}, "\n- [x] Zamówić Walbro 255\n- [ ] Wymiana w zbiorniku\n"),
-  obj("task", "silnik", "pomiar-kompresji-zadanie", "Pomiar kompresji przed przebudową", "zrobione", {}, "\n- [x] Wszystkie cylindry\n- [x] Zapis w dzienniku\n"),
-  obj("task", "silnik", "zakup-narzedzi", "Klucz dynamometryczny i nasadki", "zrobione"),
+  obj("task", "engine", "intercooler", "Fit the intercooler and piping", "do-zrobienia", {}, "\n- [ ] Test fit behind the bumper\n- [ ] Cut the pipes\n- [ ] T-bolt clamps\n"),
+  obj("task", "engine", "wideband-sensor", "Wideband lambda sensor", "do-zrobienia", { due: "2026-12-20" }),
+  obj("task", "engine", "fuel-pump", "Higher-flow fuel pump", "w-trakcie", {}, "\n- [x] Order a Walbro 255\n- [ ] Swap it in the tank\n"),
+  obj("task", "engine", "compression-test-task", "Compression test before the build", "zrobione", {}, "\n- [x] All cylinders\n- [x] Write it in the log\n"),
+  obj("task", "engine", "buy-tools", "Torque wrench and sockets", "zrobione"),
   obj(
     "note",
-    "silnik",
-    "pomiar-kompresji",
-    "Pomiar kompresji 12.11",
+    "engine",
+    "compression-test",
+    "Compression test 12 Nov",
     null,
     {},
-    "\n| Cylinder | bar |\n|---|---|\n| 1 | 12,1 |\n| 2 | 12,0 |\n| 3 | 11,9 |\n| 4 | 12,2 |\n| 5 | 12,0 |\n| 6 | 11,8 |\n\n> [!note]\n> Wyniki równe, silnik nadaje się pod doładowanie.\n\n> [!warning] Przed montażem turbo\n> Sprawdzić luz na wałku. Dalej: [[montaz-turbo|Montaż turbo]].\n",
+    "\n| Cylinder | bar |\n|---|---|\n| 1 | 12.1 |\n| 2 | 12.0 |\n| 3 | 11.9 |\n| 4 | 12.2 |\n| 5 | 12.0 |\n| 6 | 11.8 |\n\n> [!note]\n> Even results, the engine is fine for boost.\n\n> [!warning] Before fitting the turbo\n> Check the shaft play. Next: [[fit-turbo|Fit the turbo]].\n",
   ),
   obj(
     "note",
-    "silnik",
-    "dobor-turbo",
-    "Dobór turbosprężarki",
+    "engine",
+    "choosing-a-turbo",
+    "Choosing a turbo",
     null,
     {},
-    "\nPorównanie opcji do celu **300 KM**.\n\n| Turbo | Moc maks. | Pełne doładowanie | Cena |\n| --- | --- | --- | --- |\n| GT2860RS | ~320 KM | od 3200 obr/min | 9000 zł |\n| GT3076R | ~420 KM | od 3900 obr/min | 11 500 zł |\n\n> [!warning] Sprawdzić przed zakupem\n> Luz na wałku i zgodność kołnierza T25 z kolektorem.\n\nPrzepływ powietrza przy 300 KM: $\\dot{m} \\approx \\frac{P}{10} = 30\\ \\text{lb/min}$.\n\nWybór: [[turbo-gt2860|Turbosprężarka Garrett GT2860RS]].\n",
+    "\nOptions for the **300 hp** goal.\n\n| Turbo | Max power | Full boost | Price |\n| --- | --- | --- | --- |\n| GT2860RS | ~320 hp | from 3200 rpm | 2,300 € |\n| GT3076R | ~420 hp | from 3900 rpm | 2,900 € |\n\n> [!warning] Check before buying\n> Shaft play and whether the T25 flange fits the manifold.\n\nAirflow at 300 hp: $\\dot{m} \\approx \\frac{P}{10} = 30\\ \\text{lb/min}$.\n\nChoice: [[turbo-gt2860|Garrett GT2860RS turbo]].\n",
   ),
-  obj("part", "silnik", "turbo-gt2860", "Turbosprężarka Garrett GT2860RS", "zamowiona", {
+  obj("part", "engine", "turbo-gt2860", "Garrett GT2860RS turbo", "zamowiona", {
     manufacturer: "Garrett",
     part_number: "836026-5001S",
     shop: "Turbo-Tec",
     link: "https://example.com/gt2860rs",
-    price: 9000,
+    price: 2300,
     quantity: 1,
     ordered: "2026-11-20",
   }),
-  obj("part", "silnik", "kolektor-wydechowy", "Kolektor wydechowy T25 (top mount)", "dostarczona", {
+  obj("part", "engine", "exhaust-manifold", "T25 exhaust manifold (top mount)", "dostarczona", {
     manufacturer: "Wiseguy",
-    shop: "Allegro",
-    price: 1800,
+    shop: "eBay",
+    price: 450,
     quantity: 1,
     ordered: "2026-11-10",
   }),
-  obj("part", "silnik", "wtryskiwacze-440", "Wtryskiwacze 440 cc", "planowana", {
+  obj("part", "engine", "injectors-440", "440 cc injectors", "planowana", {
     manufacturer: "Bosch",
     part_number: "0 280 155 968",
-    price: 210,
+    price: 55,
     quantity: 6,
   }),
-  obj("part", "silnik", "uszczelka-mls", "Uszczelka pod głowicę MLS", "planowana", {
+  obj("part", "engine", "mls-head-gasket", "MLS head gasket", "planowana", {
     manufacturer: "Cometic",
     shop: "Kuhn Motorsport",
   }),
-  obj("part", "silnik", "stary-kolektor", "Oryginalny kolektor wydechowy", "do-sprzedazy", {
-    price: 300,
+  obj("part", "engine", "stock-manifold", "Stock exhaust manifold", "do-sprzedazy", {
+    price: 80,
   }),
-  obj("spec", "silnik", "olej", "Olej silnikowy", null, { category: "plyny", value: "6,5 l 5W-40" }),
-  obj("spec", "silnik", "momenty-kolektor-turbo", "Momenty: kolektor i turbo", null, {
+  obj("spec", "engine", "oil", "Engine oil", null, { category: "plyny", value: "6.5 l 5W-40" }),
+  obj("spec", "engine", "torque-manifold-turbo", "Torque: manifold and turbo", null, {
     category: "moment",
-    source: "TIS BMW + instrukcja Garrett",
+    source: "BMW TIS + Garrett manual",
     items: [
-      { name: "Śruby kolektora do głowicy", value: "25", unit: "Nm" },
-      { name: "Nakrętki turbo do kolektora", value: "30", unit: "Nm", note: "z pastą miedzianą" },
-      { name: "Kolano wydechowe", value: "20", unit: "Nm" },
-      { name: "Przewód zasilania olejem (banjo)", value: "18", unit: "Nm" },
+      { name: "Manifold to head bolts", value: "25", unit: "Nm" },
+      { name: "Turbo to manifold nuts", value: "30", unit: "Nm", note: "with copper grease" },
+      { name: "Downpipe elbow", value: "20", unit: "Nm" },
+      { name: "Oil feed line (banjo)", value: "18", unit: "Nm" },
     ],
-  }, "\n> [!warning] Kolejność\n> Dokręcać od środka na zewnątrz, w dwóch przejściach.\n"),
-  obj("spec", "silnik", "momenty-glowica", "Momenty: głowica M52", null, {
+  }, "\n> [!warning] Order\n> Tighten from the centre outwards, in two passes.\n"),
+  obj("spec", "engine", "torque-cylinder-head", "Torque: M52 cylinder head", null, {
     category: "moment",
-    source: "TIS BMW",
+    source: "BMW TIS",
     items: [
-      { name: "Etap 1", value: "40", unit: "Nm" },
-      { name: "Etap 2", value: "90", unit: "°" },
-      { name: "Etap 3", value: "90", unit: "°" },
+      { name: "Stage 1", value: "40", unit: "Nm" },
+      { name: "Stage 2", value: "90", unit: "°" },
+      { name: "Stage 3", value: "90", unit: "°" },
     ],
-  }, "\n> [!danger] Śruby jednorazowe\n> Śruby głowicy zawsze nowe.\n"),
-  obj("spec", "silnik", "plyn-chlodniczy", "Płyn chłodniczy", null, {
+  }, "\n> [!danger] Single-use bolts\n> Always use new head bolts.\n"),
+  obj("spec", "engine", "coolant", "Coolant", null, {
     category: "plyny",
     items: [
-      { name: "Pojemność układu", value: "10,5", unit: "l" },
-      { name: "Rodzaj", value: "G48", note: "50/50 z wodą destylowaną" },
+      { name: "System capacity", value: "10.5", unit: "l" },
+      { name: "Type", value: "G48", note: "50/50 with distilled water" },
     ],
   }),
-  obj("spec", "silnik", "kody-auta", "Kody auta", null, {
+  obj("spec", "engine", "car-codes", "Car codes", null, {
     category: "kody",
     items: [
-      { name: "Silnik", value: "M52B28" },
-      { name: "Kod lakieru", value: "309", note: "Arktissilber metallic" },
-      { name: "Skrzynia", value: "ZF 5HP18" },
+      { name: "Engine", value: "M52B28" },
+      { name: "Paint code", value: "309", note: "Arktissilber metallic" },
+      { name: "Gearbox", value: "ZF 5HP18" },
     ],
   }),
-  obj("log", "silnik", "2026-10-30-zakup-i-ogledziny", "Zakup auta i pierwsze oględziny", null, { date: "2026-10-30", hours: 2 }, "\nAuto odebrane. Silnik pracuje równo, lekki wyciek oleju spod pokrywy zaworów.\n\n> [!warning] Do sprawdzenia\n> Luz na wahaczach przednich.\n"),
-  obj("log", "silnik", "2026-11-12-demontaz-kolektora", "Demontaż kolektora", null, { date: "2026-11-12", hours: 3 }, "\nZdjęty oryginalny kolektor, dwie śruby trzeba było nawiercać. Zadanie: [[demontaz-kolektora]].\n\n![[projects/e36/regions/silnik/files/kolektor-zdjety.svg]]\n"),
-  obj("log", "silnik", "2026-11-12-pomiar-kompresji", "Pomiar kompresji", null, { date: "2026-11-12", hours: 1.5 }, "\nWyniki w notatce [[pomiar-kompresji|Pomiar kompresji 12.11]]: równo, można doładowywać.\n"),
-  obj("log", "silnik", "2026-11-24-przymiarka-turbo", "Przymiarka turbo", null, { date: "2026-11-24", hours: 4 }, "\nTurbo przymierzone na nowym kolektorze [[kolektor-wydechowy]]. Brakuje ok. 1 cm do podłużnicy, trzeba będzie przerobić rurę dolotową.\n\n![[projects/e36/regions/silnik/files/turbo-przymiarka.svg]] ![[projects/e36/regions/silnik/files/turbo-przymiarka-2.svg]]\n"),
+  obj("log", "engine", "2026-10-30-purchase-and-inspection", "Bought the car, first inspection", null, { date: "2026-10-30", hours: 2 }, "\nPicked up the car. The engine runs smoothly, with a small oil leak from the valve cover.\n\n> [!warning] To check\n> Play in the front control arms.\n"),
+  obj("log", "engine", "2026-11-12-manifold-removed", "Manifold removed", null, { date: "2026-11-12", hours: 3 }, "\nTook off the stock manifold; two bolts had to be drilled out. Task: [[remove-exhaust-manifold]].\n\n![[projects/e36/regions/engine/files/manifold-removed.svg]]\n"),
+  obj("log", "engine", "2026-11-12-compression-test", "Compression test", null, { date: "2026-11-12", hours: 1.5 }, "\nResults in the note [[compression-test|Compression test 12 Nov]]: even, ready for boost.\n"),
+  obj("log", "engine", "2026-11-24-turbo-test-fit", "Turbo test fit", null, { date: "2026-11-24", hours: 4 }, "\nTest-fitted the turbo on the new [[exhaust-manifold]]. It is about 1 cm short of the chassis rail, so the intake pipe needs rework.\n\n![[projects/e36/regions/engine/files/turbo-test-fit.svg]] ![[projects/e36/regions/engine/files/turbo-test-fit-2.svg]]\n"),
   obj(
     "task",
-    "zawieszenie",
-    "wymiana-amortyzatorow",
-    "Wymiana amortyzatorów na gwintowane",
+    "suspension",
+    "coilovers",
+    "Swap the shocks for coilovers",
     "do-zrobienia",
   ),
-  obj("spec", "zawieszenie", "geometria", "Geometria ustawienia", null, {
+  obj("spec", "suspension", "alignment", "Alignment settings", null, {
     category: "wymiary",
-    source: "ustawienia torowo-drogowe",
+    source: "street and track setup",
     items: [
-      { name: "Zbieżność przód (suma)", value: "0°10′" },
-      { name: "Pochylenie przód", value: "−1°30′" },
-      { name: "Pochylenie tył", value: "−2°00′" },
+      { name: "Front toe (total)", value: "0°10′" },
+      { name: "Front camber", value: "−1°30′" },
+      { name: "Rear camber", value: "−2°00′" },
     ],
   }),
-  obj("part", "zawieszenie", "gwint", "Zawieszenie gwintowane", "planowana", {
+  obj("part", "suspension", "coilover-kit", "Coilover kit", "planowana", {
     manufacturer: "BC Racing",
     part_number: "BR-RA",
-    price: 4500,
+    price: 1150,
     quantity: 1,
   }),
 ];
@@ -364,23 +366,23 @@ const clone = <T>(v: T): T => structuredClone(v);
 
 /** Tablice demo (JSON Canvas) w pamięci: ścieżka → treść. */
 const canvases = new Map<string, string>();
-const CANVAS_DIR = "projects/e36/regions/silnik/canvases";
+const CANVAS_DIR = "projects/e36/regions/engine/canvases";
 canvases.set(
-  `${CANVAS_DIR}/Plan doładowania.canvas`,
+  `${CANVAS_DIR}/Boost plan.canvas`,
   JSON.stringify(
     {
       nodes: [
-        { id: "g1", type: "group", x: -40, y: -60, width: 760, height: 360, label: "Doładowanie" },
-        { id: "n1", type: "text", x: 0, y: 0, width: 220, height: 100, color: "4", text: "# Cel\n300 KM na kołach\nbudżet silnika 15 000 zł" },
-        { id: "n2", type: "file", x: 300, y: -10, width: 240, height: 70, file: "projects/e36/regions/silnik/parts/turbo-gt2860.md" },
-        { id: "n3", type: "file", x: 300, y: 110, width: 240, height: 70, file: "projects/e36/regions/silnik/tasks/montaz-turbo.md" },
-        { id: "n4", type: "file", x: 0, y: 140, width: 220, height: 140, file: "projects/e36/regions/silnik/files/turbo-przymiarka.svg" },
-        { id: "n5", type: "text", x: 570, y: 40, width: 120, height: 80, color: "2", text: "Brakuje 1 cm do podłużnicy" },
+        { id: "g1", type: "group", x: -40, y: -60, width: 760, height: 360, label: "Forced induction" },
+        { id: "n1", type: "text", x: 0, y: 0, width: 220, height: 100, color: "4", text: "# Goal\n300 hp at the wheels\nengine budget 4,000 €" },
+        { id: "n2", type: "file", x: 300, y: -10, width: 240, height: 70, file: "projects/e36/regions/engine/parts/turbo-gt2860.md" },
+        { id: "n3", type: "file", x: 300, y: 110, width: 240, height: 70, file: "projects/e36/regions/engine/tasks/fit-turbo.md" },
+        { id: "n4", type: "file", x: 0, y: 140, width: 220, height: 140, file: "projects/e36/regions/engine/files/turbo-test-fit.svg" },
+        { id: "n5", type: "text", x: 570, y: 40, width: 120, height: 80, color: "2", text: "1 cm short of the chassis rail" },
         { id: "n6", type: "link", x: 800, y: 0, width: 220, height: 70, url: "https://www.garrettmotion.com" },
       ],
       edges: [
         { id: "e1", fromNode: "n1", fromSide: "right", toNode: "n2", toSide: "left", toEnd: "arrow" },
-        { id: "e2", fromNode: "n2", fromSide: "bottom", toNode: "n3", toSide: "top", toEnd: "arrow", label: "montaż" },
+        { id: "e2", fromNode: "n2", fromSide: "bottom", toNode: "n3", toSide: "top", toEnd: "arrow", label: "fitting" },
         { id: "e3", fromNode: "n3", fromSide: "right", toNode: "n5", toSide: "bottom", toEnd: "arrow" },
       ],
     },
@@ -394,27 +396,27 @@ const files = new Map<string, Blob>();
 
 /** Zastępcze "zdjęcie" (SVG), takie jak w examples/vault. */
 function demoPhoto(title: string, hue: number): Blob {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 12% 62%)"/><stop offset="1" stop-color="hsl(${hue} 14% 28%)"/></linearGradient></defs><rect width="800" height="600" fill="url(#g)"/><g fill="none" stroke="#eef1f4" stroke-width="10" stroke-linejoin="round" opacity="0.85"><rect x="250" y="210" width="300" height="180" rx="22"/><circle cx="400" cy="300" r="52"/><path d="M330 210v-40h140v40"/></g><text x="400" y="480" fill="#eef1f4" font-family="Helvetica, Arial, sans-serif" font-size="34" text-anchor="middle">${title}</text><text x="400" y="520" fill="#eef1f4" opacity="0.7" font-family="Helvetica, Arial, sans-serif" font-size="20" text-anchor="middle">zdjęcie przykładowe</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 12% 62%)"/><stop offset="1" stop-color="hsl(${hue} 14% 28%)"/></linearGradient></defs><rect width="800" height="600" fill="url(#g)"/><g fill="none" stroke="#eef1f4" stroke-width="10" stroke-linejoin="round" opacity="0.85"><rect x="250" y="210" width="300" height="180" rx="22"/><circle cx="400" cy="300" r="52"/><path d="M330 210v-40h140v40"/></g><text x="400" y="480" fill="#eef1f4" font-family="Helvetica, Arial, sans-serif" font-size="34" text-anchor="middle">${title}</text><text x="400" y="520" fill="#eef1f4" opacity="0.7" font-family="Helvetica, Arial, sans-serif" font-size="20" text-anchor="middle">sample photo</text></svg>`;
   return new Blob([svg], { type: "image/svg+xml" });
 }
 
-const FILES_DIR = "projects/e36/regions/silnik/files";
-files.set(`${FILES_DIR}/kolektor-zdjety.svg`, demoPhoto("Kolektor zdjęty", 210));
-files.set(`${FILES_DIR}/turbo-przymiarka.svg`, demoPhoto("Przymiarka turbo", 30));
-files.set(`${FILES_DIR}/turbo-przymiarka-2.svg`, demoPhoto("Przymiarka turbo: od dołu", 190));
-const DOCS_DIR = "projects/e36/regions/silnik/documents";
-files.set(`${DOCS_DIR}/komora-silnika.svg`, demoPhoto("Komora silnika", 30));
-files.set(`${DOCS_DIR}/Listy/lista-zakupow.txt`, new Blob(["Uszczelka kolektora\nŚruby M8 x 30, 12 szt.\nOlej 5W-40, 6 l\n"]));
-/** Foldery modułu Pliki, np. `<region>/documents/Listy` (razem z pustymi). */
-let folders = new Set([`${DOCS_DIR}/Listy`, `${DOCS_DIR}/Faktury`]);
+const FILES_DIR = "projects/e36/regions/engine/files";
+files.set(`${FILES_DIR}/manifold-removed.svg`, demoPhoto("Manifold removed", 210));
+files.set(`${FILES_DIR}/turbo-test-fit.svg`, demoPhoto("Turbo test fit", 30));
+files.set(`${FILES_DIR}/turbo-test-fit-2.svg`, demoPhoto("Turbo test fit: from below", 190));
+const DOCS_DIR = "projects/e36/regions/engine/documents";
+files.set(`${DOCS_DIR}/engine-bay.svg`, demoPhoto("Engine bay", 30));
+files.set(`${DOCS_DIR}/Lists/shopping-list.txt`, new Blob(["Manifold gasket\nM8 x 30 bolts, 12 pcs\n5W-40 oil, 6 l\n"]));
+/** Foldery modułu Pliki, np. `<region>/documents/Lists` (razem z pustymi). */
+let folders = new Set([`${DOCS_DIR}/Lists`, `${DOCS_DIR}/Invoices`]);
 /** Daty zmiany plików. */
 const fileTimes = new Map<string, number>([...files.keys()].map((k) => [k, Date.UTC(2026, 10, 24, 18)]));
 objects.push(
-  obj("file", "silnik", "komora-silnika-demo01", "Komora silnika", null, {
-    file: `${DOCS_DIR}/komora-silnika.svg`,
+  obj("file", "engine", "engine-bay-demo01", "Engine bay", null, {
+    file: `${DOCS_DIR}/engine-bay.svg`,
     marks: [
-      { id: "m1", x: 0.5, y: 0.5, color: "1", label: "Brakuje 1 cm do podłużnicy" },
-      { id: "m2", x: 0.33, y: 0.38, color: "4", label: "Przewód olejowy" },
+      { id: "m1", x: 0.5, y: 0.5, color: "1", label: "1 cm short of the chassis rail" },
+      { id: "m2", x: 0.33, y: 0.38, color: "4", label: "Oil line" },
     ],
   }),
 );
@@ -498,7 +500,7 @@ const notesOf = (path: string) => objects.filter((o) => o.object_type === "file"
 // Vaulty w demo: przykładowe dane + puste vaulty z kreatora (tylko do podglądu
 // kreatora; projekty tworzone w pustym vaulcie demo trafiają do danych przykładowych).
 // `?setup` w adresie udaje pierwsze uruchomienie (brak zapamiętanych vaultów).
-const DEMO_ROOT = "/Users/demo/Dokumenty/Przykładowy warsztat";
+const DEMO_ROOT = "/Users/demo/Documents/Sample workshop";
 const firstRun = new URLSearchParams(location.search).has("setup");
 const demoVaults: string[] = firstRun ? [] : [DEMO_ROOT];
 let currentVault = DEMO_ROOT;
@@ -512,8 +514,8 @@ function remember(path: string) {
 }
 
 let demoSettings: VaultSettings = {
-  currency: "PLN",
-  new_project_regions: ["Silnik", "Napęd", "Zawieszenie", "Hamulce", "Elektryka", "Nadwozie", "Wnętrze", "Ogólne"],
+  currency: "EUR",
+  new_project_regions: ["Engine", "Drivetrain", "Suspension", "Brakes", "Electrics", "Body", "Interior", "General"],
   hidden_modules: [],
   region_categories: [],
 };

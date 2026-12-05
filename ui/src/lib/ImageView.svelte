@@ -7,6 +7,7 @@
   import MarkLayer from "./MarkLayer.svelte";
   import { isMenuClick } from "./menu.svelte";
   import { keepPoint, middle, zoomGestures } from "./zoom";
+  import { t } from "./i18n.svelte";
 
   let { path, data, tools, bar }: { path: string; data: Blob; tools: MarkTools; bar: Snippet } = $props();
 
@@ -67,9 +68,9 @@
   {@render bar()}
   <span class="spacer"></span>
   <span class="zoom">
-    <button class="btn" title="Pomniejsz" disabled={zoom <= 1} onclick={() => zoomBy(1 / 1.4)}><Icon name="minus" size={13} /></button>
-    <button class="btn" title="Dopasuj do okna" onclick={() => zoomBy(1 / zoom)}>{Math.round(fit * zoom * 100)}%</button>
-    <button class="btn" title="Powiększ" disabled={zoom >= 8} onclick={() => zoomBy(1.4)}><Icon name="plus" size={13} /></button>
+    <button class="btn" title={t("Pomniejsz")} disabled={zoom <= 1} onclick={() => zoomBy(1 / 1.4)}><Icon name="minus" size={13} /></button>
+    <button class="btn" title={t("Dopasuj do okna")} onclick={() => zoomBy(1 / zoom)}>{Math.round(fit * zoom * 100)}%</button>
+    <button class="btn" title={t("Powiększ")} disabled={zoom >= 8} onclick={() => zoomBy(1.4)}><Icon name="plus" size={13} /></button>
   </span>
 </div>
 <!-- Rozmiar razem z paskami przewijania, żeby ich pojawienie się nie zmieniało skali. -->
@@ -88,7 +89,7 @@
   onpointercancel={() => (pan = null)}
 >
   {#if failed}
-    <p class="muted">Nie można wyświetlić tego zdjęcia. Spróbuj otworzyć je w innym programie.</p>
+    <p class="muted">{t("Nie można wyświetlić tego zdjęcia. Spróbuj otworzyć je w innym programie.")}</p>
   {:else}
     <div class="photo" bind:this={photo} style:width="{width}px" class:hidden={!fit}>
       <img

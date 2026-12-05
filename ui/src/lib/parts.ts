@@ -12,14 +12,15 @@
 // Treść pliku to notatka.
 import type { ObjectData } from "./api";
 import { toNumber } from "./plans";
+import { t } from "./i18n.svelte";
 
 export const PART_STATUSES = [
-  { key: "planowana", label: "Planowana" },
-  { key: "zamowiona", label: "Zamówiona" },
-  { key: "dostarczona", label: "Dostarczona" },
-  { key: "zamontowana", label: "Zamontowana" },
-  { key: "zwrot", label: "Zwrot" },
-  { key: "do-sprzedazy", label: "Do sprzedaży" },
+  { key: "planowana", get label() { return t("Planowana"); } },
+  { key: "zamowiona", get label() { return t("Zamówiona"); } },
+  { key: "dostarczona", get label() { return t("Dostarczona"); } },
+  { key: "zamontowana", get label() { return t("Zamontowana"); } },
+  { key: "zwrot", get label() { return t("Zwrot"); } },
+  { key: "do-sprzedazy", get label() { return t("Do sprzedaży"); } },
 ] as const;
 
 export type PartStatus = (typeof PART_STATUSES)[number]["key"];
@@ -31,7 +32,7 @@ export function partStatus(p: ObjectData): PartStatus {
 }
 
 export function partStatusLabel(key: string | null): string {
-  return PART_STATUSES.find((s) => s.key === key)?.label ?? key ?? "Planowana";
+  return PART_STATUSES.find((s) => s.key === key)?.label ?? key ?? t("Planowana");
 }
 
 /** Statusy, przy których pieniądze są już wydane. */

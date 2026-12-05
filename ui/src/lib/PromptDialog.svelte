@@ -2,12 +2,13 @@
   // Proste okno z jednym polem (np. nazwa nowego regionu) i opcjonalnym checkboxem.
   import { tick } from "svelte";
   import Icon from "./Icon.svelte";
+  import { t } from "./i18n.svelte";
 
   let {
     title,
     label,
     placeholder = "",
-    confirmLabel = "Utwórz",
+    confirmLabel = t("Utwórz"),
     checkbox = null,
     initial = "",
     error = null,
@@ -60,7 +61,7 @@
   >
     <div class="head">
       <span class="title">{title}</span>
-      <button type="button" class="icon-btn" onclick={oncancel} title="Zamknij"><Icon name="close" size={14} /></button>
+      <button type="button" class="icon-btn" onclick={oncancel} title={t("Zamknij")}><Icon name="close" size={14} /></button>
     </div>
     <label class="field">
       <span class="small muted">{label}</span>
@@ -77,7 +78,7 @@
     {/if}
     {#if error}<div class="error small" role="alert"><Icon name="warning" size={13} /> {error}</div>{/if}
     <div class="actions">
-      <button type="button" class="btn" onclick={oncancel}>Anuluj</button>
+      <button type="button" class="btn" onclick={oncancel}>{t("Anuluj")}</button>
       <button type="submit" class="btn primary" disabled={!value.trim() || busy}>{confirmLabel}</button>
     </div>
   </form>

@@ -8,6 +8,7 @@
   import { createEdit } from "./saves.svelte";
   import { EXPENSE_CATEGORIES, amount, expenseCategory } from "./budget";
   import { toNumber } from "./plans";
+  import { t } from "./i18n.svelte";
 
   let {
     expense: incoming,
@@ -85,8 +86,8 @@
 
 <div use:edit.track class="detail">
   <div class="head">
-    <span class="tag">Wydatek</span>
-    <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+    <span class="tag">{t("Wydatek")}</span>
+    <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={15} /></button>
   </div>
 
   <input
@@ -105,7 +106,7 @@
 
   <div class="grid2">
     <label class="mini">
-      <span class="small muted">Kwota</span>
+      <span class="small muted">{t("Kwota")}</span>
       <span class="money">
         <input
           class="input num big"
@@ -118,18 +119,18 @@
       </span>
     </label>
     <label class="mini">
-      <span class="small muted">Data</span>
+      <span class="small muted">{t("Data")}</span>
       <input class="input" type="date" bind:value={date} onchange={() => saveField("date", date)} />
     </label>
   </div>
 
   <label class="mini">
-    <span class="small muted">Komu / gdzie</span>
-    <input class="input" bind:value={vendor} onblur={() => saveField("vendor", vendor.trim())} placeholder="np. Hamownia, Castorama" />
+    <span class="small muted">{t("Komu / gdzie")}</span>
+    <input class="input" bind:value={vendor} onblur={() => saveField("vendor", vendor.trim())} placeholder={t("np. Hamownia, Castorama")} />
   </label>
 
   <div class="field">
-    <span class="label">Kategoria</span>
+    <span class="label">{t("Kategoria")}</span>
     <div class="cats">
       {#each EXPENSE_CATEGORIES as c (c.key)}
         <button class="cat" class:active={cat.key === c.key} onclick={() => cat.key !== c.key && edit.save({ fields: { category: c.key } })}>
@@ -140,13 +141,13 @@
   </div>
 
   <div class="field grow">
-    <span class="label">Notatka i paragon</span>
+    <span class="label">{t("Notatka i paragon")}</span>
     {#key expense.id}
       <RichText
         path={expense.path}
         id={expense.id}
         source={expense.body}
-        placeholder="Szczegóły; zdjęcie paragonu: przycisk zdjęcia w pasku, wklej albo przeciągnij"
+        placeholder={t("Szczegóły; zdjęcie paragonu: przycisk zdjęcia w pasku, wklej albo przeciągnij")}
         onsave={edit.saveBody}
       />
     {/key}
@@ -158,11 +159,11 @@
     <code class="path faint" title={expense.path}>{expense.path}</code>
     {#if confirmDelete}
       <span class="confirm">
-        <button class="btn danger" onclick={onremove}>Usuń</button>
-        <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+        <button class="btn danger" onclick={onremove}>{t("Usuń")}</button>
+        <button class="btn" onclick={() => (confirmDelete = false)}>{t("Anuluj")}</button>
       </span>
     {:else}
-      <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+      <button class="icon-btn" title={t("Przenieś do kosza")} onclick={() => (confirmDelete = true)}>
         <Icon name="trash" size={15} />
       </button>
     {/if}

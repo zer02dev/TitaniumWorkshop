@@ -16,8 +16,8 @@
     type TextSize,
   } from "./settings.svelte";
   import { currentDrafts, settle } from "./saves.svelte";
-  import { plural } from "./text";
   import { inICloud, prettyPath } from "./vaults";
+  import { LANGUAGES, errorText, i18n, locale, setLang, t, tn } from "./i18n.svelte";
 
   let {
     vault,
@@ -33,24 +33,54 @@
 
   type Tab = "vault" | "modules" | "budget" | "look" | "ai" | "about";
   const TABS: { key: Tab; label: string; icon: IconName }[] = [
-    { key: "vault", label: "Vault", icon: "folder" },
-    { key: "modules", label: "Moduły", icon: "panel" },
-    { key: "budget", label: "Budżet", icon: "expense" },
-    { key: "look", label: "Wygląd", icon: "text" },
-    { key: "ai", label: "AI (MCP)", icon: "sparkle" },
-    { key: "about", label: "O aplikacji", icon: "info" },
+    { key: "vault", get label() {
+        return t("Vault");
+      }, icon: "folder" },
+    { key: "modules", get label() {
+        return t("Moduły");
+      }, icon: "panel" },
+    { key: "budget", get label() {
+        return t("Budżet");
+      }, icon: "expense" },
+    { key: "look", get label() {
+        return t("Wygląd i język");
+      }, icon: "text" },
+    { key: "ai", get label() {
+        return t("AI (MCP)");
+      }, icon: "sparkle" },
+    { key: "about", get label() {
+        return t("O aplikacji");
+      }, icon: "info" },
   ];
 
   const MODULE_HINTS: Partial<Record<ObjectType, string>> = {
-    task: "Tablica i lista zadań",
-    note: "Notatki z formatowaniem i linkami",
-    plan: "Pomysły, warianty, decyzje",
-    part: "Lista części z cenami i statusem",
-    log: "Dziennik dni pracy",
-    spec: "Momenty, płyny, wymiary, kody",
-    expense: "Wydatki i limity budżetu",
-    canvas: "Tablice z kartami i połączeniami",
-    file: "Zdjęcia, PDF-y i dokumenty ze znacznikami",
+    get task() {
+      return t("Tablica i lista zadań");
+    },
+    get note() {
+      return t("Notatki z formatowaniem i linkami");
+    },
+    get plan() {
+      return t("Pomysły, warianty, decyzje");
+    },
+    get part() {
+      return t("Lista części z cenami i statusem");
+    },
+    get log() {
+      return t("Dziennik dni pracy");
+    },
+    get spec() {
+      return t("Momenty, płyny, wymiary, kody");
+    },
+    get expense() {
+      return t("Wydatki i limity budżetu");
+    },
+    get canvas() {
+      return t("Tablice z kartami i połączeniami");
+    },
+    get file() {
+      return t("Zdjęcia, PDF-y i dokumenty ze znacznikami");
+    },
   };
 
   let tab = $state<Tab>("vault");
@@ -69,7 +99,7 @@
   let customCurrency = $state("");
 
   const isMac = navigator.platform.toLowerCase().includes("mac") || navigator.userAgent.includes("Mac OS");
-  const finder = isMac ? "Pokaż w Finderze" : "Pokaż folder";
+  const finder = $derived(isMac ? t("Pokaż w Finderze") : t("Pokaż folder"));
   const modKey = isMac ? "⌘" : "Ctrl+";
   const vaultName = $derived(vault.root.split(/[\\/]/).filter(Boolean).pop() ?? vault.root);
   const knownCurrency = $derived(CURRENCIES.some((c) => c.code === settings.currency));
@@ -78,7 +108,7 @@
     loadTrash();
     loadMisnamed();
     backend.agentsMdCurrent().then((v) => (agentsCurrent = v)).catch(() => (agentsCurrent = null));
-    backend.mcpInfo(vault.root).then((v) => (mcp = v)).catch((e) => (mcpError = String(e)));
+    backend.mcpInfo(vault.root).then((v) => (mcp = v)).catch((e) => (mcpError = errorText(e)));
     backend.appInfo().then((v) => (info = v)).catch(() => {});
     if (!CURRENCIES.some((c) => c.code === settings.currency)) customCurrency = settings.currency;
   });
@@ -95,7 +125,7 @@
       applyVaultSettings(await backend.updateVaultSettings(patch));
       return true;
     } catch (e) {
-      error = String(e).replace(/^niepoprawne dane: /, "");
+      error = errorText(errorText(e).replace(/^(Error: )?niepoprawne dane: /, ""));
       return false;
     } finally {
       saving = false;
@@ -104,7 +134,7 @@
 
   function act(fn: () => Promise<void>) {
     error = null;
-    fn().catch((e) => (error = String(e)));
+    fn().catch((e) => (error = errorText(e)));
   }
 
   // --- Moduły ---
@@ -123,8 +153,9 @@
   function formatBytes(n: number): string {
     if (n < 1024) return `${n} B`;
     if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-    if (n < 1024 ** 3) return `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
-    return `${(n / 1024 ** 3).toFixed(1).replace(".", ",")} GB`;
+    const decimal = (x: number) => x.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    if (n < 1024 ** 3) return `${decimal(n / 1024 / 1024)} MB`;
+    return `${decimal(n / 1024 ** 3)} GB`;
   }
 
   async function emptyTrash() {
@@ -133,7 +164,7 @@
     try {
       await backend.emptyTrash();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
     await loadTrash();
   }
@@ -150,11 +181,11 @@
     error = null;
     try {
       await settle();
-      if (currentDrafts().length > 0) throw "Najpierw zapisz albo odrzuć niezapisane zmiany.";
+      if (currentDrafts().length > 0) throw t("Najpierw zapisz albo odrzuć niezapisane zmiany.");
       const errors = await backend.fixNames(misnamed.map((m) => m.path), vault.root);
-      if (errors.length > 0) error = `Nie udało się zmienić wszystkich nazw. ${errors.join("; ")}`;
+      if (errors.length > 0) error = t("Nie udało się zmienić wszystkich nazw. {list}", { list: errors.map(errorText).join("; ") });
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
     await loadMisnamed();
     renaming = false;
@@ -167,7 +198,7 @@
       agentsCurrent = true;
       agentsDone = true;
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -190,10 +221,10 @@
     try {
       mcp = await backend.setMcpAccess(vault.root, { enabled: mcp.enabled, write: mcp.write, ...patch });
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
       // Przełącznik ma pokazywać zapisaną zgodę, a nie kliknięcie.
       mcp = await backend.mcpInfo(vault.root).catch(() => null);
-      if (!mcp) mcpError = "Nie udało się sprawdzić, czy AI ma dostęp. Otwórz ustawienia ponownie.";
+      if (!mcp) mcpError = t("Nie udało się sprawdzić, czy AI ma dostęp. Otwórz ustawienia ponownie.");
     } finally {
       saving = false;
     }
@@ -205,16 +236,26 @@
       await navigator.clipboard.writeText(text ?? "");
       copied = what;
     } catch {
-      error = "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.";
+      error = t("Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.");
     }
   }
 
   const SHORTCUTS = [
-    { keys: `${modKey}K`, label: "Szukaj i polecenia" },
-    { keys: `${modKey},`, label: "Ustawienia" },
-    { keys: `${modKey}\\`, label: "Zwiń lub rozwiń panel boczny" },
-    { keys: "[[", label: "Link do innego obiektu (w edytorze)" },
-    { keys: "Esc", label: "Zamknij okno lub panel" },
+    { keys: `${modKey}K`, get label() {
+        return t("Szukaj i polecenia");
+      } },
+    { keys: `${modKey},`, get label() {
+        return t("Ustawienia");
+      } },
+    { keys: `${modKey}\\`, get label() {
+        return t("Zwiń lub rozwiń panel boczny");
+      } },
+    { keys: "[[", get label() {
+        return t("Link do innego obiektu (w edytorze)");
+      } },
+    { keys: "Esc", get label() {
+        return t("Zamknij okno lub panel");
+      } },
   ];
 </script>
 
@@ -235,24 +276,24 @@
   <div
     class="dialog"
     role="dialog"
-    aria-label="Ustawienia"
+    aria-label={t("Ustawienia")}
     tabindex="-1"
     onclick={(e) => e.stopPropagation()}
   >
     <nav class="tabs">
-      <div class="tabs-title">Ustawienia</div>
-      {#each TABS as t (t.key)}
-        <button class="tab" class:active={tab === t.key} onclick={() => ((tab = t.key), (error = null))}>
-          <Icon name={t.icon} size={15} />
-          {t.label}
+      <div class="tabs-title">{t("Ustawienia")}</div>
+      {#each TABS as item (item.key)}
+        <button class="tab" class:active={tab === item.key} onclick={() => ((tab = item.key), (error = null))}>
+          <Icon name={item.icon} size={15} />
+          {item.label}
         </button>
       {/each}
     </nav>
 
     <div class="body">
       <div class="body-head">
-        <span class="body-title">{TABS.find((t) => t.key === tab)?.label}</span>
-        <button class="icon-btn" title="Zamknij (Esc)" onclick={onclose}><Icon name="close" size={14} /></button>
+        <span class="body-title">{TABS.find((x) => x.key === tab)?.label}</span>
+        <button class="icon-btn" title={t("Zamknij (Esc)")} onclick={onclose}><Icon name="close" size={14} /></button>
       </div>
 
       {#if error}
@@ -273,25 +314,23 @@
               <button class="btn" onclick={() => act(() => backend.reveal("vault"))}>{finder}</button>
             </div>
             <p class="small faint">
-              Ustawienia z zakładek Vault, Moduły i Budżet zapisują się w vaulcie, więc obowiązują na każdym urządzeniu.
-              Vaulty przełączasz na dole paska bocznego.
+              {t("Ustawienia z zakładek Vault, Moduły i Budżet zapisują się w vaulcie, więc obowiązują na każdym urządzeniu. Vaulty przełączasz na dole paska bocznego.")}
             </p>
           </section>
 
           <section>
-            <h3>Regiony</h3>
+            <h3>{t("Regiony")}</h3>
             <p class="small muted">
-              Tworząc projekt, wybierasz kategorię i jej regiony. Zmiany tutaj nie ruszają istniejących projektów.
+              {t("Tworząc projekt, wybierasz kategorię i jej regiony. Zmiany tutaj nie ruszają istniejących projektów.")}
             </p>
             <RegionCategories {saving} onsave={save} onerror={(message) => (error = message)} />
           </section>
 
           {#if misnamed && misnamed.length > 0}
             <section>
-              <h3>Nazwy plików</h3>
+              <h3>{t("Nazwy plików")}</h3>
               <p class="small muted">
-                Te pliki nazywają się inaczej niż obiekty, które zawierają. Poprawienie nazw zmieni też linki do nich w
-                projekcie. Najpierw zrób kopię vaulta, a jeśli go synchronizujesz, poczekaj na koniec synchronizacji.
+                {t("Te pliki nazywają się inaczej niż obiekty, które zawierają. Poprawienie nazw zmieni też linki do nich w projekcie. Najpierw zrób kopię vaulta, a jeśli go synchronizujesz, poczekaj na koniec synchronizacji.")}
               </p>
               <div class="list names">
                 {#each misnamed as m (m.path)}
@@ -305,49 +344,50 @@
               </div>
               <div class="row-between">
                 <span class="small">
-                  {misnamed.length}
-                  {plural(misnamed.length, "plik", "pliki", "plików")}
+                  {tn(misnamed.length, "{n} plik|{n} pliki|{n} plików")}
                 </span>
                 <button class="btn" disabled={renaming} onclick={fixNames}>
-                  {renaming ? "Zmieniam nazwy…" : "Popraw nazwy"}
+                  {renaming ? t("Zmieniam nazwy…") : t("Popraw nazwy")}
                 </button>
               </div>
             </section>
           {/if}
 
           <section>
-            <h3>Kosz</h3>
+            <h3>{t("Kosz")}</h3>
             <p class="small muted">
-              Usunięte projekty, regiony i obiekty trafiają do kosza vaulta (<code>.titanium/trash</code>), a nie
-              znikają od razu.
+              {t("Usunięte projekty, regiony i obiekty trafiają do kosza vaulta")} (<code>.titanium/trash</code>){t(
+                ", a nie znikają od razu.",
+              )}
             </p>
             <div class="row-between">
               <span class="small">
                 {#if trash === null}
                   …
                 {:else if trash.items === 0}
-                  Kosz jest pusty
+                  {t("Kosz jest pusty")}
                 {:else}
-                  {trash.items}
-                  {plural(trash.items, "element", "elementy", "elementów")} · {formatBytes(trash.bytes)}
+                  {tn(trash.items, "{n} element|{n} elementy|{n} elementów")} · {formatBytes(trash.bytes)}
                 {/if}
               </span>
               <span class="buttons">
-                <button class="btn" onclick={() => act(() => backend.reveal("trash"))}>{isMac ? "Pokaż w Finderze" : "Pokaż kosz"}</button>
+                <button class="btn" onclick={() => act(() => backend.reveal("trash"))}>{isMac ? t("Pokaż w Finderze") : t("Pokaż kosz")}</button>
                 <button class="btn danger" disabled={!trash || trash.items === 0} onclick={() => (confirmEmpty = true)}>
-                  Opróżnij kosz
+                  {t("Opróżnij kosz")}
                 </button>
               </span>
             </div>
             {#if confirmEmpty && trash}
               <div class="confirm small">
                 <span>
-                  Trwale usunąć {trash.items}
-                  {plural(trash.items, "element", "elementy", "elementów")} z kosza? Tego nie da się cofnąć.
+                  {tn(
+                    trash.items,
+                    "Trwale usunąć {n} element z kosza? Tego nie da się cofnąć.|Trwale usunąć {n} elementy z kosza? Tego nie da się cofnąć.|Trwale usunąć {n} elementów z kosza? Tego nie da się cofnąć.",
+                  )}
                 </span>
                 <span class="buttons">
-                  <button class="btn danger" onclick={emptyTrash}>Usuń trwale</button>
-                  <button class="btn" onclick={() => (confirmEmpty = false)}>Anuluj</button>
+                  <button class="btn danger" onclick={emptyTrash}>{t("Usuń trwale")}</button>
+                  <button class="btn" onclick={() => (confirmEmpty = false)}>{t("Anuluj")}</button>
                 </span>
               </div>
             {/if}
@@ -355,7 +395,7 @@
         {:else if tab === "modules"}
           <section>
             <p class="small muted">
-              Ukryj moduły, których nie używasz. Dane zostają w vaulcie: po ponownym włączeniu moduł wróci ze wszystkim.
+              {t("Ukryj moduły, których nie używasz. Dane zostają w vaulcie: po ponownym włączeniu moduł wróci ze wszystkim.")}
             </p>
             <div class="list">
               {#each modules as m (m.key)}
@@ -379,9 +419,9 @@
           </section>
         {:else if tab === "budget"}
           <section>
-            <h3>Waluta</h3>
+            <h3>{t("Waluta")}</h3>
             <p class="small muted">
-              Waluta wszystkich kwot w tym vaulcie. Zmiana dotyczy tylko oznaczenia: kwoty nie są przeliczane.
+              {t("Waluta wszystkich kwot w tym vaulcie. Zmiana dotyczy tylko oznaczenia: kwoty nie są przeliczane.")}
             </p>
             <div class="list">
               {#each CURRENCIES as c (c.code)}
@@ -405,11 +445,11 @@
                   disabled={saving || !customCurrency.trim()}
                   onchange={() => save({ currency: customCurrency.trim() })}
                 />
-                <span class="grow">Inna</span>
+                <span class="grow">{t("Inna")}</span>
                 <input
                   class="input code-input"
                   bind:value={customCurrency}
-                  placeholder="np. HUF"
+                  placeholder={t("np. HUF")}
                   maxlength="8"
                   onkeydown={(e) => {
                     if (e.key === "Enter" && customCurrency.trim()) save({ currency: customCurrency.trim() });
@@ -423,39 +463,49 @@
               </label>
             </div>
             <div class="preview small">
-              <span class="muted">Podgląd:</span>
+              <span class="muted">{t("Podgląd:")}</span>
               <span class="num strong">{formatAmount(12500)}</span>
             </div>
           </section>
         {:else if tab === "look"}
           <section>
-            <h3>Rozmiar tekstu</h3>
-            <p class="small muted">Powiększa całą aplikację. Ustawienie dotyczy tylko tego komputera.</p>
+            <h3>{t("Język")}</h3>
+            <p class="small muted">{t("Język interfejsu. Ustawienie dotyczy tylko tego komputera.")}</p>
             <div class="segmented">
-              {#each TEXT_SIZES as t (t.key)}
-                <button class="seg" class:active={settings.textSize === t.key} onclick={() => ontextsize(t.key)}>
-                  {t.label}
+              {#each LANGUAGES as l (l.key)}
+                <button class="seg" class:active={i18n.lang === l.key} lang={l.key} onclick={() => setLang(l.key)}>
+                  {l.label}
                 </button>
               {/each}
             </div>
           </section>
           <section>
-            <h3>Motyw</h3>
-            <p class="small muted">Jasny, tytanowy. Ciemny motyw pojawi się w jednej z kolejnych wersji.</p>
+            <h3>{t("Rozmiar tekstu")}</h3>
+            <p class="small muted">{t("Powiększa całą aplikację. Ustawienie dotyczy tylko tego komputera.")}</p>
+            <div class="segmented">
+              {#each TEXT_SIZES as size (size.key)}
+                <button class="seg" class:active={settings.textSize === size.key} onclick={() => ontextsize(size.key)}>
+                  {size.label}
+                </button>
+              {/each}
+            </div>
+          </section>
+          <section>
+            <h3>{t("Motyw")}</h3>
+            <p class="small muted">{t("Jasny, tytanowy. Ciemny motyw pojawi się w jednej z kolejnych wersji.")}</p>
           </section>
         {:else if tab === "ai"}
           <section>
-            <h3>Dostęp AI do vaulta „{vaultName}”</h3>
+            <h3>{t("Dostęp AI do vaulta „{name}”", { name: vaultName })}</h3>
             <p class="small muted">
-              Przez MCP program AI na tym komputerze (np. Claude) może pracować na Twoich projektach. Każdy vault ma
-              osobne ustawienia, które nie synchronizują się z innymi urządzeniami. Zmiany działają od razu.
+              {t("Przez MCP program AI na tym komputerze (np. Claude) może pracować na Twoich projektach. Każdy vault ma osobne ustawienia, które nie synchronizują się z innymi urządzeniami. Zmiany działają od razu.")}
             </p>
             {#if mcp}
               <div class="list">
                 <label class="list-row toggle-row">
                   <span class="grow">
-                    <span class="strong">Dostęp AI (MCP)</span>
-                    <span class="small muted block">AI może czytać i przeszukiwać projekty oraz czytać tablice w tym vaulcie</span>
+                    <span class="strong">{t("Dostęp AI (MCP)")}</span>
+                    <span class="small muted block">{t("AI może czytać i przeszukiwać projekty oraz czytać tablice w tym vaulcie")}</span>
                   </span>
                   <input
                     type="checkbox"
@@ -467,10 +517,9 @@
                 </label>
                 <label class="list-row toggle-row">
                   <span class="grow">
-                    <span class="strong">Pozwól AI zapisywać zmiany</span>
+                    <span class="strong">{t("Pozwól AI zapisywać zmiany")}</span>
                     <span class="small muted block">
-                      AI może tworzyć i edytować obiekty i tablice. Nie może usuwać plików, projektów, regionów ani
-                      kart z tablic, ale może usunąć tekst podczas edycji.
+                      {t("AI może tworzyć i edytować obiekty i tablice. Nie może usuwać plików, projektów, regionów ani kart z tablic, ale może usunąć tekst podczas edycji.")}
                     </span>
                   </span>
                   <input
@@ -483,9 +532,7 @@
                 </label>
               </div>
               <p class="small faint">
-                Dane odczytane przez AI trafiają do jego dostawcy, chyba że model działa lokalnie. W programie AI
-                zostaw pytanie o zgodę przed każdym zapisem. Te przełączniki dotyczą tylko MCP: nie blokują programów
-                AI, które same mają dostęp do plików.
+                {t("Dane odczytane przez AI trafiają do jego dostawcy, chyba że model działa lokalnie. W programie AI zostaw pytanie o zgodę przed każdym zapisem. Te przełączniki dotyczą tylko MCP: nie blokują programów AI, które same mają dostęp do plików.")}
               </p>
             {:else if mcpError}
               <p class="small mcp-error">{mcpError}</p>
@@ -493,62 +540,61 @@
           </section>
           {#if mcp?.enabled}
             <section>
-              <h3>Połączenie z programem AI</h3>
+              <h3>{t("Połączenie z programem AI")}</h3>
               {#if mcp.temporary}
                 <p class="small mcp-error">
-                  Najpierw przenieś TitaniumWorkshop do folderu Programy i uruchom stamtąd. Obecna ścieżka jest
-                  tymczasowa.
+                  {t("Najpierw przenieś TitaniumWorkshop do folderu Programy i uruchom stamtąd. Obecna ścieżka jest tymczasowa.")}
                 </p>
               {:else}
                 <p class="small muted">
-                  Wystarczy zrobić to raz. Program AI sam uruchomi MCP w tle, nawet gdy okno TitaniumWorkshop jest
-                  zamknięte. Po przeniesieniu aplikacji lub vaulta skopiuj konfigurację ponownie.
+                  {t("Wystarczy zrobić to raz. Program AI sam uruchomi MCP w tle, nawet gdy okno TitaniumWorkshop jest zamknięte. Po przeniesieniu aplikacji lub vaulta skopiuj konfigurację ponownie.")}
                 </p>
                 {#if !isWindows}
                   <div class="row-between">
-                    <span class="small strong">Claude Code: wklej w Terminalu</span>
+                    <span class="small strong">{t("Claude Code: wklej w Terminalu")}</span>
                     <button class="btn" onclick={() => copy("claude", claudeCommand)}>
-                      <Icon name="copy" size={13} /> {copied === "claude" ? "Skopiowano" : "Kopiuj"}
+                      <Icon name="copy" size={13} /> {copied === "claude" ? t("Skopiowano") : t("Kopiuj")}
                     </button>
                   </div>
                   <pre class="config">{claudeCommand}</pre>
                 {/if}
                 <div class="row-between">
-                  <span class="small strong">Claude Desktop i inne programy: plik konfiguracji MCP</span>
+                  <span class="small strong">{t("Claude Desktop i inne programy: plik konfiguracji MCP")}</span>
                   <button class="btn" onclick={() => copy("json", mcpJson)}>
-                    <Icon name="copy" size={13} /> {copied === "json" ? "Skopiowano" : "Kopiuj"}
+                    <Icon name="copy" size={13} /> {copied === "json" ? t("Skopiowano") : t("Kopiuj")}
                   </button>
                 </div>
                 <pre class="config">{mcpJson}</pre>
                 <p class="small faint">
-                  Jeśli plik ma już sekcję <code>mcpServers</code>, dopisz do niej tylko „{mcp.name}”. Potem uruchom
-                  program AI ponownie.
+                  {t("Jeśli plik ma już sekcję")} <code>mcpServers</code>{t(", dopisz do niej tylko „{name}”. Potem uruchom program AI ponownie.", { name: mcp.name })}
                 </p>
               {/if}
             </section>
           {/if}
           <section>
-            <h3>Instrukcja dla AI (AGENTS.md)</h3>
+            <h3>{t("Instrukcja dla AI (AGENTS.md)")}</h3>
             <p class="small muted">
-              Plik <code>AGENTS.md</code> w głównym folderze vaulta opisuje asystentowi AI (np. Claude, ChatGPT, Cursor)
-              strukturę plików i wszystkie pola. Dzięki niemu AI może czytać i edytować Twoje projekty bez psucia danych.
+              <code>AGENTS.md</code>
+              {t(
+                "w głównym folderze vaulta opisuje asystentowi AI (np. Claude, ChatGPT, Cursor) strukturę plików i wszystkie pola. Dzięki niemu AI może czytać i edytować Twoje projekty bez psucia danych.",
+              )}
             </p>
             <div class="row-between">
               <span class="small status">
                 {#if agentsCurrent === null}
                   …
                 {:else if agentsCurrent}
-                  <span class="dot ok"></span> Aktualny dla tej wersji aplikacji
+                  <span class="dot ok"></span> {t("Aktualny dla tej wersji aplikacji")}
                 {:else}
-                  <span class="dot warn"></span> Inny niż w tej wersji aplikacji (starszy albo edytowany ręcznie)
+                  <span class="dot warn"></span> {t("Inny niż w tej wersji aplikacji (starszy albo edytowany ręcznie)")}
                 {/if}
               </span>
-              <button class="btn" disabled={agentsCurrent === true} onclick={refreshAgents}>Odśwież AGENTS.md</button>
+              <button class="btn" disabled={agentsCurrent === true} onclick={refreshAgents}>{t("Odśwież AGENTS.md")}</button>
             </div>
             {#if agentsDone}
-              <p class="small muted">Zapisano aktualną instrukcję.</p>
+              <p class="small muted">{t("Zapisano aktualną instrukcję.")}</p>
             {:else if agentsCurrent === false}
-              <p class="small faint">Odświeżenie nadpisze plik: Twoje własne dopiski w AGENTS.md zostaną usunięte.</p>
+              <p class="small faint">{t("Odświeżenie nadpisze plik: Twoje własne dopiski w AGENTS.md zostaną usunięte.")}</p>
             {/if}
           </section>
         {:else if tab === "about"}
@@ -556,39 +602,39 @@
             <img src="/logo.svg" alt="" width="48" height="48" />
             <div>
               <div class="about-name">TitaniumWorkshop</div>
-              <div class="small muted">Wersja {info?.version ?? "…"} · licencja AGPL-3.0-or-later</div>
+              <div class="small muted">{t("Wersja {version} · licencja AGPL-3.0-or-later", { version: info?.version ?? "…" })}</div>
               <div class="small muted">github.com/zer02dev/TitaniumWorkshop</div>
             </div>
           </section>
           {#if inTauri()}
             <section>
-              <h3>Aktualizacje</h3>
+              <h3>{t("Aktualizacje")}</h3>
               <div class="row-between">
                 <span class="small muted grow" role="status">
                   {#if updates.status === "checking"}
-                    Sprawdzanie…
+                    {t("Sprawdzanie…")}
                   {:else if updates.status === "none"}
-                    Masz najnowszą wersję.
+                    {t("Masz najnowszą wersję.")}
                   {:else if updates.version && ["available", "downloading", "installing"].includes(updates.status)}
-                    Dostępna jest wersja {updates.version}.
+                    {t("Dostępna jest wersja {version}.", { version: updates.version })}
                   {:else if updates.status === "error"}
-                    Nie udało się sprawdzić: {updates.error}
+                    {t("Nie udało się sprawdzić: {error}", { error: errorText(updates.error ?? "") })}
                   {:else}
-                    Aplikacja sprawdza aktualizacje przy każdym uruchomieniu.
+                    {t("Aplikacja sprawdza aktualizacje przy każdym uruchomieniu.")}
                   {/if}
                 </span>
                 {#if updates.version && updates.status === "available"}
-                  <button class="btn primary" onclick={() => (updates.dismissed = false)}>Zainstaluj…</button>
+                  <button class="btn primary" onclick={() => (updates.dismissed = false)}>{t("Zainstaluj…")}</button>
                 {:else}
                   <button class="btn" disabled={updates.status === "checking"} onclick={() => checkForUpdate(true)}>
-                    Sprawdź aktualizacje
+                    {t("Sprawdź aktualizacje")}
                   </button>
                 {/if}
               </div>
             </section>
           {/if}
           <section>
-            <h3>Skróty klawiszowe</h3>
+            <h3>{t("Skróty klawiszowe")}</h3>
             <div class="list">
               {#each SHORTCUTS as s (s.keys)}
                 <div class="list-row">
@@ -600,9 +646,9 @@
           </section>
           {#if info?.config_dir}
             <section>
-              <h3>Dane aplikacji</h3>
+              <h3>{t("Dane aplikacji")}</h3>
               <p class="small muted">
-                Twoje projekty są w vaulcie. Aplikacja trzyma osobno tylko listę vaultów:
+                {t("Twoje projekty są w vaulcie. Aplikacja trzyma osobno tylko listę vaultów:")}
               </p>
               <code class="small path-block">{prettyPath(info.config_dir)}</code>
             </section>

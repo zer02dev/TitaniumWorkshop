@@ -40,25 +40,25 @@
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import { applyVaultSettings, settings, zoomFor, type TextSize } from "./lib/settings.svelte";
   import { inICloud, prettyPath, setICloudDirs, vaultError } from "./lib/vaults";
-  import { plural } from "./lib/text";
   import { setLinkContext } from "./lib/links";
   import { canLink, fileTargets, findFile, type FileTarget } from "./lib/fileLinks";
   import { fold, TYPE_LABELS, type LinkItem } from "./lib/wikilink";
   import type { KnownVault, ObjectRef, SearchHit } from "./lib/api";
+  import { errorText, t, tn } from "./lib/i18n.svelte";
 
   type ModuleKey = "panel" | ObjectType;
 
   // Kolejność modułów zgodna z docs/SPEC.md (sekcja 6).
   const MODULES: { key: ObjectType; label: string; icon: IconName }[] = [
-    { key: "task", label: "Zadania", icon: "task" },
-    { key: "note", label: "Notatki", icon: "note" },
-    { key: "plan", label: "Planowanie", icon: "plan" },
-    { key: "part", label: "Części", icon: "part" },
-    { key: "log", label: "Dziennik", icon: "log" },
-    { key: "spec", label: "Specyfikacje", icon: "spec" },
-    { key: "expense", label: "Budżet", icon: "expense" },
-    { key: "canvas", label: "Canvas", icon: "panel" },
-    { key: "file", label: "Pliki", icon: "file" },
+    { key: "task", get label() { return t("Zadania"); }, icon: "task" },
+    { key: "note", get label() { return t("Notatki"); }, icon: "note" },
+    { key: "plan", get label() { return t("Planowanie"); }, icon: "plan" },
+    { key: "part", get label() { return t("Części"); }, icon: "part" },
+    { key: "log", get label() { return t("Dziennik"); }, icon: "log" },
+    { key: "spec", get label() { return t("Specyfikacje"); }, icon: "spec" },
+    { key: "expense", get label() { return t("Budżet"); }, icon: "expense" },
+    { key: "canvas", get label() { return t("Canvas"); }, icon: "panel" },
+    { key: "file", get label() { return t("Pliki"); }, icon: "file" },
   ];
 
 
@@ -97,7 +97,7 @@
   /** Zwinięty panel boczny: same ikony. Ustawienie tego komputera. */
   let compact = $state(localStorage.getItem("ui.sidebar") === "compact");
   const modKey = navigator.userAgent.includes("Mac OS") ? "⌘" : "Ctrl+";
-  const compactLabel = $derived(compact ? "Rozwiń panel boczny" : "Zwiń panel boczny");
+  const compactLabel = $derived(compact ? t("Rozwiń panel boczny") : t("Zwiń panel boczny"));
 
   function setCompact(value: boolean) {
     compact = value;
@@ -127,14 +127,14 @@
   const project = $derived(vault?.projects.find((p) => p.slug === selectedProject) ?? null);
   const region = $derived(project?.regions.find((r) => r.slug === selectedRegion) ?? null);
   const vaultName = $derived(
-    vault?.root.split(/[\\/]/).filter(Boolean).pop() ?? "Brak vaulta",
+    vault?.root.split(/[\\/]/).filter(Boolean).pop() ?? t("Brak vaulta"),
   );
 
   function regionTotal(r: RegionSummary): number {
     return Object.values(r.counts).reduce((a, b) => a + (b ?? 0), 0);
   }
 
-  const objectsWord = (n: number) => plural(n, "obiekt", "obiekty", "obiektów");
+  const objectsWord = (n: number) => tn(n, "obiekt|obiekty|obiektów");
 
   function projectTotal(p: ProjectSummary, key: ObjectType): number {
     return p.regions.reduce((sum, r) => sum + (r.counts[key] ?? 0), 0);
@@ -197,7 +197,7 @@
       await fn();
       await refresh();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -226,8 +226,8 @@
       await refresh();
     } catch (e) {
       dialogError = isConflict(e)
-        ? "Ktoś zmienił to w innym miejscu. Zamknij okno i otwórz je ponownie, żeby zobaczyć nową wersję."
-        : String(e);
+        ? t("Ktoś zmienił to w innym miejscu. Zamknij okno i otwórz je ponownie, żeby zobaczyć nową wersję.")
+        : errorText(e);
     } finally {
       dialogBusy = false;
     }
@@ -257,37 +257,37 @@
   function projectMenu(p: ProjectSummary): MenuEntry[] {
     const root = vault?.root ?? "";
     return [
-      { label: "Otwórz", icon: "enter", run: () => navigate(p.slug, null) },
-      { label: "Zmień nazwę i ikonę…", icon: "pencil", run: () => openDialog({ kind: "edit-project", root, project: p }) },
-      { label: "Nowy region…", icon: "plus", run: () => openDialog({ kind: "region", project: p.slug }) },
+      { label: t("Otwórz"), icon: "enter", run: () => navigate(p.slug, null) },
+      { label: t("Zmień nazwę i ikonę…"), icon: "pencil", run: () => openDialog({ kind: "edit-project", root, project: p }) },
+      { label: t("Nowy region…"), icon: "plus", run: () => openDialog({ kind: "region", project: p.slug }) },
       "separator",
-      { label: "Archiwizuj projekt", icon: "archive", run: () => archive(p.slug, null) },
+      { label: t("Archiwizuj projekt"), icon: "archive", run: () => archive(p.slug, null) },
     ];
   }
 
   function regionMenu(project: string, r: RegionSummary): MenuEntry[] {
     const root = vault?.root ?? "";
     return [
-      { label: "Otwórz", icon: "enter", run: () => navigate(project, r.slug) },
+      { label: t("Otwórz"), icon: "enter", run: () => navigate(project, r.slug) },
       {
-        label: "Zmień nazwę…",
+        label: t("Zmień nazwę…"),
         icon: "pencil",
         run: () => openDialog({ kind: "rename-region", root, project, region: r }),
       },
       "separator",
-      { label: "Archiwizuj region", icon: "archive", run: () => archive(project, r.slug) },
+      { label: t("Archiwizuj region"), icon: "archive", run: () => archive(project, r.slug) },
     ];
   }
 
   function archivedMenu(a: { project: string; region: string | null; title: string }): MenuEntry[] {
     return [
-      { label: "Przywróć", icon: "restore", run: () => restore(a.project, a.region) },
+      { label: t("Przywróć"), icon: "restore", run: () => restore(a.project, a.region) },
       "separator",
       {
-        label: "Usuń",
+        label: t("Usuń"),
         icon: "trash",
         danger: true,
-        confirm: `Usunąć „${a.title}”? Trafi do kosza vaulta.`,
+        confirm: t("Usunąć „{title}”? Trafi do kosza vaulta.", { title: a.title }),
         run: () => deleteArchived(a.project, a.region),
       },
     ];
@@ -302,14 +302,14 @@
       run: () => setCompact(!compact),
     };
     if (!vault) return [panel];
-    const add: MenuEntry[] = [{ label: "Nowy projekt…", icon: "plus", run: () => openDialog({ kind: "project" }) }];
-    if (p) add.push({ label: "Nowy region…", icon: "plus", run: () => openDialog({ kind: "region", project: p.slug }) });
+    const add: MenuEntry[] = [{ label: t("Nowy projekt…"), icon: "plus", run: () => openDialog({ kind: "project" }) }];
+    if (p) add.push({ label: t("Nowy region…"), icon: "plus", run: () => openDialog({ kind: "region", project: p.slug }) });
     return [
-      { label: "Szukaj", icon: "search", keys: `${modKey}K`, run: () => (paletteOpen = true) },
+      { label: t("Szukaj"), icon: "search", keys: `${modKey}K`, run: () => (paletteOpen = true) },
       ...add,
       "separator",
       panel,
-      { label: "Ustawienia", icon: "settings", keys: `${modKey},`, run: () => (settingsOpen = true) },
+      { label: t("Ustawienia"), icon: "settings", keys: `${modKey},`, run: () => (settingsOpen = true) },
     ];
   }
 
@@ -332,7 +332,7 @@
 
   function archive(project: string, region: string | null) {
     act(() => backend.setArchived(project, region, true));
-    showNotice(region ? "Region przeniesiony do archiwum" : "Projekt przeniesiony do archiwum");
+    showNotice(region ? t("Region przeniesiony do archiwum") : t("Projekt przeniesiony do archiwum"));
   }
 
   function restore(project: string, region: string | null) {
@@ -388,7 +388,7 @@
   let conflicts = $state.raw<Conflict[]>([]);
   let conflictsOpen = $state(false);
   const syncText = $derived(
-    conflicts.length > 0 && !needsAttention(sync) ? `Konflikty: ${conflicts.length}` : syncLabel(sync),
+    conflicts.length > 0 && !needsAttention(sync) ? t("Konflikty: {n}", { n: conflicts.length }) : syncLabel(sync),
   );
   const syncWarning = $derived(syncReady && (needsAttention(sync) || conflicts.length > 0));
 
@@ -417,7 +417,7 @@
       syncFailure = null;
     } catch (e) {
       sync = null;
-      syncFailure = String(e);
+      syncFailure = errorText(e);
     }
     syncReady = true;
   });
@@ -443,7 +443,7 @@
     try {
       const timeout = new Promise<false>((done) => setTimeout(() => done(false), 15_000));
       if (!(await Promise.race([settle().then(() => true), timeout]))) {
-        error = "Zapis jeszcze trwa. Spróbuj ponownie za chwilę.";
+        error = t("Zapis jeszcze trwa. Spróbuj ponownie za chwilę.");
         return false;
       }
       if (currentDrafts().length > 0 && !unsaved.persisted) {
@@ -453,7 +453,7 @@
       }
       return true;
     } catch (e) {
-      error = `Nie udało się zapisać zmian: ${e}`;
+      error = t("Nie udało się zapisać zmian: {error}", { error: errorText(e) });
       return false;
     }
   }
@@ -465,7 +465,7 @@
     try {
       if (await saveBeforeExit()) await backend.closeApp();
     } catch (e) {
-      error = `Nie udało się zamknąć aplikacji: ${e}`;
+      error = t("Nie udało się zamknąć aplikacji: {error}", { error: errorText(e) });
     } finally {
       closing = false;
     }
@@ -499,7 +499,7 @@
 
   async function openFolder() {
     switcherOpen = false;
-    const picked = await backend.pickFolder("Wybierz folder vaulta");
+    const picked = await backend.pickFolder(t("Wybierz folder vaulta"));
     if (!picked) return;
     await switchVault(picked);
   }
@@ -520,10 +520,10 @@
         await entered(await backend.openVault(last.path));
         return;
       } catch (e) {
-        setupNotice = `Nie udało się otworzyć vaulta „${last.name}”: ${vaultError(e)}`;
+        setupNotice = t("Nie udało się otworzyć vaulta „{name}”: {error}", { name: last.name, error: vaultError(e) });
       }
     } else if (last) {
-      setupNotice = `Nie znaleziono vaulta „${last.name}” (${prettyPath(last.path)}). Mógł zostać przeniesiony albo iCloud jeszcze go nie pobrał.`;
+      setupNotice = t("Nie znaleziono vaulta „{name}” ({path}). Mógł zostać przeniesiony albo iCloud jeszcze go nie pobrał.", { name: last.name, path: prettyPath(last.path) });
     }
     setup = "first";
   }
@@ -626,20 +626,20 @@
           (f): LinkItem => ({
             target: f.target,
             title: f.title,
-            meta: [f.isFolder ? "Folder" : "Plik", f.folder, regionTitle(f.region)].filter(Boolean).join(" · "),
+            meta: [f.isFolder ? t("Folder") : t("Plik"), f.folder, regionTitle(f.region)].filter(Boolean).join(" · "),
           }),
         );
       return [...objects, ...fromFiles].sort((a, b) => rank(b.title) - rank(a.title));
     },
     async open(target) {
-      const t = target.toLowerCase();
-      const ref = (await projectRefs()).find((r) => r.slug.toLowerCase() === t);
+      const lower = target.toLowerCase();
+      const ref = (await projectRefs()).find((r) => r.slug.toLowerCase() === lower);
       if (ref) return openRef(ref);
       // Link ze ścieżką może prowadzić także do innego projektu.
       const slug = /^projects\/([^/]+)\//.exec(target)?.[1] ?? selectedProject;
       const file = findFile(await projectFiles(slug), target);
       if (slug && file) openFileTarget(slug, file);
-      else showNotice(`Nie znaleziono „${target}”`);
+      else showNotice(t("Nie znaleziono „{name}”", { name: target }));
     },
     openRef,
     project: () => selectedProject,
@@ -670,7 +670,7 @@
       try {
         await boot();
       } catch (e) {
-        error = String(e);
+        error = errorText(e);
         setup = "first";
       } finally {
         booting = false;
@@ -743,10 +743,10 @@
 {:else if dialog?.kind === "rename-region"}
   {@const { root, project: parent, region: edited } = dialog}
   <PromptDialog
-    title="Zmień nazwę regionu"
-    label="Nazwa regionu"
+    title={t("Zmień nazwę regionu")}
+    label={t("Nazwa regionu")}
     initial={edited.title}
-    confirmLabel="Zapisz"
+    confirmLabel={t("Zapisz")}
     error={dialogError}
     busy={dialogBusy}
     onconfirm={(title) => renameRegion(root, parent, edited, title)}
@@ -755,9 +755,9 @@
 {:else if dialog?.kind === "region"}
   {@const target = dialog.project}
   <PromptDialog
-    title="Nowy region"
-    label={`Nazwa regionu w: ${vault?.projects.find((p) => p.slug === target)?.title ?? target}`}
-    placeholder="np. Układ wydechowy, Klatka bezpieczeństwa"
+    title={t("Nowy region")}
+    label={t("Nazwa regionu w: {project}", { project: vault?.projects.find((p) => p.slug === target)?.title ?? target })}
+    placeholder={t("np. Układ wydechowy, Klatka bezpieczeństwa")}
     onconfirm={(title) => createRegion(target, title)}
     oncancel={() => openDialog(null)}
   />
@@ -821,8 +821,8 @@
   <!-- Poza układem strony: pojawia się po wyjściu z edytora, więc nie może przesunąć klikanego elementu. -->
   <div class="alert unsaved" role="status">
     <Icon name="warning" size={15} />
-    <span>Niezapisane zmiany: {drafts.length}. Są zachowane w aplikacji, ale nie ma ich jeszcze w pliku.</span>
-    <button class="btn" onclick={() => (unsavedOpen = true)}>Sprawdź</button>
+    <span>{t("Niezapisane zmiany: {n}. Są zachowane w aplikacji, ale nie ma ich jeszcze w pliku.", { n: drafts.length })}</span>
+    <button class="btn" onclick={() => (unsavedOpen = true)}>{t("Sprawdź")}</button>
   </div>
 {/if}
 {#if unsavedOpen && drafts.length > 0}
@@ -849,16 +849,16 @@
       </button>
     </div>
 
-    <button class="search" type="button" title={`Szukaj (${modKey}K)`} onclick={() => (paletteOpen = true)}>
+    <button class="search" type="button" title={`${t("Szukaj")} (${modKey}K)`} onclick={() => (paletteOpen = true)}>
       <Icon name="search" size={14} />
-      <span>Szukaj</span>
+      <span>{t("Szukaj")}</span>
       <kbd>{modKey}K</kbd>
     </button>
 
     <div class="section-label with-action">
-      <span>Projekty</span>
+      <span>{t("Projekty")}</span>
       {#if vault}
-        <button class="mini-add" title="Nowy projekt" onclick={() => openDialog({ kind: "project" })}>
+        <button class="mini-add" title={t("Nowy projekt")} onclick={() => openDialog({ kind: "project" })}>
           <Icon name="plus" size={13} />
         </button>
       {/if}
@@ -882,7 +882,7 @@
               <Icon name={projectIcon(p.icon)} size={compact ? 18 : 15} />
               <span class="label">{p.title}</span>
             </button>
-            <button class="row-action" title="Archiwizuj projekt" onclick={() => archive(p.slug, null)}>
+            <button class="row-action" title={t("Archiwizuj projekt")} onclick={() => archive(p.slug, null)}>
               <Icon name="archive" size={13} />
             </button>
           </div>
@@ -899,19 +899,19 @@
                   <span class="label">{r.title}</span>
                   <span class="num faint count">{regionTotal(r)}</span>
                 </button>
-                <button class="row-action" title="Archiwizuj region" onclick={() => archive(p.slug, r.slug)}>
+                <button class="row-action" title={t("Archiwizuj region")} onclick={() => archive(p.slug, r.slug)}>
                   <Icon name="archive" size={13} />
                 </button>
               </div>
             {/each}
             <button class="row region add-region" onclick={() => openDialog({ kind: "region", project: p.slug })}>
               <Icon name="plus" size={12} />
-              <span class="label">Nowy region</span>
+              <span class="label">{t("Nowy region")}</span>
             </button>
           {/if}
         {:else}
           <div class="pad" class:hidden={compact}>
-            <p class="muted small">Brak aktywnych projektów.</p>
+            <p class="muted small">{t("Brak aktywnych projektów.")}</p>
           </div>
         {/each}
       {/if}
@@ -921,12 +921,12 @@
       <div class="archive">
         <button
           class="archive-toggle"
-          title={`Zarchiwizowane: ${archivedItems.length}`}
+          title={t("Zarchiwizowane: {n}", { n: archivedItems.length })}
           onclick={() => (compact ? showArchive() : (archiveOpen = !archiveOpen))}
         >
           <span class="chev" class:open={archiveOpen}><Icon name="chevron" size={12} /></span>
           <Icon name="archive" size={13} />
-          <span>Zarchiwizowane</span>
+          <span>{t("Zarchiwizowane")}</span>
           <span class="num faint">{archivedItems.length}</span>
         </button>
         {#if archiveOpen && !compact}
@@ -937,22 +937,22 @@
               <div class="archived" oncontextmenu={(e) => openMenu(e, archivedMenu(a))}>
                 <span class="a-title">
                   {a.title}
-                  {#if a.context}<span class="a-ctx">region · {a.context}</span>{:else}<span class="a-ctx">projekt</span>{/if}
+                  {#if a.context}<span class="a-ctx">{t("region")} · {a.context}</span>{:else}<span class="a-ctx">{t("projekt")}</span>{/if}
                 </span>
                 {#if confirmDelete === k}
                   <span class="a-confirm small">
-                    Usunąć? Trafi do kosza vaulta.
+                    {t("Usunąć? Trafi do kosza vaulta.")}
                     <span class="a-buttons">
-                      <button class="btn danger" onclick={() => deleteArchived(a.project, a.region)}>Usuń</button>
-                      <button class="btn" onclick={() => (confirmDelete = null)}>Anuluj</button>
+                      <button class="btn danger" onclick={() => deleteArchived(a.project, a.region)}>{t("Usuń")}</button>
+                      <button class="btn" onclick={() => (confirmDelete = null)}>{t("Anuluj")}</button>
                     </span>
                   </span>
                 {:else}
                   <span class="a-actions">
-                    <button class="icon-btn" title="Przywróć" onclick={() => restore(a.project, a.region)}>
+                    <button class="icon-btn" title={t("Przywróć")} onclick={() => restore(a.project, a.region)}>
                       <Icon name="restore" size={13} />
                     </button>
-                    <button class="icon-btn" title="Usuń" onclick={() => (confirmDelete = k)}>
+                    <button class="icon-btn" title={t("Usuń")} onclick={() => (confirmDelete = k)}>
                       <Icon name="trash" size={13} />
                     </button>
                   </span>
@@ -969,7 +969,7 @@
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="switcher-backdrop" onclick={() => (switcherOpen = false)}></div>
         <div class="switcher" role="menu">
-          <div class="switcher-label">Vaulty</div>
+          <div class="switcher-label">{t("Vaulty")}</div>
           {#each knownVaults as v (v.path)}
             {@const current = v.path === vault?.root}
             <div class="sw-row">
@@ -978,18 +978,18 @@
                 class:current
                 role="menuitem"
                 disabled={!v.available}
-                title={v.available ? v.path : "Folder niedostępny"}
+                title={v.available ? v.path : t("Folder niedostępny")}
                 onclick={() => switchVault(v.path)}
               >
                 <Icon name={inICloud(v.path) ? "cloud" : "folder"} size={14} />
                 <span class="sw-text">
                   <span class="sw-name">{v.name}</span>
-                  <span class="sw-path">{v.available ? prettyPath(v.path) : "Folder niedostępny"}</span>
+                  <span class="sw-path">{v.available ? prettyPath(v.path) : t("Folder niedostępny")}</span>
                 </span>
                 {#if current}<Icon name="check" size={14} />{/if}
               </button>
               {#if !current}
-                <button class="icon-btn sw-forget" title="Usuń z listy (pliki zostają)" onclick={() => forgetVault(v.path)}>
+                <button class="icon-btn sw-forget" title={t("Usuń z listy (pliki zostają)")} onclick={() => forgetVault(v.path)}>
                   <Icon name="close" size={12} />
                 </button>
               {/if}
@@ -1004,10 +1004,10 @@
               setup = "add";
             }}
           >
-            <Icon name="plus" size={14} /> <span class="sw-name">Nowy vault…</span>
+            <Icon name="plus" size={14} /> <span class="sw-name">{t("Nowy vault…")}</span>
           </button>
           <button class="sw-item" role="menuitem" onclick={openFolder}>
-            <Icon name="folder" size={14} /> <span class="sw-name">Otwórz istniejący vault…</span>
+            <Icon name="folder" size={14} /> <span class="sw-name">{t("Otwórz istniejący vault…")}</span>
           </button>
         </div>
       {/if}
@@ -1015,7 +1015,7 @@
         <button
           class="vault-row"
           class:attention={syncWarning}
-          title={`Synchronizacja: ${syncText}`}
+          title={`${t("Synchronizacja")}: ${syncText}`}
           onclick={() => (conflicts.length > 0 && !needsAttention(sync) ? (conflictsOpen = true) : (syncOpen = true))}
         >
           <Icon name={syncWarning ? "warning" : "sync"} size={14} />
@@ -1027,7 +1027,7 @@
       <div class="vault-bar">
       <button
         class="vault-row"
-        title={vault ? `${vault.root}\nKliknij, aby przełączyć vault` : "Wybierz vault"}
+        title={vault ? `${vault.root}\n${t("Kliknij, aby przełączyć vault")}` : t("Wybierz vault")}
         onclick={() => {
           switcherOpen = !switcherOpen;
           if (switcherOpen) loadVaultList();
@@ -1037,10 +1037,10 @@
         <span class="vault-name">{vaultName}</span>
         <Icon name="selector" size={13} />
       </button>
-      <button class="gear" title="Serwer" onclick={() => (serverOpen = true)}>
+      <button class="gear" title={t("Serwer")} onclick={() => (serverOpen = true)}>
         <Icon name="server" size={15} />
       </button>
-      <button class="gear" title={`Ustawienia (${modKey},)`} disabled={!vault} onclick={() => (settingsOpen = true)}>
+      <button class="gear" title={`${t("Ustawienia")} (${modKey},)`} disabled={!vault} onclick={() => (settingsOpen = true)}>
         <Icon name="settings" size={15} />
       </button>
       </div>
@@ -1054,7 +1054,7 @@
         <div class="crumbs">
           <button
             class="gear"
-            title="Zmień ikonę projektu"
+            title={t("Zmień ikonę projektu")}
             onclick={() => vault && openDialog({ kind: "edit-project", root: vault.root, project })}
           >
             <Icon name={projectIcon(project.icon)} size={17} />
@@ -1075,7 +1075,7 @@
           {/if}
           <button
             class="gear"
-            title={region ? "Zmień nazwę regionu" : "Zmień nazwę projektu"}
+            title={region ? t("Zmień nazwę regionu") : t("Zmień nazwę projektu")}
             onclick={() => {
               if (!vault) return;
               const { root } = vault;
@@ -1093,7 +1093,7 @@
       {#if notice}
         <span class="notice small">{notice}</span>
       {:else if demo}
-        <span class="tag">Podgląd w przeglądarce · dane demo</span>
+        <span class="tag">{t("Podgląd w przeglądarce · dane demo")}</span>
       {/if}
     </header>
 
@@ -1115,7 +1115,7 @@
               aria-selected={activeModule === "panel"}
               onclick={() => (activeModule = "panel")}
             >
-              <Icon name="panel" size={14} /> Panel
+              <Icon name="panel" size={14} /> {t("Panel")}
             </button>
             {#each visibleModules as m (m.key)}
               <button
@@ -1156,7 +1156,7 @@
             <span class="metal-badge"><Icon name={m?.icon ?? "panel"} size={16} /></span>
             <div>
               <div class="placeholder-title">{m?.label}</div>
-              <div class="muted small">Ten moduł jest w budowie: pojawi się w kolejnych wersjach.</div>
+              <div class="muted small">{t("Ten moduł jest w budowie: pojawi się w kolejnych wersjach.")}</div>
             </div>
           </div>
         {:else}
@@ -1177,7 +1177,7 @@
             <button
               class="module"
               disabled={!region}
-              title={region ? `Otwórz: ${m.label}` : "Wybierz region, żeby otworzyć moduł"}
+              title={region ? t("Otwórz: {name}", { name: m.label }) : t("Wybierz region, żeby otworzyć moduł")}
               onclick={() => (activeModule = m.key)}
             >
               <span class="module-head">
@@ -1207,7 +1207,7 @@
           <section>
             <div class="section-head">
               <Icon name="panel" size={14} />
-              Regiony
+              {t("Regiony")}
               <span class="count num">{project.regions.filter((r) => !r.archived).length}</span>
             </div>
             <div class="region-grid">
@@ -1237,7 +1237,7 @@
                         <span class="num">{r.counts[m.key]}</span>
                       </span>
                     {:else}
-                      <span class="small faint">Pusty region</span>
+                      <span class="small faint">{t("Pusty region")}</span>
                     {/each}
                   </div>
                 </button>
@@ -1245,8 +1245,8 @@
               <!-- Kafelek dodawania regionu (zawsze na końcu, przy braku regionów jedyny) -->
               <button class="card region-tile add-tile" onclick={() => openDialog({ kind: "region", project: project.slug })}>
                 <span class="add-icon"><Icon name="plus" size={18} /></span>
-                <span class="region-title">{project.regions.some((r) => !r.archived) ? "Nowy region" : "Dodaj pierwszy region"}</span>
-                <span class="small muted">np. Silnik, Trasa, Kuchnia</span>
+                <span class="region-title">{project.regions.some((r) => !r.archived) ? t("Nowy region") : t("Dodaj pierwszy region")}</span>
+                <span class="small muted">{t("np. Silnik, Trasa, Kuchnia")}</span>
               </button>
             </div>
           </section>
@@ -1256,11 +1256,11 @@
           <section class="card">
             <div class="card-header">
               <Icon name="warning" size={14} />
-              Pliki z błędami
+              {t("Pliki z błędami")}
               <span class="count num">{vault.errors.length}</span>
             </div>
             {#each vault.errors as e (e.path)}
-              <div class="error-row small"><code>{e.path}</code><span class="muted">{e.message}</span></div>
+              <div class="error-row small"><code>{e.path}</code><span class="muted">{errorText(e.message)}</span></div>
             {/each}
           </section>
         {/if}
@@ -1273,7 +1273,7 @@
           onshowarchive={showArchive}
         />
       {:else if !error}
-        <div class="empty muted">Otwórz vault, żeby zobaczyć projekty.</div>
+        <div class="empty muted">{t("Otwórz vault, żeby zobaczyć projekty.")}</div>
       {/if}
     </div>
   </main>

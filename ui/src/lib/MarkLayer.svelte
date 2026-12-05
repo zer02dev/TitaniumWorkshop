@@ -5,6 +5,7 @@
   import { colorValue } from "./canvas";
   import type { Mark, MarkTools } from "./fileNotes.svelte";
   import { isMenuClick } from "./menu.svelte";
+  import { t } from "./i18n.svelte";
 
   let { tools, page = 1 }: { tools: MarkTools; page?: number } = $props();
 
@@ -68,7 +69,7 @@
       style:top="{pos.y * 100}%"
       style:--c={colorValue(m.color) ?? "#b45252"}
       data-mark={m.key}
-      aria-label={m.label || "Znacznik bez podpisu"}
+      aria-label={m.label || t("Znacznik bez podpisu")}
       title={tools.labels ? undefined : m.label}
       onpointerdown={(e) => down(e, m)}
       onpointermove={move}

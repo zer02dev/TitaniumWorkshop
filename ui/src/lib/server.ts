@@ -2,6 +2,7 @@
 // sprawdza serwer, więc ukrycie przycisku nie jest zabezpieczeniem.
 import { invoke } from "@tauri-apps/api/core";
 import type { Role } from "./sync";
+import { locale, t, tn } from "./i18n.svelte";
 
 export interface DiskSpace {
   free: number;
@@ -137,20 +138,20 @@ const unhealthy = (d: NonNullable<HostStatus["disks"]>[number]) =>
 export function serverWarnings(o: ServerOverview): string[] {
   const out: string[] = [];
   if (o.data_disk && o.data_disk.free < o.reserve) {
-    out.push("Na dysku z danymi brakuje miejsca. Serwer nie przyjmuje nowych plików.");
+    out.push(t("Na dysku z danymi brakuje miejsca. Serwer nie przyjmuje nowych plików."));
   } else if (o.data_disk && o.data_disk.free < o.reserve * 2) {
-    out.push("Na dysku z danymi kończy się miejsce.");
+    out.push(t("Na dysku z danymi kończy się miejsce."));
   }
-  if (o.export_error) out.push(`Kopia bazy nie powiodła się: ${o.export_error}`);
-  else if (o.export_ms === null) out.push("Nie ma jeszcze kopii bazy.");
-  else if (o.now_ms - o.export_ms > EXPORT_LATE) out.push("Kopia bazy jest starsza niż 3 godziny.");
-  out.push(...o.mirror_errors.map((e) => `Czytelna kopia plików: ${e}`));
-  for (const d of o.host?.disks ?? []) if (unhealthy(d)) out.push(`Dysk ${d.name} zgłasza problemy.`);
+  if (o.export_error) out.push(t("Kopia bazy nie powiodła się: {error}", { error: o.export_error }));
+  else if (o.export_ms === null) out.push(t("Nie ma jeszcze kopii bazy."));
+  else if (o.now_ms - o.export_ms > EXPORT_LATE) out.push(t("Kopia bazy jest starsza niż 3 godziny."));
+  out.push(...o.mirror_errors.map((e) => t("Czytelna kopia plików: {error}", { error: e })));
+  for (const d of o.host?.disks ?? []) if (unhealthy(d)) out.push(t("Dysk {name} zgłasza problemy.", { name: d.name }));
   for (const b of o.host?.btrfs ?? []) {
-    if ((b.errors ?? 0) > 0) out.push(`Btrfs ${b.path}: błędy (${b.errors}).`);
-    if (b.scrub_clean === false) out.push(`Btrfs ${b.path}: ostatnie sprawdzenie (scrub) znalazło błędy.`);
+    if ((b.errors ?? 0) > 0) out.push(t("Btrfs {path}: błędy ({n}).", { path: b.path, n: b.errors ?? 0 }));
+    if (b.scrub_clean === false) out.push(t("Btrfs {path}: ostatnie sprawdzenie (scrub) znalazło błędy.", { path: b.path }));
   }
-  for (const s of o.host?.services ?? []) if (s.ok === false) out.push(`Zadanie ${s.name} zakończyło się błędem.`);
+  for (const s of o.host?.services ?? []) if (s.ok === false) out.push(t("Zadanie {name} zakończyło się błędem.", { name: s.name }));
   return out;
 }
 
@@ -162,43 +163,43 @@ export function size(bytes: number): string {
     n /= 1000;
     i++;
   }
-  return `${n.toLocaleString("pl-PL", { maximumFractionDigits: i < 2 ? 0 : 1 })} ${units[i]}`;
+  return `${n.toLocaleString(locale(), { maximumFractionDigits: i < 2 ? 0 : 1 })} ${units[i]}`;
 }
 
-const decimal = (n: number, digits = 1) => n.toLocaleString("pl-PL", { maximumFractionDigits: digits });
+const decimal = (n: number, digits = 1) => n.toLocaleString(locale(), { maximumFractionDigits: digits });
 
 export function cpuUse(cpu: HostStatus["cpu"]): string {
-  if (cpu?.percent == null || cpu.average_ms == null) return "nieznane";
+  if (cpu?.percent == null || cpu.average_ms == null) return t("nieznane");
   const minutes = Math.round(cpu.average_ms / 60_000);
-  return `${decimal(cpu.percent)}% (średnio z ${minutes < 1 ? "ostatniej chwili" : `ostatnich ${minutes} min`})`;
+  return `${decimal(cpu.percent)}% (${minutes < 1 ? t("średnio z ostatniej chwili") : t("średnio z ostatnich {n} min", { n: minutes })})`;
 }
 
 export function cpuLoad(cpu: HostStatus["cpu"]): string {
-  if (cpu?.load_15 == null) return "nieznane";
-  return decimal(cpu.load_15, 2) + (cpu.threads == null ? "" : ` (wątki procesora: ${cpu.threads})`);
+  if (cpu?.load_15 == null) return t("nieznane");
+  return decimal(cpu.load_15, 2) + (cpu.threads == null ? "" : ` (${t("wątki procesora: {n}", { n: cpu.threads })})`);
 }
 
 export function memoryUse(memory: HostStatus["memory"]): string {
-  if (memory?.total == null || memory.available == null) return "nieznane";
+  if (memory?.total == null || memory.available == null) return t("nieznane");
   const gib = (bytes: number) => decimal(bytes / 1024 ** 3);
   const used = memory.total - memory.available;
-  return `${gib(used)} z ${gib(memory.total)} GiB (${decimal((100 * used) / memory.total, 0)}%)`;
+  return `${t("{used} z {total} GiB", { used: gib(used), total: gib(memory.total) })} (${decimal((100 * used) / memory.total, 0)}%)`;
 }
 
 export const dateTime = (ms: number | null | undefined): string =>
-  ms == null ? "nieznane" : new Date(ms).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" });
+  ms == null ? t("nieznane") : new Date(ms).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
 
-export const roleName = (role: Role) => (role === "admin" ? "Administrator" : "Zwykłe urządzenie");
+export const roleName = (role: Role) => (role === "admin" ? t("Administrator") : t("Zwykłe urządzenie"));
 
 export const EVENTS: Record<string, string> = {
-  pairing_created: "Utworzono kod parowania",
-  pairing_failed: "Nieudana próba parowania",
-  device_paired: "Sparowano urządzenie",
-  device_updated: "Zmieniono urządzenie",
-  device_revoked: "Odłączono urządzenie",
-  vault_created: "Utworzono vault",
-  version_restored: "Przywrócono wersję pliku",
-  server_restored: "Odtworzono serwer z kopii",
-  mirror_set_aside: "Odłożono starą czytelną kopię",
-  mirror_changed: "Odłożono plik zmieniony poza aplikacją",
+  get pairing_created() { return t("Utworzono kod parowania"); },
+  get pairing_failed() { return t("Nieudana próba parowania"); },
+  get device_paired() { return t("Sparowano urządzenie"); },
+  get device_updated() { return t("Zmieniono urządzenie"); },
+  get device_revoked() { return t("Odłączono urządzenie"); },
+  get vault_created() { return t("Utworzono vault"); },
+  get version_restored() { return t("Przywrócono wersję pliku"); },
+  get server_restored() { return t("Odtworzono serwer z kopii"); },
+  get mirror_set_aside() { return t("Odłożono starą czytelną kopię"); },
+  get mirror_changed() { return t("Odłożono plik zmieniony poza aplikacją"); },
 };

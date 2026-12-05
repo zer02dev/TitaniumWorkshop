@@ -2,6 +2,7 @@
 // potrzebuje, jest w aplikacji (zob. `pdfFiles` w vite.config.ts).
 import type { PDFDocumentProxy, PDFDocumentLoadingTask } from "pdfjs-dist";
 import { fold } from "./wikilink";
+import { t } from "./i18n.svelte";
 
 export type Pdfjs = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
 
@@ -37,9 +38,9 @@ export function openPdf(lib: Pdfjs, data: ArrayBuffer): PDFDocumentLoadingTask {
 
 export function pdfError(e: unknown): string {
   const name = e instanceof Error ? e.name : "";
-  if (name === "PasswordException") return "Ten PDF jest chroniony hasłem. Otwórz go w innym programie.";
-  if (name === "InvalidPDFException") return "Nie można odczytać tego PDF-a: plik jest uszkodzony albo niepełny.";
-  return `Nie udało się wyświetlić PDF-a: ${e instanceof Error ? e.message : e}`;
+  if (name === "PasswordException") return t("Ten PDF jest chroniony hasłem. Otwórz go w innym programie.");
+  if (name === "InvalidPDFException") return t("Nie można odczytać tego PDF-a: plik jest uszkodzony albo niepełny.");
+  return t("Nie udało się wyświetlić PDF-a: {error}", { error: e instanceof Error ? e.message : String(e) });
 }
 
 // --- Wyszukiwanie ---

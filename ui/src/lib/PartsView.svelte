@@ -17,7 +17,8 @@
     type PartStatus,
   } from "./parts";
   import { formatMoney } from "./plans";
-  import { follow, plural, replaceSaved, upsert } from "./text";
+  import { follow, replaceSaved, upsert } from "./text";
+  import { compareText, errorText, t, tn } from "./i18n.svelte";
 
   let {
     project,
@@ -49,7 +50,7 @@
   const order = (s: PartStatus) => PART_STATUSES.findIndex((x) => x.key === s);
   const sorted = $derived(
     [...parts].sort(
-      (a, b) => order(partStatus(a)) - order(partStatus(b)) || a.title.localeCompare(b.title, "pl"),
+      (a, b) => order(partStatus(a)) - order(partStatus(b)) || compareText(a.title, b.title),
     ),
   );
   const visible = $derived(filter === "all" ? sorted : sorted.filter((p) => partStatus(p) === filter));
@@ -108,7 +109,7 @@
       loaded = true;
       applyFocus();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -117,12 +118,12 @@
     try {
       return await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
   async function create(status: PartStatus = "planowana") {
-    const p = await run(() => backend.create(project, region, "part", "Nowa część", status));
+    const p = await run(() => backend.create(project, region, "part", t("Nowa część"), status));
     if (!p) return;
     parts = upsert(parts, p);
     if (filter !== "all" && filter !== status) filter = "all";
@@ -175,8 +176,8 @@
       remove: () => remove(p.path, p.id),
       status: { list: PART_STATUSES, current: partStatus(p), set: (s) => setStatus(p, s) },
       extra: [
-        ...(url ? [{ label: "Otwórz stronę sklepu", icon: "link" as const, run: () => window.open(url, "_blank") }] : []),
-        ...(number ? [{ label: "Kopiuj numer części", icon: "hash" as const, run: () => copyText(number) }] : []),
+        ...(url ? [{ label: t("Otwórz stronę sklepu"), icon: "link" as const, run: () => window.open(url, "_blank") }] : []),
+        ...(number ? [{ label: t("Kopiuj numer części"), icon: "hash" as const, run: () => copyText(number) }] : []),
       ],
     });
   }
@@ -204,37 +205,36 @@
     <div class="toolbar">
       <div class="segmented">
         <button class="seg" class:active={view === "table"} onclick={() => (view = "table")}>
-          <Icon name="list" size={14} /> Tabela
+          <Icon name="list" size={14} /> {t("Tabela")}
         </button>
         <button class="seg" class:active={view === "board"} onclick={() => (view = "board")}>
-          <Icon name="kanban" size={14} /> Tablica
+          <Icon name="kanban" size={14} /> {t("Tablica")}
         </button>
       </div>
-      <span class="muted small num">{parts.length} {plural(parts.length, "część", "części", "części")}</span>
+      <span class="muted small num">{tn(parts.length, "{n} część|{n} części|{n} części")}</span>
       <button class="btn primary new" onclick={() => create()}>
-        <Icon name="plus" size={14} /> Nowa część
+        <Icon name="plus" size={14} /> {t("Nowa część")}
       </button>
     </div>
 
     <!-- Podsumowanie kosztów -->
     <div class="card sums">
       <div class="sum">
-        <span class="sum-label">Razem</span>
+        <span class="sum-label">{t("Razem")}</span>
         <span class="sum-value num">{formatMoney(sums.all) || formatMoney(0)}</span>
       </div>
       <div class="sum">
-        <span class="sum-label"><span class="status-dot zamowiona"></span> Wydane</span>
+        <span class="sum-label"><span class="status-dot zamowiona"></span> {t("Wydane")}</span>
         <span class="sum-value num">{formatMoney(sums.spent) || formatMoney(0)}</span>
       </div>
       <div class="sum">
-        <span class="sum-label"><span class="status-dot planowana"></span> Do kupienia</span>
+        <span class="sum-label"><span class="status-dot planowana"></span> {t("Do kupienia")}</span>
         <span class="sum-value num">{formatMoney(sums.toBuy) || formatMoney(0)}</span>
       </div>
       {#if sums.missingPrice > 0}
         <div class="sum warn small">
           <Icon name="warning" size={13} />
-          {sums.missingPrice}
-          {plural(sums.missingPrice, "część", "części", "części")} bez ceny
+          {tn(sums.missingPrice, "{n} część bez ceny|{n} części bez ceny|{n} części bez ceny")}
         </div>
       {/if}
     </div>
@@ -244,11 +244,11 @@
     {/if}
 
     {#if !loaded}
-      <div class="empty muted">Wczytywanie…</div>
+      <div class="empty muted">{t("Wczytywanie…")}</div>
     {:else if view === "table"}
       <div class="filters">
         <button class="chip" class:active={filter === "all"} onclick={() => (filter = "all")}>
-          Wszystkie <span class="num">{parts.length}</span>
+          {t("Wszystkie")} <span class="num">{parts.length}</span>
         </button>
         {#each PART_STATUSES as s (s.key)}
           {#if counts[s.key] > 0 || filter === s.key}
@@ -262,16 +262,16 @@
 
       <div class="card table">
         <div class="row head">
-          <span>Część</span>
-          <span>Status</span>
-          <span class="r c-qty">Ilość</span>
-          <span class="r c-price">Cena</span>
-          <span class="r">Razem</span>
-          <span class="c-shop">Sklep</span>
+          <span>{t("Część")}</span>
+          <span>{t("Status")}</span>
+          <span class="r c-qty">{t("Ilość")}</span>
+          <span class="r c-price">{t("Cena")}</span>
+          <span class="r">{t("Razem")}</span>
+          <span class="c-shop">{t("Sklep")}</span>
         </div>
         {#each visible as p (p.path)}
           {@const st = partStatus(p)}
-          {@const t = total(p)}
+          {@const sum = total(p)}
           {@const sub = subtitle(p)}
           {@const url = linkOf(p)}
           <div
@@ -293,7 +293,7 @@
             </span>
             <span class="r num c-qty">{quantity(p)}</span>
             <span class="r num muted c-price">{unitPrice(p) === null ? "–" : formatMoney(unitPrice(p))}</span>
-            <span class="r num strong">{t === null ? "–" : formatMoney(t)}</span>
+            <span class="r num strong">{sum === null ? "–" : formatMoney(sum)}</span>
             <span class="shop c-shop">
               <span class="shop-name">{fieldStr(p, "shop") || ""}</span>
               {#if url}
@@ -301,7 +301,7 @@
                   href={url}
                   target="_blank"
                   rel="noreferrer"
-                  title="Otwórz link"
+                  title={t("Otwórz link")}
                   onclick={(e) => e.stopPropagation()}><Icon name="link" size={13} /></a
                 >
               {/if}
@@ -309,7 +309,7 @@
           </div>
         {:else}
           <p class="empty-row muted">
-            {parts.length === 0 ? "Brak części w tym regionie." : "Brak części z tym statusem."}
+            {parts.length === 0 ? t("Brak części w tym regionie.") : t("Brak części z tym statusem.")}
           </p>
         {/each}
       </div>
@@ -341,7 +341,7 @@
             </header>
             <div class="cards">
               {#each col as p (p.path)}
-                {@const t = total(p)}
+                {@const sum = total(p)}
                 <div
                   class="part-card"
                   class:selected={p.path === selectedPath}
@@ -360,7 +360,7 @@
                   <button class="card-btn" onclick={() => open(p)} oncontextmenu={(e) => openMenu(e, menuFor(p))}>
                     <span class="name-title">{p.title}</span>
                     <span class="card-meta">
-                      {#if t !== null}<span class="num">{formatMoney(t)}</span>{/if}
+                      {#if sum !== null}<span class="num">{formatMoney(sum)}</span>{/if}
                       {#if quantity(p) > 1}<span class="num">× {quantity(p)}</span>{/if}
                       {#if fieldStr(p, "shop")}<span>{fieldStr(p, "shop")}</span>{/if}
                     </span>

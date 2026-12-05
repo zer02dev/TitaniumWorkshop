@@ -5,7 +5,7 @@
   import Icon from "./Icon.svelte";
   import { trash } from "./saves.svelte";
   import { openMenu, type MenuEntry } from "./menu.svelte";
-  import { plural } from "./text";
+  import { compareText, errorText, t, tn } from "./i18n.svelte";
 
   let {
     project,
@@ -55,7 +55,7 @@
       loaded = true;
       if (!selectedPath || !l.some((c) => c.path === selectedPath)) selectedPath = l[0]?.path ?? null;
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -64,14 +64,14 @@
     try {
       return await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
   async function create() {
-    const c = await run(() => backend.createCanvas(project, region, "Nowa tablica"));
+    const c = await run(() => backend.createCanvas(project, region, t("Nowa tablica")));
     if (!c) return;
-    list = [...list.filter((x) => x.path !== c.path), c].sort((a, b) => a.title.localeCompare(b.title, "pl"));
+    list = [...list.filter((x) => x.path !== c.path), c].sort((a, b) => compareText(a.title, b.title));
     selectedPath = c.path;
     renaming = c.path;
     renameValue = c.title;
@@ -83,15 +83,15 @@
   }
 
   const menuFor = (c: CanvasInfo): MenuEntry[] => [
-    { label: "Otwórz", icon: "enter", run: () => (selectedPath = c.path) },
-    { label: "Zmień nazwę", icon: "pencil", run: () => startRename(c) },
+    { label: t("Otwórz"), icon: "enter", run: () => (selectedPath = c.path) },
+    { label: t("Zmień nazwę"), icon: "pencil", run: () => startRename(c) },
     "separator",
     {
-      label: "Przenieś do kosza",
+      label: t("Przenieś do kosza"),
       icon: "trash",
       danger: true,
-      confirm: `Przenieść tablicę „${c.title}” do kosza?`,
-      confirmLabel: "Przenieś",
+      confirm: t("Przenieść tablicę „{title}” do kosza?", { title: c.title }),
+      confirmLabel: t("Przenieś"),
       run: () => remove(c),
     },
   ];
@@ -102,7 +102,7 @@
     if (!title || title === c.title) return;
     const next = await run(() => backend.renameCanvas(c.path, title));
     if (!next) return;
-    list = list.map((x) => (x.path === c.path ? next : x)).sort((a, b) => a.title.localeCompare(b.title, "pl"));
+    list = list.map((x) => (x.path === c.path ? next : x)).sort((a, b) => compareText(a.title, b.title));
     if (selectedPath === c.path) selectedPath = next.path;
   }
 
@@ -118,8 +118,8 @@
   {#if !wide}
     <aside class="card list">
       <div class="list-head">
-        <span class="lh-title">Tablice</span>
-        <button class="btn primary add" title="Nowa tablica" onclick={create}><Icon name="plus" size={14} /></button>
+        <span class="lh-title">{t("Tablice")}</span>
+        <button class="btn primary add" title={t("Nowa tablica")} onclick={create}><Icon name="plus" size={14} /></button>
       </div>
       <div class="items">
         {#each list as c (c.path)}
@@ -138,10 +138,10 @@
               />
             {:else if confirmDelete === c.path}
               <span class="confirm small">
-                Usunąć „{c.title}”?
+                {t("Usunąć „{title}”?", { title: c.title })}
                 <span class="cb">
-                  <button class="btn danger" onclick={() => remove(c)}>Usuń</button>
-                  <button class="btn" onclick={() => (confirmDelete = null)}>Anuluj</button>
+                  <button class="btn danger" onclick={() => remove(c)}>{t("Usuń")}</button>
+                  <button class="btn" onclick={() => (confirmDelete = null)}>{t("Anuluj")}</button>
                 </span>
               </span>
             {:else}
@@ -150,24 +150,24 @@
                 onclick={() => (selectedPath = c.path)}
                 ondblclick={() => startRename(c)}
                 oncontextmenu={(e) => openMenu(e, menuFor(c))}
-                title="Kliknij dwukrotnie, żeby zmienić nazwę"
+                title={t("Kliknij dwukrotnie, żeby zmienić nazwę")}
               >
                 <span class="i-title">{c.title}</span>
-                <span class="i-meta small faint">{c.nodes} {plural(c.nodes, "element", "elementy", "elementów")}</span>
+                <span class="i-meta small faint">{tn(c.nodes, "{n} element|{n} elementy|{n} elementów")}</span>
               </button>
               <span class="i-actions">
-                <button class="icon-btn" title="Zmień nazwę" onclick={() => startRename(c)}>
+                <button class="icon-btn" title={t("Zmień nazwę")} onclick={() => startRename(c)}>
                   <Icon name="pencil" size={12} />
                 </button>
-                <button class="icon-btn" title="Usuń" onclick={() => (confirmDelete = c.path)}><Icon name="trash" size={12} /></button>
+                <button class="icon-btn" title={t("Usuń")} onclick={() => (confirmDelete = c.path)}><Icon name="trash" size={12} /></button>
               </span>
             {/if}
           </div>
         {:else}
-          {#if loaded}<p class="small muted empty">Brak tablic w tym regionie.</p>{/if}
+          {#if loaded}<p class="small muted empty">{t("Brak tablic w tym regionie.")}</p>{/if}
         {/each}
       </div>
-      <p class="small faint foot">Format JSON Canvas: tablice otworzysz też w Obsidianie.</p>
+      <p class="small faint foot">{t("Format JSON Canvas: tablice otworzysz też w Obsidianie.")}</p>
     </aside>
   {/if}
 
@@ -176,7 +176,7 @@
     {#if selected}
       <div class="board-head">
         <span class="b-title">{selected.title}</span>
-        <button class="icon-btn" title={wide ? "Pokaż listę tablic" : "Tablica na całą szerokość"} onclick={() => (wide = !wide)}>
+        <button class="icon-btn" title={wide ? t("Pokaż listę tablic") : t("Tablica na całą szerokość")} onclick={() => (wide = !wide)}>
           <Icon name={wide ? "collapse" : "expand"} size={14} />
         </button>
       </div>
@@ -189,10 +189,10 @@
       <div class="card placeholder muted">
         <span class="metal-badge"><Icon name="panel" size={16} /></span>
         <div>
-          <div class="ph-title">Brak tablic</div>
-          <div class="small">Moodboard, schemat elektryki, plan prac: karty, zdjęcia i strzałki na jednej tablicy.</div>
+          <div class="ph-title">{t("Brak tablic")}</div>
+          <div class="small">{t("Moodboard, schemat elektryki, plan prac: karty, zdjęcia i strzałki na jednej tablicy.")}</div>
         </div>
-        <button class="btn primary" onclick={create}><Icon name="plus" size={14} /> Nowa tablica</button>
+        <button class="btn primary" onclick={create}><Icon name="plus" size={14} /> {t("Nowa tablica")}</button>
       </div>
     {/if}
   </section>

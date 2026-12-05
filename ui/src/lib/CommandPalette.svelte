@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
   import { projectIcon, type IconName } from "./icons";
   import { TYPE_LABELS, fold } from "./wikilink";
+  import { t } from "./i18n.svelte";
 
   let {
     vault,
@@ -85,13 +86,15 @@
     const active = vault.projects.filter((p) => !p.archived);
 
     const commands: Item[] = [
-      { kind: "command", key: "new-project", label: "Nowy projekt", icon: "plus" },
+      { kind: "command", key: "new-project", get label() {
+        return t("Nowy projekt");
+      }, icon: "plus" },
       ...(currentProject
         ? [
             {
               kind: "command" as const,
               key: "new-region" as const,
-              label: `Nowy region w: ${projectTitle(currentProject)}`,
+              label: t("Nowy region w: {project}", { project: projectTitle(currentProject) }),
               icon: "plus" as IconName,
             },
           ]
@@ -159,14 +162,14 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="overlay" onclick={onclose}>
-  <div class="palette" onclick={(e) => e.stopPropagation()} role="dialog" aria-label="Szukaj" tabindex="-1">
+  <div class="palette" onclick={(e) => e.stopPropagation()} role="dialog" aria-label={t("Szukaj")} tabindex="-1">
     <div class="search">
       <Icon name="search" size={16} />
       <input
         bind:this={input}
         bind:value={query}
         onkeydown={onkey}
-        placeholder="Szukaj zadań, notatek, części, specyfikacji… albo wpisz polecenie"
+        placeholder={t("Szukaj zadań, notatek, części, specyfikacji… albo wpisz polecenie")}
       />
       <kbd>Esc</kbd>
     </div>
@@ -194,28 +197,28 @@
             </span>
           {:else if item.kind === "project"}
             <span class="ic"><Icon name={projectIcon(item.icon)} size={15} /></span>
-            <span class="main"><span class="t">{item.title}</span><span class="meta">Projekt</span></span>
+            <span class="main"><span class="t">{item.title}</span><span class="meta">{t("Projekt")}</span></span>
           {:else if item.kind === "region"}
             <span class="ic"><Icon name="panel" size={15} /></span>
             <span class="main">
               <span class="t">{item.title}</span>
-              <span class="meta">Region · {item.projectTitle}</span>
+              <span class="meta">{t("Region")} · {item.projectTitle}</span>
             </span>
           {:else}
             <span class="ic"><Icon name={item.icon} size={15} /></span>
-            <span class="main"><span class="t">{item.label}</span><span class="meta">Polecenie</span></span>
+            <span class="main"><span class="t">{item.label}</span><span class="meta">{t("Polecenie")}</span></span>
           {/if}
           {#if i === index}<span class="enter"><Icon name="enter" size={13} /></span>{/if}
         </button>
       {:else}
-        <div class="empty small muted">{query.trim() ? "Nic nie znaleziono." : "Zacznij pisać, żeby szukać."}</div>
+        <div class="empty small muted">{query.trim() ? t("Nic nie znaleziono.") : t("Zacznij pisać, żeby szukać.")}</div>
       {/each}
     </div>
 
     <div class="foot small faint">
-      <span><kbd>↑</kbd><kbd>↓</kbd> wybór</span>
-      <span><kbd>Enter</kbd> otwórz</span>
-      <span><kbd>⌘K</kbd> otwórz / zamknij</span>
+      <span><kbd>↑</kbd><kbd>↓</kbd> {t("wybór")}</span>
+      <span><kbd>Enter</kbd> {t("otwórz")}</span>
+      <span><kbd>⌘K</kbd> {t("otwórz / zamknij")}</span>
     </div>
   </div>
 </div>

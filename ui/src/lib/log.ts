@@ -7,6 +7,7 @@
 import type { ObjectData } from "./api";
 import { embeds, isImage } from "./files";
 import { toNumber } from "./plans";
+import { i18n, t } from "./i18n.svelte";
 
 export function today(): string {
   const d = new Date();
@@ -54,13 +55,16 @@ const MONTHS = [
   "listopad",
   "grudzień",
 ];
+const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS_SHORT_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS_SHORT = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
 const WEEKDAYS = ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"];
 
 export function monthLabel(iso: string): string {
-  if (!iso) return "Bez daty";
+  if (!iso) return t("Bez daty");
   const [y, m] = iso.split("-").map(Number);
-  return `${MONTHS[m - 1]} ${y}`;
+  return `${(i18n.lang === "en" ? MONTHS_EN : MONTHS)[m - 1]} ${y}`;
 }
 
 export function dayParts(iso: string): { day: string; month: string; weekday: string } {
@@ -68,13 +72,13 @@ export function dayParts(iso: string): { day: string; month: string; weekday: st
   const [y, m, d] = iso.split("-").map(Number);
   return {
     day: String(d),
-    month: MONTHS_SHORT[m - 1],
-    weekday: WEEKDAYS[new Date(y, m - 1, d).getDay()],
+    month: (i18n.lang === "en" ? MONTHS_SHORT_EN : MONTHS_SHORT)[m - 1],
+    weekday: (i18n.lang === "en" ? WEEKDAYS_EN : WEEKDAYS)[new Date(y, m - 1, d).getDay()],
   };
 }
 
 export function formatHours(h: number): string {
-  const s = Number.isInteger(h) ? String(h) : h.toFixed(1).replace(".", ",");
+  const s = Number.isInteger(h) ? String(h) : (i18n.lang === "en" ? h.toFixed(1) : h.toFixed(1).replace(".", ","));
   return `${s} h`;
 }
 

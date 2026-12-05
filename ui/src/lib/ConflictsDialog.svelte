@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
   import { settle } from "./saves.svelte";
   import type { Conflict, ConflictChoice, ConflictDetails, ConflictVersion } from "./sync";
+  import { errorText, t } from "./i18n.svelte";
 
   let {
     root,
@@ -47,7 +48,7 @@
     } catch (e) {
       if (id !== currentId) return;
       details = null;
-      loadError = String(e);
+      loadError = errorText(e);
     }
   }
 
@@ -84,7 +85,7 @@
       merged = null;
       await onchange();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
       // Ręcznie połączona treść zostaje, zmieniają się tylko pokazane wersje.
       await load(shown.id);
     } finally {
@@ -93,17 +94,25 @@
   }
 
   const KINDS = {
-    edited: "Plik zmieniono na dwóch urządzeniach i nie udało się połączyć zmian.",
-    deleted_here: "Na jednym urządzeniu plik usunięto, a na innym zmieniono. Zmieniona wersja została zachowana.",
-    deleted_there: "Na jednym urządzeniu plik usunięto, a na innym zmieniono. Zmieniona wersja została zachowana.",
-    unknown: "Ten konflikt zapisała nowsza wersja aplikacji.",
+    get edited() {
+        return t("Plik zmieniono na dwóch urządzeniach i nie udało się połączyć zmian.");
+      },
+    get deleted_here() {
+      return t("Na jednym urządzeniu plik usunięto, a na innym zmieniono. Zmieniona wersja została zachowana.");
+    },
+    get deleted_there() {
+      return t("Na jednym urządzeniu plik usunięto, a na innym zmieniono. Zmieniona wersja została zachowana.");
+    },
+    get unknown() {
+        return t("Ten konflikt zapisała nowsza wersja aplikacji.");
+      },
   };
 
-  const nameOf = (c: Conflict) => c.info?.path.split("/").pop() ?? "Nieznany plik";
+  const nameOf = (c: Conflict) => c.info?.path.split("/").pop() ?? t("Nieznany plik");
   const show = (v: ConflictVersion | null) =>
     !v
-      ? "(pliku nie ma)"
-      : (v.text ?? `Podgląd niedostępny: plik jest za duży albo nie jest tekstem (${Math.ceil(v.size / 1000)} kB)`);
+      ? t("(pliku nie ma)")
+      : (v.text ?? t("Podgląd niedostępny: plik jest za duży albo nie jest tekstem ({size} kB)", { size: Math.ceil(v.size / 1000) }));
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && merged === null && onclose()} />
@@ -111,11 +120,11 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="overlay" onclick={() => merged === null && onclose()}>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
-  <div class="dialog" role="dialog" aria-label="Konflikty" onclick={(e) => e.stopPropagation()}>
+  <div class="dialog" role="dialog" aria-label={t("Konflikty")} onclick={(e) => e.stopPropagation()}>
     <div class="row">
-      <span class="title">Konflikty</span>
+      <span class="title">{t("Konflikty")}</span>
       <span class="spacer"></span>
-      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={14} /></button>
+      <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={14} /></button>
     </div>
 
     {#if conflicts.length > 1}
@@ -133,51 +142,51 @@
     {/if}
 
     {#if !selected}
-      <p>Wszystkie konflikty są rozwiązane.</p>
+      <p>{t("Wszystkie konflikty są rozwiązane.")}</p>
     {:else if loadError}
       <p class="warn"><Icon name="warning" size={13} /> {loadError}</p>
     {:else if !details}
-      <p class="muted">Wczytywanie…</p>
+      <p class="muted">{t("Wczytywanie…")}</p>
     {:else}
       <div>
         <p>{KINDS[details.info.kind]}</p>
         <p class="small muted"><code>{details.info.path}</code></p>
-        {#if details.info.reason}<p class="small muted">Powód: {details.info.reason}</p>{/if}
+        {#if details.info.reason}<p class="small muted">{t("Powód: {reason}", { reason: errorText(details.info.reason) })}</p>{/if}
       </div>
 
       {#if !deletion && details.others.length === 0}
-        <p class="small muted">Druga wersja jeszcze się pobiera.</p>
+        <p class="small muted">{t("Druga wersja jeszcze się pobiera.")}</p>
       {/if}
       {#if details.others.length > 1}
         <div class="row">
           {#each details.others as o, i (o.file)}
-            <button class="btn" class:active={o === other} onclick={() => (otherIndex = i)}>Wersja {i + 1}</button>
+            <button class="btn" class:active={o === other} onclick={() => (otherIndex = i)}>{t("Wersja {n}", { n: i + 1 })}</button>
           {/each}
         </div>
       {/if}
 
       <div class="compare" class:single={!other}>
         <div class="version">
-          <span class="small muted">Obecny plik</span>
+          <span class="small muted">{t("Obecny plik")}</span>
           <pre class:faint={!details.current}>{show(details.current)}</pre>
         </div>
         {#if other}
           <div class="version">
-            <span class="small muted">Druga wersja</span>
+            <span class="small muted">{t("Druga wersja")}</span>
             <pre>{show(other)}</pre>
           </div>
         {/if}
       </div>
       {#if details.base?.text}
         <details>
-          <summary class="small">Wersja sprzed zmian</summary>
+          <summary class="small">{t("Wersja sprzed zmian")}</summary>
           <pre class="base">{details.base.text}</pre>
         </details>
       {/if}
 
       {#if merged !== null}
         <label class="version">
-          <span class="small muted">Połączona treść. Zastąpi obecny plik, a pola id i type muszą zostać bez zmian.</span>
+          <span class="small muted">{t("Połączona treść. Zastąpi obecny plik, a pola id i type muszą zostać bez zmian.")}</span>
           <textarea class="input" rows="10" spellcheck="false" bind:value={merged} disabled={busy}></textarea>
         </label>
       {/if}
@@ -187,40 +196,40 @@
       <div class="row">
         {#if merged !== null}
           <span class="spacer"></span>
-          <button class="btn" disabled={busy} onclick={() => ((merged = null), load(selected.id))}>Anuluj edycję</button>
+          <button class="btn" disabled={busy} onclick={() => ((merged = null), load(selected.id))}>{t("Anuluj edycję")}</button>
           <button
             class="btn primary"
             disabled={!ready}
-            onclick={() => merged !== null && resolve({ choice: "text", text: merged })}>Zapisz połączoną</button
+            onclick={() => merged !== null && resolve({ choice: "text", text: merged })}>{t("Zapisz połączoną")}</button
           >
         {:else if confirmDelete}
-          <span>{details.current ? "Usunąć ten plik? Trafi do kosza vaulta." : "Zakończyć konflikt bez przywracania pliku?"}</span>
-          <button class="btn danger" disabled={!ready} onclick={() => resolve({ choice: "delete" })}>Usuń</button>
-          <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+          <span>{details.current ? t("Usunąć ten plik? Trafi do kosza vaulta.") : t("Zakończyć konflikt bez przywracania pliku?")}</span>
+          <button class="btn danger" disabled={!ready} onclick={() => resolve({ choice: "delete" })}>{t("Usuń")}</button>
+          <button class="btn" onclick={() => (confirmDelete = false)}>{t("Anuluj")}</button>
         {:else}
           {#if deletion}
-            <button class="btn" disabled={!ready} onclick={() => (confirmDelete = true)}>Usuń plik…</button>
+            <button class="btn" disabled={!ready} onclick={() => (confirmDelete = true)}>{t("Usuń plik…")}</button>
           {/if}
           <span class="spacer"></span>
           {#if editable !== null && other}
-            <button class="btn" disabled={!ready} onclick={() => (merged = editable)}>Połącz ręcznie…</button>
+            <button class="btn" disabled={!ready} onclick={() => (merged = editable)}>{t("Połącz ręcznie…")}</button>
           {/if}
           {#if details.can_keep_both}
-            <button class="btn" disabled={!ready} onclick={() => resolve({ choice: "keep_both" })}>Zachowaj obie</button>
+            <button class="btn" disabled={!ready} onclick={() => resolve({ choice: "keep_both" })}>{t("Zachowaj obie")}</button>
           {/if}
           {#if other}
             <button class="btn" disabled={!ready} onclick={() => resolve({ choice: "other", file: other.file })}>
-              Użyj drugiej wersji
+              {t("Użyj drugiej wersji")}
             </button>
           {/if}
           {#if details.current}
             <button class="btn primary" disabled={!ready} onclick={() => resolve({ choice: "current" })}>
-              Zostaw obecny plik
+              {t("Zostaw obecny plik")}
             </button>
           {/if}
         {/if}
       </div>
-      <p class="small faint">Niewybrane wersje trafią do kosza vaulta. Decyzja zsynchronizuje się z innymi urządzeniami.</p>
+      <p class="small faint">{t("Niewybrane wersje trafią do kosza vaulta. Decyzja zsynchronizuje się z innymi urządzeniami.")}</p>
     {/if}
   </div>
 </div>
