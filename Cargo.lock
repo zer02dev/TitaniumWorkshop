@@ -5009,7 +5009,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "titanium-client"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "getrandom 0.4.3",
  "reqwest",
@@ -5024,7 +5024,7 @@ dependencies = [
 
 [[package]]
 name = "titanium-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -5038,7 +5038,7 @@ dependencies = [
 
 [[package]]
 name = "titanium-mcp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -5049,7 +5049,7 @@ dependencies = [
 
 [[package]]
 name = "titanium-server"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "futures-util",
@@ -5072,7 +5072,7 @@ dependencies = [
 
 [[package]]
 name = "titanium-sync"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -5089,7 +5089,7 @@ dependencies = [
 
 [[package]]
 name = "titanium-workshop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "keyring",
  "notify-debouncer-mini",
