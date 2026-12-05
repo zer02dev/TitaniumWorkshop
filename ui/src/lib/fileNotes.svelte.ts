@@ -4,6 +4,7 @@ import { onDestroy } from "svelte";
 import { backend, type ObjectData, type ObjectPatch } from "./api";
 import { newId } from "./canvas";
 import { applied, baseOf, isHeld, registerEditor, saveObject, unsaved } from "./saves.svelte";
+import { errorText, t } from "./i18n.svelte";
 
 interface Item {
   /** Unikalny na liście (także gdy plik ma kilka opisów). */
@@ -52,7 +53,7 @@ const round = (v: number) => Math.round(clamp(v) * 10000) / 10000;
 function rawList(note: ObjectData, name: ListName): unknown[] {
   const value = note.fields[name] ?? [];
   // Nieznanego zapisu nie ruszamy, żeby niczego nie skasować.
-  if (!Array.isArray(value)) throw new Error(`Pole „${name}” w pliku ${note.path} nie jest listą`);
+  if (!Array.isArray(value)) throw new Error(t("Pole „{name}” w pliku {path} nie jest listą", { name, path: note.path }));
   return value;
 }
 
@@ -120,7 +121,7 @@ export function createFileNotes(path: string, get: () => ObjectData[], onsaved: 
   );
 
   function save(note: ObjectData, patch: ObjectPatch) {
-    if (unsaved.root !== root) throw new Error("Otwarto inny vault, więc zmiana nie została zapisana");
+    if (unsaved.root !== root) throw new Error(t("Otwarto inny vault, więc zmiana nie została zapisana"));
     saveObject(note.path, patch, baseOf(note, patch)).then((saved) => saved && onsaved(saved));
     last.set(note.path, applied(note, patch));
     revision++;
@@ -145,7 +146,7 @@ export function createFileNotes(path: string, get: () => ObjectData[], onsaved: 
       save(note, change(note));
       return note;
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
       return null;
     }
   }

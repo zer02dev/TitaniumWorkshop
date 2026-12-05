@@ -32,7 +32,7 @@
   <img src=".github/assets/screenshots/overview.webp" alt="Project overview: assumptions, modules, budget and regions of an example car build" width="900" />
 </p>
 
-> **Status:** alpha. The app and sync are in daily use, but expect rough edges. Your data stays in plain Markdown files that you can always open without the app. The interface is in Polish for now; English is on the roadmap.
+> **Status:** alpha. The app and sync are in daily use, but expect rough edges. Your data stays in plain Markdown files that you can always open without the app. The interface is in English and Polish: it follows your system language, and you can change it in Settings.
 
 ## Download
 
@@ -218,7 +218,7 @@ plan: '[[turbo-vs-supercharger]]'
 
 The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every object type and field. It is also what an AI assistant should read before editing a vault.
 
-> The interface and the sample data are currently in Polish. English localisation is planned.
+> The sample data is in Polish, and so are the status values in the file format (such as `do-zrobienia`). The app shows them in your interface language.
 
 ## Roadmap
 
@@ -237,7 +237,6 @@ The sample vault's [`AGENTS.md`](examples/vault/AGENTS.md) documents every objec
 - [x] Region categories for different kinds of projects
 - [ ] Mobile companion for quick capture and photos
 - [ ] Custom object types and project templates
-- [ ] English localisation
 
 ## Contributing
 

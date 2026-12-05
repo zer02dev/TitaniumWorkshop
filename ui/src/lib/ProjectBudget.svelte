@@ -6,6 +6,7 @@
   import { budgetTotals, findLimit, type BudgetTotals } from "./budget";
   import { formatMoney } from "./plans";
   import { baseOf, saveObject } from "./saves.svelte";
+  import { errorText, t } from "./i18n.svelte";
 
   let {
     project,
@@ -50,16 +51,16 @@
       perRegion = results;
       assumptions = as;
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
   async function setLimit(value: number) {
-    const title = `Budżet całkowity ${formatMoney(value)}`;
+    const title = t("Budżet całkowity {amount}", { amount: formatMoney(value) });
     try {
       if (limit) {
-        const t = limit.obj.title.startsWith("Budżet") ? title : undefined;
-        const patch = { title: t, fields: { budget: value } };
+        const renamed = /^(Budżet|Total budget)\b/.test(limit.obj.title) ? title : undefined;
+        const patch = { title: renamed, fields: { budget: value } };
         await saveObject(limit.obj.path, patch, baseOf(limit.obj, patch));
       } else {
         const a = await backend.createProject(project, "assumption", title, "aktywne");
@@ -67,18 +68,18 @@
       }
       await load(project, regions);
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 </script>
 
 <section class="card budget">
   <div class="card-header">
-    <Icon name="expense" size={14} /> Budżet projektu
-    <span class="count num">{formatMoney(all.spent) || formatMoney(0)} wydane</span>
+    <Icon name="expense" size={14} /> {t("Budżet projektu")}
+    <span class="count num">{t("{amount} wydane", { amount: formatMoney(all.spent) || formatMoney(0) })}</span>
   </div>
   <div class="body">
-    <LimitBar spent={all.spent} toBuy={all.toBuy} limit={limit?.value ?? null} label="Limit projektu" onsetlimit={setLimit} />
+    <LimitBar spent={all.spent} toBuy={all.toBuy} limit={limit?.value ?? null} label={t("Limit projektu")} onsetlimit={setLimit} />
     {#if error}<p class="small error">{error}</p>{/if}
     {#if perRegion.some((r) => r.totals.forecast > 0)}
       <div class="regions">
@@ -94,8 +95,8 @@
         {/each}
       </div>
       <div class="legend small muted">
-        <span><span class="dot spent"></span> wydane</span>
-        <span><span class="dot planned"></span> części do kupienia</span>
+        <span><span class="dot spent"></span> {t("wydane")}</span>
+        <span><span class="dot planned"></span> {t("części do kupienia")}</span>
       </div>
     {/if}
   </div>

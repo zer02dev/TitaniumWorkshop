@@ -3,7 +3,7 @@
   // albo wszystkie projekty w archiwum).
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
-  import { plural } from "./text";
+  import { t, tn } from "./i18n.svelte";
 
   let {
     archivedCount = 0,
@@ -20,18 +20,30 @@
   const STEPS: { icon: IconName; title: string; text: string }[] = [
     {
       icon: "project",
-      title: "Projekt, regiony, moduły",
-      text: "Auto dzielisz na regiony (silnik, zawieszenie…). Każdy ma zadania, notatki, plany, części, dziennik, specyfikacje, budżet i tablice.",
+      get title() {
+        return t("Projekt, regiony, moduły");
+      },
+      get text() {
+        return t("Auto dzielisz na regiony (silnik, zawieszenie…). Każdy ma zadania, notatki, plany, części, dziennik, specyfikacje, budżet i tablice.");
+      },
     },
     {
       icon: "assumption",
-      title: "Założenia na początku",
-      text: "Cele, ograniczenia i decyzje z uzasadnieniem. Zmiana założenia zostawia poprzednią wersję w historii.",
+      get title() {
+        return t("Założenia na początku");
+      },
+      get text() {
+        return t("Cele, ograniczenia i decyzje z uzasadnieniem. Zmiana założenia zostawia poprzednią wersję w historii.");
+      },
     },
     {
       icon: "folder",
-      title: "Twoje pliki",
-      text: "Wszystko to zwykłe pliki Markdown w Twoim folderze: otworzysz je w Obsidianie, zsynchronizujesz przez iCloud i dasz dostęp swojemu AI.",
+      get title() {
+        return t("Twoje pliki");
+      },
+      get text() {
+        return t("Wszystko to zwykłe pliki Markdown w Twoim folderze: otworzysz je w Obsidianie, zsynchronizujesz przez iCloud i dasz dostęp swojemu AI.");
+      },
     },
   ];
 </script>
@@ -39,26 +51,27 @@
 <div class="welcome">
   <div class="hero">
     <img class="logo" src="/logo.svg" alt="" width="64" height="64" />
-    <h1>Witaj w TitaniumWorkshop</h1>
+    <h1>{t("Witaj w TitaniumWorkshop")}</h1>
     <p class="lead">
-      Planuj, buduj i dokumentuj swój projekt w jednym miejscu: od pierwszego pomysłu po ostatnią dokręconą śrubę.
+      {t("Planuj, buduj i dokumentuj swój projekt w jednym miejscu: od pierwszego pomysłu po ostatnią dokręconą śrubę.")}
     </p>
     <div class="actions">
       <button class="btn primary big" onclick={onnewproject}>
-        <Icon name="plus" size={16} /> Utwórz pierwszy projekt
+        <Icon name="plus" size={16} /> {t("Utwórz pierwszy projekt")}
       </button>
       {#if archivedCount > 0}
         <button class="btn big" onclick={onshowarchive}>
           <Icon name="archive" size={15} />
-          Pokaż zarchiwizowane ({archivedCount})
+          {t("Pokaż zarchiwizowane ({n})", { n: archivedCount })}
         </button>
       {/if}
     </div>
     {#if archivedCount > 0}
       <p class="small muted">
-        Masz {archivedCount}
-        {plural(archivedCount, "zarchiwizowany projekt", "zarchiwizowane projekty", "zarchiwizowanych projektów")}:
-        możesz {archivedCount === 1 ? "go" : "je"} przywrócić z sekcji „Zarchiwizowane” w pasku bocznym.
+        {tn(
+          archivedCount,
+          "Masz {n} zarchiwizowany projekt: możesz go przywrócić z sekcji „Zarchiwizowane” w pasku bocznym.|Masz {n} zarchiwizowane projekty: możesz je przywrócić z sekcji „Zarchiwizowane” w pasku bocznym.|Masz {n} zarchiwizowanych projektów: możesz je przywrócić z sekcji „Zarchiwizowane” w pasku bocznym.",
+        )}
       </p>
     {/if}
   </div>
@@ -77,7 +90,7 @@
   </div>
 
   <p class="foot small faint">
-    <Icon name="folder" size={12} /> Vault: {vaultName} · <kbd>⌘K</kbd> szukaj i polecenia
+    <Icon name="folder" size={12} /> Vault: {vaultName} · <kbd>⌘K</kbd> {t("szukaj i polecenia")}
   </p>
 </div>
 

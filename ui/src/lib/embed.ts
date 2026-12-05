@@ -4,6 +4,7 @@
 import { Node } from "@tiptap/core";
 import { iconSvg } from "./icons";
 import { PREVIEW, fileName, fileUrl, isImage, openLightbox, smallUrl } from "./files";
+import { t } from "./i18n.svelte";
 
 const EMBED_RE = /^!\[\[([^\]|\n]+?)(?:\|([^\]\n]+?))?\]\]/;
 
@@ -72,7 +73,7 @@ export const Embed = Node.create({
         dom.className = "embed embed-image";
         const img = document.createElement("img");
         img.alt = fileName(target);
-        img.title = `${fileName(target)} · kliknij, żeby powiększyć`;
+        img.title = `${fileName(target)} · ${t("kliknij, żeby powiększyć")}`;
         img.draggable = false;
         img.decoding = "sync";
         const width = Number(node.attrs.alias);
@@ -82,7 +83,7 @@ export const Embed = Node.create({
           (url) => (img.src = url),
           () => {
             dom.classList.add("missing");
-            dom.textContent = `Brak pliku: ${fileName(target)}`;
+            dom.textContent = t("Brak pliku: {name}", { name: fileName(target) });
           },
         );
         img.addEventListener("click", () => openLightbox(target));
@@ -92,7 +93,7 @@ export const Embed = Node.create({
         const label = document.createElement("span");
         label.textContent = fileName(target);
         dom.appendChild(label);
-        dom.title = "Otwórz plik";
+        dom.title = t("Otwórz plik");
         dom.addEventListener("click", async () => {
           try {
             window.open(await fileUrl(target), "_blank");

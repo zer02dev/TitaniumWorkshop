@@ -6,9 +6,10 @@
   import Icon from "./Icon.svelte";
   import { objectMenu, openMenu } from "./menu.svelte";
   import { baseOf, saveObject, settle, trash } from "./saves.svelte";
-  import { KIND_LABELS, isActive, kindOf, sortAssumptions } from "./assumptions";
+  import { STATUSES, isActive, kindLabel, kindOf, sortAssumptions } from "./assumptions";
   import { formatMoney, linkSlug, toNumber } from "./plans";
   import { follow, replaceSaved, upsert } from "./text";
+  import { errorText, i18n, t } from "./i18n.svelte";
 
   let {
     project,
@@ -67,7 +68,7 @@
       items = list;
       applyFocus();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -76,7 +77,7 @@
     try {
       return await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -90,7 +91,7 @@
   }
 
   async function add() {
-    const a = await createAssumption("Nowe założenie", { kind: "cel" });
+    const a = await createAssumption(t("Nowe założenie"), { kind: "cel" });
     if (!a) return;
     items = upsert(items, a);
     focusNew = true;
@@ -161,9 +162,9 @@
 <section class="card">
   <div class="card-header">
     <Icon name="assumption" size={14} />
-    Założenia {region ? "regionu" : "projektu"}
+    {region ? t("Założenia regionu") : t("Założenia projektu")}
     <span class="count num">{active.length}</span>
-    <button class="add" onclick={add} title="Dodaj założenie"><Icon name="plus" size={13} /> Dodaj</button>
+    <button class="add" onclick={add} title={t("Dodaj założenie")}><Icon name="plus" size={13} /> {t("Dodaj")}</button>
   </div>
 
   {#if error}<p class="error small">{error}</p>{/if}
@@ -176,25 +177,25 @@
       onclick={() => open(a)}
       oncontextmenu={(e) => openMenu(e, menuFor(a))}
     >
-      <span class="kind"><span class="tag">{KIND_LABELS[kindOf(a)] ?? kindOf(a)}</span></span>
+      <span class="kind"><span class="tag">{kindLabel(kindOf(a))}</span></span>
       <span class="title">{a.title}</span>
-      {#if b !== null}<span class="meta small num">limit {formatMoney(b)}</span>{/if}
+      {#if b !== null}<span class="meta small num">{t("limit {amount}", { amount: formatMoney(b) })}</span>{/if}
       <span class="chev faint"><Icon name="chevron" size={12} /></span>
     </button>
   {:else}
-    <p class="empty-row muted">Brak założeń. Zapisz cele, ograniczenia i decyzje: kliknij „Dodaj”.</p>
+    <p class="empty-row muted">{t("Brak założeń. Zapisz cele, ograniczenia i decyzje: kliknij „Dodaj”.")}</p>
   {/each}
 
   {#if inactive.length > 0}
     <button class="toggle small muted" onclick={() => (showInactive = !showInactive)}>
-      {showInactive ? "Ukryj" : "Pokaż"} nieaktywne ({inactive.length})
+      {showInactive ? t("Ukryj nieaktywne ({n})", { n: inactive.length }) : t("Pokaż nieaktywne ({n})", { n: inactive.length })}
     </button>
     {#if showInactive}
       {#each inactive as a (a.path)}
         <button class="assumption inactive" onclick={() => open(a)} oncontextmenu={(e) => openMenu(e, menuFor(a))}>
-          <span class="kind"><span class="tag">{KIND_LABELS[kindOf(a)] ?? kindOf(a)}</span></span>
+          <span class="kind"><span class="tag">{kindLabel(kindOf(a))}</span></span>
           <span class="title">{a.title}</span>
-          <span class="meta small">{a.status}</span>
+          <span class="meta small">{STATUSES.find((s) => s.key === a.status)?.label ?? a.status}</span>
           <span class="chev faint"><Icon name="chevron" size={12} /></span>
         </button>
       {/each}

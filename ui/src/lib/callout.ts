@@ -9,6 +9,7 @@
 import { Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { iconSvg, type IconName } from "./icons";
+import { t } from "./i18n.svelte";
 
 export interface CalloutKind {
   type: string;
@@ -20,13 +21,13 @@ export interface CalloutKind {
 
 /** Typy do wyboru w edytorze (kolejność menu). */
 export const CALLOUT_KINDS: CalloutKind[] = [
-  { type: "warning", label: "Uwaga", icon: "warning", tone: "amber" },
-  { type: "danger", label: "Niebezpieczeństwo", icon: "danger", tone: "red" },
-  { type: "tip", label: "Wskazówka", icon: "tip", tone: "green" },
-  { type: "info", label: "Info", icon: "info", tone: "blue" },
-  { type: "question", label: "Do sprawdzenia", icon: "question", tone: "amber" },
-  { type: "success", label: "Zrobione", icon: "success", tone: "green" },
-  { type: "note", label: "Notatka", icon: "note", tone: "blue" },
+  { type: "warning", get label() { return t("Uwaga"); }, icon: "warning", tone: "amber" },
+  { type: "danger", get label() { return t("Niebezpieczeństwo"); }, icon: "danger", tone: "red" },
+  { type: "tip", get label() { return t("Wskazówka"); }, icon: "tip", tone: "green" },
+  { type: "info", get label() { return t("Info"); }, icon: "info", tone: "blue" },
+  { type: "question", get label() { return t("Do sprawdzenia"); }, icon: "question", tone: "amber" },
+  { type: "success", get label() { return t("Zrobione"); }, icon: "success", tone: "green" },
+  { type: "note", get label() { return t("Notatka"); }, icon: "note", tone: "blue" },
 ];
 
 /** Aliasy z Obsidiana: rysujemy je jak typ bazowy, ale zapisujemy oryginał. */
@@ -205,7 +206,7 @@ export const Callout = Node.create({
       // Przycisk typu: ikona (+ nazwa typu, gdy brak tytułu) + strzałka.
       const typeBtn = el("button", "callout-typebtn");
       typeBtn.type = "button";
-      typeBtn.title = "Zmień rodzaj ramki";
+      typeBtn.title = t("Zmień rodzaj ramki");
       const icon = el("span", "callout-icon");
       const typeLabel = el("span", "callout-typelabel");
       const chevron = el("span", "callout-chevron");
@@ -213,12 +214,12 @@ export const Callout = Node.create({
       typeBtn.append(icon, typeLabel, chevron);
 
       const titleText = el("span", "callout-titletext");
-      titleText.title = "Kliknij, żeby zmienić tytuł";
+      titleText.title = t("Kliknij, żeby zmienić tytuł");
       const titleInput = el("input", "callout-titleinput");
-      titleInput.placeholder = "Tytuł ramki";
+      titleInput.placeholder = t("Tytuł ramki");
       const addTitle = el("button", "callout-addtitle");
       addTitle.type = "button";
-      addTitle.textContent = "+ tytuł";
+      addTitle.textContent = t("+ tytuł");
 
       const menu = el("div", "callout-menu");
 

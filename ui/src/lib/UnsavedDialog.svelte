@@ -3,8 +3,8 @@
   import { isConflict, type ObjectData } from "./api";
   import Icon from "./Icon.svelte";
   import { parseCanvas } from "./canvas";
-  import { plural } from "./text";
   import { applyDraft, currentDrafts, discardDraft, draftAsCopy, readDisk, unsaved, type Draft } from "./saves.svelte";
+  import { errorText, t, tn } from "./i18n.svelte";
 
   let { version, onclose }: { version: number; onclose: () => void } = $props();
 
@@ -41,21 +41,22 @@
     } catch (e) {
       if (d.id !== draft?.id) return;
       disk = null;
-      diskError = String(e);
+      diskError = errorText(e);
     }
     diskFor = d.id;
   }
 
-  const FIELD_LABELS: Record<string, string> = { title: "Tytuł", status: "Status", body: "Treść" };
+  const fieldLabel = (key: "title" | "status" | "body") =>
+    key === "title" ? t("Tytuł") : key === "status" ? t("Status") : t("Treść");
 
   const text = (v: unknown) =>
-    v === null || v === undefined || v === "" ? "(puste)" : typeof v === "string" ? v.trim() : JSON.stringify(v, null, 2);
+    v === null || v === undefined || v === "" ? t("(puste)") : typeof v === "string" ? v.trim() : JSON.stringify(v, null, 2);
 
   function canvasText(source: string): string {
     try {
       const doc = parseCanvas(source);
-      const head = `${doc.nodes.length} ${plural(doc.nodes.length, "element", "elementy", "elementów")}, ${doc.edges.length} ${plural(doc.edges.length, "strzałka", "strzałki", "strzałek")}`;
-      const items = doc.nodes.map((n) => `- ${(n.text || n.label || n.file || n.url || "(pusta karta)").slice(0, 200)}`);
+      const head = `${tn(doc.nodes.length, "{n} element|{n} elementy|{n} elementów")}, ${tn(doc.edges.length, "{n} strzałka|{n} strzałki|{n} strzałek")}`;
+      const items = doc.nodes.map((n) => `- ${(n.text || n.label || n.file || n.url || t("(pusta karta)")).slice(0, 200)}`);
       return [head, "", ...items].join("\n");
     } catch {
       return source;
@@ -68,17 +69,17 @@
     const ready = disk !== null && diskFor === draft.id;
     if (draft.kind === "canvas") {
       return [
-        { label: "Tablica", mine: canvasText(draft.content), file: ready && typeof disk === "string" ? canvasText(disk) : null },
+        { label: t("Tablica"), mine: canvasText(draft.content), file: ready && typeof disk === "string" ? canvasText(disk) : null },
       ];
     }
     if (draft.kind === "text") {
-      return [{ label: "Tekst", mine: draft.content, file: ready && typeof disk === "string" ? disk : null }];
+      return [{ label: t("Tekst"), mine: draft.content, file: ready && typeof disk === "string" ? disk : null }];
     }
     const obj = ready && typeof disk === "object" ? disk : null;
     const { patch } = draft;
     const out: { label: string; mine: string; file: string | null }[] = [];
     for (const key of ["title", "status", "body"] as const) {
-      if (patch[key] !== undefined) out.push({ label: FIELD_LABELS[key], mine: text(patch[key]), file: obj && text(obj[key]) });
+      if (patch[key] !== undefined) out.push({ label: fieldLabel(key), mine: text(patch[key]), file: obj && text(obj[key]) });
     }
     for (const [key, value] of Object.entries(patch.fields ?? {})) {
       out.push({ label: key, mine: text(value), file: obj && text(obj.fields[key]) });
@@ -95,7 +96,7 @@
     try {
       await fn();
     } catch (e) {
-      error = isConflict(e) ? "Plik znowu się zmienił. Porównaj wersje jeszcze raz." : String(e);
+      error = isConflict(e) ? t("Plik znowu się zmienił. Porównaj wersje jeszcze raz.") : errorText(e);
       if (current) await loadDisk(current);
     } finally {
       busy = false;
@@ -114,7 +115,7 @@
       await navigator.clipboard.writeText(mine);
       copied = true;
     } catch (e) {
-      error = `Nie udało się skopiować: ${e}`;
+      error = t("Nie udało się skopiować: {error}", { error: errorText(e) });
     }
   }
 </script>
@@ -124,10 +125,10 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="overlay" onclick={onclose}>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
-  <div class="dialog" role="dialog" aria-label="Niezapisane zmiany" onclick={(e) => e.stopPropagation()}>
+  <div class="dialog" role="dialog" aria-label={t("Niezapisane zmiany")} onclick={(e) => e.stopPropagation()}>
     <div class="head">
-      <span class="title">Niezapisane zmiany</span>
-      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={14} /></button>
+      <span class="title">{t("Niezapisane zmiany")}</span>
+      <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={14} /></button>
     </div>
 
     {#if drafts.length > 1}
@@ -142,8 +143,8 @@
       <div>
         <p>
           {draft.conflict
-            ? "Ten plik zmienił się w innym miejscu podczas Twojej edycji. Wybierz, którą wersję zachować."
-            : "Nie udało się zapisać tej zmiany. Możesz spróbować ponownie."}
+            ? t("Ten plik zmienił się w innym miejscu podczas Twojej edycji. Wybierz, którą wersję zachować.")
+            : t("Nie udało się zapisać tej zmiany. Możesz spróbować ponownie.")}
         </p>
         <p class="small muted"><code>{draft.path}</code></p>
         {#if !draft.conflict}<p class="small muted">{draft.error}</p>{/if}
@@ -151,19 +152,19 @@
 
       {#if !unsaved.persisted}
         <p class="small warn">
-          <Icon name="warning" size={13} /> Ta zmiana jest tylko w pamięci aplikacji. Skopiuj ją przed zamknięciem.
+          <Icon name="warning" size={13} /> {t("Ta zmiana jest tylko w pamięci aplikacji. Skopiuj ją przed zamknięciem.")}
         </p>
       {/if}
 
       <div class="compare">
         {#each rows as r (r.label)}
           <div class="version">
-            <span class="small muted">{r.label}: Twoja wersja</span>
+            <span class="small muted">{t("{label}: Twoja wersja", { label: r.label })}</span>
             <pre>{r.mine}</pre>
           </div>
           <div class="version">
-            <span class="small muted">{r.label}: w pliku</span>
-            <pre class:faint={r.file === null}>{r.file ?? (diskError ? `Nie można odczytać pliku: ${diskError}` : "Wczytywanie…")}</pre>
+            <span class="small muted">{t("{label}: w pliku", { label: r.label })}</span>
+            <pre class:faint={r.file === null}>{r.file ?? (diskError ? t("Nie można odczytać pliku: {error}", { error: errorText(diskError) }) : t("Wczytywanie…"))}</pre>
           </div>
         {/each}
       </div>
@@ -171,17 +172,17 @@
       {#if error}<p class="small warn"><Icon name="warning" size={13} /> {error}</p>{/if}
 
       <div class="actions">
-        <button class="btn" onclick={copyMine}><Icon name="copy" size={13} /> {copied ? "Skopiowano" : "Kopiuj moją"}</button>
+        <button class="btn" onclick={copyMine}><Icon name="copy" size={13} /> {copied ? t("Skopiowano") : t("Kopiuj moją")}</button>
         <span class="spacer"></span>
         {#if confirmDiscard}
-          <span class="small">Odrzucić Twoją wersję?</span>
-          <button class="btn danger" disabled={busy} onclick={() => discardDraft(draft.id)}>Odrzuć</button>
-          <button class="btn" onclick={() => (confirmDiscard = false)}>Anuluj</button>
+          <span class="small">{t("Odrzucić Twoją wersję?")}</span>
+          <button class="btn danger" disabled={busy} onclick={() => discardDraft(draft.id)}>{t("Odrzuć")}</button>
+          <button class="btn" onclick={() => (confirmDiscard = false)}>{t("Anuluj")}</button>
         {:else}
-          <button class="btn" disabled={busy} onclick={() => (confirmDiscard = true)}>Zostaw wersję z pliku</button>
+          <button class="btn" disabled={busy} onclick={() => (confirmDiscard = true)}>{t("Zostaw wersję z pliku")}</button>
           {#if draft.kind !== "object"}
             <button class="btn" disabled={busy} onclick={() => act(() => draftAsCopy(draft))}
-              >{draft.kind === "canvas" ? "Zapisz jako nową tablicę" : "Zapisz jako nowy plik"}</button
+              >{draft.kind === "canvas" ? t("Zapisz jako nową tablicę") : t("Zapisz jako nowy plik")}</button
             >
           {/if}
           <button
@@ -190,7 +191,7 @@
             onclick={() => {
               const shown = disk;
               if (shown !== null) act(() => applyDraft(draft, shown));
-            }}>{draft.conflict ? "Zapisz moją wersję" : "Zapisz ponownie"}</button
+            }}>{draft.conflict ? t("Zapisz moją wersję") : t("Zapisz ponownie")}</button
           >
         {/if}
       </div>

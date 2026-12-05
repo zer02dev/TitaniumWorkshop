@@ -3,12 +3,15 @@
 //   npm run dev                      (w osobnym terminalu)
 //   npm run screenshots
 //
+// Interfejs po angielsku; po polsku: SCREENSHOT_LANG=pl npm run screenshots.
+// Dane demo są po polsku w obu wersjach.
 // Używa zainstalowanego Chrome. Inna ścieżka: zmienna CHROME.
 // Zapisuje do .github/assets/screenshots/.
 import puppeteer from "puppeteer-core";
 import { mkdirSync } from "node:fs";
 
 const url = process.env.UI_URL ?? "http://localhost:1420/";
+const lang = process.env.SCREENSHOT_LANG === "pl" ? "pl" : "en";
 const out = new URL("../.github/assets/screenshots/", import.meta.url).pathname;
 const chrome =
   process.env.CHROME ??
@@ -25,6 +28,8 @@ const browser = await puppeteer.launch({
   defaultViewport: { width: 1440, height: 900, deviceScaleFactor: 2 },
 });
 const page = await browser.newPage();
+// Język interfejsu jest zapisany w localStorage (tak jak w ustawieniach aplikacji).
+await page.evaluateOnNewDocument((lang) => localStorage.setItem("ui.lang", lang), lang);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Klika przycisk lub kartę, której tekst zaczyna się od `text`. */
@@ -57,10 +62,10 @@ async function clickText(text) {
 async function shot(name) {
   await page.evaluate(() => {
     for (const el of document.querySelectorAll("span,div")) {
-      if (el.children.length === 0 && /dane demo/.test(el.textContent)) el.style.visibility = "hidden";
+      if (el.children.length === 0 && /dane demo|demo data/.test(el.textContent)) el.style.visibility = "hidden";
     }
     for (const b of document.querySelectorAll("button")) {
-      if (/^Synchronizacja/.test(b.title) || /Konflikty/.test(b.textContent)) b.style.visibility = "hidden";
+      if (/^(Synchronizacja|Sync)/.test(b.title) || /Konflikty|Conflicts/.test(b.textContent)) b.style.visibility = "hidden";
     }
   });
   await sleep(300);
@@ -72,16 +77,21 @@ await page.goto(url, { waitUntil: "networkidle0" });
 await sleep(800);
 await shot("overview");
 await clickButton("Silnik");
-for (const [tab, name, then] of [
-  ["Zadania", "tasks"],
-  ["Notatki", "notes"],
-  ["Planowanie", "plans", "Doładowanie: turbo czy kompresor"],
-  ["Części", "parts"],
-  ["Specyfikacje", "specs"],
-  ["Budżet", "budget"],
-  ["Canvas", "canvas"],
-  ["Pliki", "files"],
-]) {
+// Nazwy kart w obu językach; region i plan to dane demo.
+const TABS = {
+  tasks: ["Zadania", "Tasks"],
+  notes: ["Notatki", "Notes"],
+  plans: ["Planowanie", "Planning"],
+  parts: ["Części", "Parts"],
+  specs: ["Specyfikacje", "Specs"],
+  budget: ["Budżet", "Budget"],
+  canvas: ["Canvas", "Canvas"],
+  files: ["Pliki", "Files"],
+};
+const THEN = { plans: "Doładowanie: turbo czy kompresor" };
+for (const [name, labels] of Object.entries(TABS)) {
+  const tab = labels[lang === "pl" ? 0 : 1];
+  const then = THEN[name];
   await clickButton(tab);
   if (then) await clickText(then);
   await shot(name);

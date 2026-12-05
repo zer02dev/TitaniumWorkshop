@@ -5,6 +5,7 @@
   import { backend } from "./api";
   import Icon from "./Icon.svelte";
   import { registerEditor, saveWhole, unsaved } from "./saves.svelte";
+  import { errorText, t } from "./i18n.svelte";
 
   let { path, stamp }: { path: string; stamp: string } = $props();
 
@@ -74,7 +75,7 @@
       }
       error = null;
       if (bytes.byteLength > MAX) {
-        readOnly = "Ten plik jest za duży, żeby edytować go tutaj (limit to 2 MB). Widać tylko jego początek.";
+        readOnly = t("Ten plik jest za duży, żeby edytować go tutaj (limit to 2 MB). Widać tylko jego początek.");
         text = new TextDecoder().decode(bytes.slice(0, 200_000));
       } else {
         try {
@@ -82,7 +83,7 @@
           readOnly = null;
           if (!loaded || raw !== saved) accept(raw);
         } catch {
-          readOnly = "Ten plik nie jest zapisany w UTF-8, więc można go tylko czytać.";
+          readOnly = t("Ten plik nie jest zapisany w UTF-8, więc można go tylko czytać.");
           const start = new Uint8Array(bytes.slice(0, 2));
           const utf16 = start[0] === 0xff && start[1] === 0xfe ? "utf-16le" : start[0] === 0xfe && start[1] === 0xff ? "utf-16be" : null;
           text = new TextDecoder(utf16 ?? "windows-1250").decode(bytes);
@@ -90,7 +91,7 @@
       }
       loaded = true;
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -140,14 +141,14 @@
   {:else if readOnly}
     <Icon name="warning" size={13} /> {readOnly}
   {:else if loaded}
-    {draftId ? "Nie zapisano zmian" : saving || dirty ? "Zapisywanie…" : "Zapisano"}
+    {draftId ? t("Nie zapisano zmian") : saving || dirty ? t("Zapisywanie…") : t("Zapisano")}
   {:else}
-    Wczytywanie…
+    {t("Wczytywanie…")}
   {/if}
 </div>
 <textarea
   bind:value={text}
-  aria-label="Treść pliku"
+  aria-label={t("Treść pliku")}
   readonly={!loaded || readOnly !== null}
   oninput={() => {
     dirty = true;

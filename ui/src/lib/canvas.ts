@@ -3,6 +3,7 @@
 // zostają przy zapisie.
 
 import { escapeHtml, renderMath, replaceMath } from "./math.svelte";
+import { t } from "./i18n.svelte";
 
 export type Side = "top" | "right" | "bottom" | "left";
 
@@ -56,12 +57,12 @@ export function serializeCanvas(doc: CanvasDoc): string {
 
 /** Kolory JSON Canvas "1"–"6" w stonowanej palecie apki; hex działa wprost. */
 export const PRESET_COLORS: { key: string; label: string; value: string }[] = [
-  { key: "1", label: "Czerwony", value: "#b45252" },
-  { key: "2", label: "Pomarańczowy", value: "#c4823a" },
-  { key: "3", label: "Żółty", value: "#c2a43a" },
-  { key: "4", label: "Zielony", value: "#4c8a5f" },
-  { key: "5", label: "Turkusowy", value: "#3f8a93" },
-  { key: "6", label: "Fioletowy", value: "#7a6aa6" },
+  { key: "1", get label() { return t("Czerwony"); }, value: "#b45252" },
+  { key: "2", get label() { return t("Pomarańczowy"); }, value: "#c4823a" },
+  { key: "3", get label() { return t("Żółty"); }, value: "#c2a43a" },
+  { key: "4", get label() { return t("Zielony"); }, value: "#4c8a5f" },
+  { key: "5", get label() { return t("Turkusowy"); }, value: "#3f8a93" },
+  { key: "6", get label() { return t("Fioletowy"); }, value: "#7a6aa6" },
 ];
 
 export function colorValue(color: string | undefined): string | null {

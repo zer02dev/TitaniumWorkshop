@@ -6,6 +6,7 @@
   import RichText from "./RichText.svelte";
   import { createEdit } from "./saves.svelte";
   import { SPEC_CATEGORIES, category, isEmptyItem, itemToField, items, type SpecItem } from "./specs";
+  import { t } from "./i18n.svelte";
 
   let {
     spec: incoming,
@@ -117,12 +118,12 @@
 
 <div use:edit.track class="detail" class:expanded>
   <div class="head">
-    <span class="tag">Specyfikacja</span>
+    <span class="tag">{t("Specyfikacja")}</span>
     <span class="head-actions">
-      <button class="icon-btn" onclick={ontoggleexpand} title={expanded ? "Zwiń panel" : "Rozszerz panel"}>
+      <button class="icon-btn" onclick={ontoggleexpand} title={expanded ? t("Zwiń panel") : t("Rozszerz panel")}>
         <Icon name={expanded ? "collapse" : "expand"} size={15} />
       </button>
-      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+      <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={15} /></button>
     </span>
   </div>
 
@@ -141,7 +142,7 @@
   />
 
   <div class="field">
-    <span class="label">Kategoria</span>
+    <span class="label">{t("Kategoria")}</span>
     <div class="cats">
       {#each SPEC_CATEGORIES as c (c.key)}
         <button
@@ -157,49 +158,49 @@
   </div>
 
   <div class="field">
-    <span class="label">Wartości</span>
+    <span class="label">{t("Wartości")}</span>
     <div class="spec-rows">
       {#if rows.length > 0}
         <div class="r head-row">
-          <span>Nazwa</span><span>Wartość</span><span>Jedn.</span><span>Uwagi</span><span></span>
+          <span>{t("Nazwa")}</span><span>{t("Wartość")}</span><span>{t("Jedn.")}</span><span>{t("Uwagi")}</span><span></span>
         </div>
       {/if}
       {#each rows as row, i (i)}
         <div class="r">
-          <input class="cell r-name" bind:value={row.name} onblur={() => saveRows()} placeholder="np. Śruby kolektora" />
+          <input class="cell r-name" bind:value={row.name} onblur={() => saveRows()} placeholder={t("np. Śruby kolektora")} />
           <input class="cell r-value" bind:value={row.value} onblur={() => saveRows()} placeholder="25" />
           <input class="cell r-unit" bind:value={row.unit} onblur={() => saveRows()} placeholder="Nm" />
-          <input class="cell r-note" bind:value={row.note} onblur={() => saveRows()} placeholder="uwagi" />
+          <input class="cell r-note" bind:value={row.note} onblur={() => saveRows()} placeholder={t("uwagi")} />
           <span class="r-actions">
-            <button class="mini-btn" title="W górę" disabled={i === 0} onclick={() => moveRow(i, -1)}>
+            <button class="mini-btn" title={t("W górę")} disabled={i === 0} onclick={() => moveRow(i, -1)}>
               <span class="up"><Icon name="chevron" size={11} /></span>
             </button>
-            <button class="mini-btn" title="W dół" disabled={i === rows.length - 1} onclick={() => moveRow(i, 1)}>
+            <button class="mini-btn" title={t("W dół")} disabled={i === rows.length - 1} onclick={() => moveRow(i, 1)}>
               <span class="down"><Icon name="chevron" size={11} /></span>
             </button>
-            <button class="mini-btn" title="Usuń wiersz" onclick={() => removeRow(i)}>
+            <button class="mini-btn" title={t("Usuń wiersz")} onclick={() => removeRow(i)}>
               <Icon name="close" size={11} />
             </button>
           </span>
         </div>
       {/each}
-      <button class="add-row" onclick={addRow}><Icon name="plus" size={13} /> Dodaj wartość</button>
+      <button class="add-row" onclick={addRow}><Icon name="plus" size={13} /> {t("Dodaj wartość")}</button>
     </div>
   </div>
 
   <div class="field">
-    <span class="label">Źródło</span>
-    <input class="input" bind:value={source} onblur={saveSource} placeholder="np. TIS BMW, instrukcja Bentley, forum" />
+    <span class="label">{t("Źródło")}</span>
+    <input class="input" bind:value={source} onblur={saveSource} placeholder={t("np. TIS BMW, instrukcja Bentley, forum")} />
   </div>
 
   <div class="field grow">
-    <span class="label">Notatka</span>
+    <span class="label">{t("Notatka")}</span>
     {#key spec.id}
       <RichText
         path={spec.path}
         id={spec.id}
         source={spec.body}
-        placeholder="Kolejność dokręcania, uwagi, zdjęcia… wpisz [[ żeby podlinkować"
+        placeholder={t("Kolejność dokręcania, uwagi, zdjęcia… wpisz [[ żeby podlinkować")}
         onsave={edit.saveBody}
       />
     {/key}
@@ -211,11 +212,11 @@
     <code class="path faint" title={spec.path}>{spec.path}</code>
     {#if confirmDelete}
       <span class="confirm">
-        <button class="btn danger" onclick={onremove}>Usuń</button>
-        <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+        <button class="btn danger" onclick={onremove}>{t("Usuń")}</button>
+        <button class="btn" onclick={() => (confirmDelete = false)}>{t("Anuluj")}</button>
       </span>
     {:else}
-      <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+      <button class="icon-btn" title={t("Przenieś do kosza")} onclick={() => (confirmDelete = true)}>
         <Icon name="trash" size={15} />
       </button>
     {/if}

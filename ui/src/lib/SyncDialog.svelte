@@ -6,6 +6,7 @@
   import { size } from "./server";
   import { filesWord, syncLabel, type ServerVault, type SyncOverview } from "./sync";
   import { inICloud, joinPath, prettyPath } from "./vaults";
+  import { errorText, locale, t } from "./i18n.svelte";
 
   let {
     vault,
@@ -47,7 +48,7 @@
     try {
       await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     } finally {
       busy = null;
     }
@@ -56,11 +57,11 @@
   // --- Parowanie ---
 
   let code = $state("");
-  let deviceName = $state("Mój komputer");
+  let deviceName = $state(t("Mój komputer"));
   let pairing = $state(false);
 
   const pair = () =>
-    run("Łączenie z serwerem…", async () => {
+    run(t("Łączenie z serwerem…"), async () => {
       await backend.sync.pair(code.trim(), deviceName);
       code = "";
       pairing = false;
@@ -72,7 +73,7 @@
     const id = status?.question_id;
     const at = root;
     if (id === undefined) return;
-    run("Zapisywanie odpowiedzi…", async () => {
+    run(t("Zapisywanie odpowiedzi…"), async () => {
       await settle();
       await backend.sync.answer(at, id, accept);
     });
@@ -89,7 +90,7 @@
 
   function showVaults() {
     downloading = !downloading;
-    if (downloading) run("Wczytywanie vaultów…", async () => void (vaults = await backend.sync.vaults()));
+    if (downloading) run(t("Wczytywanie vaultów…"), async () => void (vaults = await backend.sync.vaults()));
   }
 
   function pick(v: ServerVault) {
@@ -98,12 +99,12 @@
   }
 
   async function chooseParent() {
-    const dir = await backend.pickFolder("Gdzie pobrać vault?");
+    const dir = await backend.pickFolder(t("Gdzie pobrać vault?"));
     if (dir) parent = dir;
   }
 
   const download = () =>
-    run("Pobieranie vaulta…", async () => {
+    run(t("Pobieranie vaulta…"), async () => {
       if (!picked || !parent) return;
       const path = await backend.sync.download(picked, parent, folder.trim());
       await settle();
@@ -111,7 +112,7 @@
       onclose();
     });
 
-  const time = (ms: number) => new Date(ms).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+  const time = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
@@ -127,7 +128,7 @@
     <p class="small">{text}</p>
     <div class="row">
       <button class="btn danger" disabled={!!busy} onclick={action}>{label}</button>
-      <button class="btn" onclick={() => (confirm = null)}>Anuluj</button>
+      <button class="btn" onclick={() => (confirm = null)}>{t("Anuluj")}</button>
     </div>
   </div>
 {/snippet}
@@ -135,59 +136,57 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="overlay" onclick={onclose}>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
-  <div class="dialog" role="dialog" aria-label="Synchronizacja" onclick={(e) => e.stopPropagation()}>
+  <div class="dialog" role="dialog" aria-label={t("Synchronizacja")} onclick={(e) => e.stopPropagation()}>
     <div class="row">
-      <span class="title">Synchronizacja</span>
+      <span class="title">{t("Synchronizacja")}</span>
       <span class="spacer"></span>
-      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={14} /></button>
+      <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={14} /></button>
     </div>
 
     {#if failure}
-      <p class="warn"><Icon name="warning" size={14} /> {failure}</p>
-      <p class="small muted">Reszta aplikacji działa normalnie, a zmiany zapisują się w vaulcie.</p>
+      <p class="warn"><Icon name="warning" size={14} /> {errorText(failure)}</p>
+      <p class="small muted">{t("Reszta aplikacji działa normalnie, a zmiany zapisują się w vaulcie.")}</p>
     {/if}
     {#if error}<p class="warn"><Icon name="warning" size={14} /> {error}</p>{/if}
     {#if busy}
       <p class="small muted">
         {busy}
-        {#if overview?.download}Pobrano: {filesWord(overview.download.received)}{/if}
+        {#if overview?.download}{t("Pobrano: {files}", { files: filesWord(overview.download.received) })}{/if}
       </p>
     {/if}
 
     {#if overview}
       {#if vault && server}
         <section class="card">
-          <div class="card-header">Vault „{vault.root.split(/[\\/]/).pop()}”</div>
+          <div class="card-header">{t("Vault „{name}”", { name: vault.root.split(/[\\/]/).pop() ?? "" })}</div>
           <div class="body">
             {#if overview.blocked_by}
               <p class="warn">
-                <Icon name="warning" size={14} /> Ten folder synchronizuje już {overview.blocked_by}. Dwie synchronizacje
-                jednego folderu mogłyby zepsuć pliki, dlatego nie można go tu włączyć.
+                <Icon name="warning" size={14} /> {t("Ten folder synchronizuje już {app}. Dwie synchronizacje jednego folderu mogłyby zepsuć pliki, dlatego nie można go tu włączyć.", { app: overview.blocked_by })}
               </p>
             {/if}
             {#if !overview.linked}
               <p class="small muted">
-                Ten vault nie jest połączony z serwerem. Najpierw zobaczysz podsumowanie. Bez Twojej zgody nie zmieni się
-                żaden plik.
+                {t("Ten vault nie jest połączony z serwerem. Najpierw zobaczysz podsumowanie. Bez Twojej zgody nie zmieni się żaden plik.")}
               </p>
               <div class="row">
                 <button
                   class="btn primary"
                   disabled={!!busy || !!overview.blocked_by}
-                  onclick={() => run("Łączenie vaulta…", () => backend.sync.link(root))}>Połącz ten vault</button
+                  onclick={() => run(t("Łączenie vaulta…"), () => backend.sync.link(root))}>{t("Połącz ten vault")}</button
                 >
               </div>
             {:else}
               <div class="row">
                 <strong>{syncLabel({ ...overview, download: null })}</strong>
-                {#if status?.synced_ms}<span class="small muted">ostatnio o {time(status.synced_ms)}</span>{/if}
+                {#if status?.synced_ms}<span class="small muted">{t("ostatnio o {time}", { time: time(status.synced_ms) })}</span>{/if}
                 {#if status?.phase === "syncing" && status.sent + status.received > 0}
-                  <span class="small muted">wysłano {status.sent}, pobrano {status.received}</span>
+                  <span class="small muted">{t("wysłano {sent}, pobrano {received}", { sent: status.sent, received: status.received })}</span>
                 {/if}
               </div>
-              {#if status?.message}<p class="small">{status.message}</p>{/if}
+              {#if status?.message}<p class="small">{errorText(status.message)}</p>{/if}
               {#if status?.phase === "offline"}
-                <p class="small muted">Możesz pracować dalej. Zmiany zostaną wysłane po powrocie połączenia.</p>
+                <p class="small muted">{t("Możesz pracować dalej. Zmiany zostaną wysłane po powrocie połączenia.")}</p>
               {/if}
 
               {#if question}
@@ -196,60 +195,58 @@
                     <p>
                       <strong>
                         {question.join === "upload"
-                          ? "Wysłać ten vault na serwer?"
+                          ? t("Wysłać ten vault na serwer?")
                           : question.join === "download"
-                            ? "Pobrać ten vault z serwera?"
-                            : "Połączyć ten vault z wersją na serwerze?"}
+                            ? t("Pobrać ten vault z serwera?")
+                            : t("Połączyć ten vault z wersją na serwerze?")}
                       </strong>
                     </p>
                     <ul class="summary small">
-                      <li>Do wysłania: {question.upload}</li>
-                      <li>Do pobrania: {question.download}</li>
-                      <li>Takie same: {question.same}</li>
-                      <li>Różne: {question.different}</li>
+                      <li>{t("Do wysłania: {n}", { n: question.upload })}</li>
+                      <li>{t("Do pobrania: {n}", { n: question.download })}</li>
+                      <li>{t("Takie same: {n}", { n: question.same })}</li>
+                      <li>{t("Różne: {n}", { n: question.different })}</li>
                     </ul>
                     <p class="small muted">
-                      Pierwsze połączenie niczego nie usuwa.
+                      {t("Pierwsze połączenie niczego nie usuwa.")}
                       {#if question.different > 0}
-                        Różne pliki zostaną połączone, a jeśli to niemożliwe, zachowamy obie wersje jako konflikt.
+                        {t("Różne pliki zostaną połączone, a jeśli to niemożliwe, zachowamy obie wersje jako konflikt.")}
                       {/if}
                     </p>
                     <div class="row">
-                      <button class="btn primary" disabled={!!busy} onclick={() => answer(true)}>Zgadzam się</button>
+                      <button class="btn primary" disabled={!!busy} onclick={() => answer(true)}>{t("Zgadzam się")}</button>
                     </div>
                   {:else if question.kind === "history_mismatch"}
-                    <p><strong>Serwer ma inną historię niż to urządzenie</strong></p>
+                    <p><strong>{t("Serwer ma inną historię niż to urządzenie")}</strong></p>
                     <p class="small muted">
-                      Mógł zostać odtworzony z kopii. Połączenie od nowa niczego nie usuwa i zaczyna się od podsumowania.
-                      Wcześniej usunięte pliki mogą wrócić.
+                      {t("Mógł zostać odtworzony z kopii. Połączenie od nowa niczego nie usuwa i zaczyna się od podsumowania. Wcześniej usunięte pliki mogą wrócić.")}
                     </p>
                     <div class="row">
-                      <button class="btn primary" disabled={!!busy} onclick={() => answer(true)}>Połącz od nowa</button>
+                      <button class="btn primary" disabled={!!busy} onclick={() => answer(true)}>{t("Połącz od nowa")}</button>
                     </div>
                   {:else}
                     {@const here = question.kind === "delete_here"}
                     <p>
                       <strong>
                         {here
-                          ? `Usunąć też tutaj ${filesWord(question.paths.length)}?`
-                          : `Usunąć też na serwerze ${filesWord(question.paths.length)}?`}
+                          ? t("Usunąć też tutaj {files}?", { files: filesWord(question.paths.length) })
+                          : t("Usunąć też na serwerze {files}?", { files: filesWord(question.paths.length) })}
                       </strong>
                     </p>
                     <p class="small muted">
                       {here
-                        ? "Usunięto je na innym urządzeniu. Po zgodzie trafią do kosza tego vaulta."
-                        : "Nie ma ich już na tym urządzeniu. Po zgodzie znikną też na innych urządzeniach."}
-                      W ciągu godziny usunięto dużo plików, dlatego pytamy także wtedy, gdy ta lista jest krótka.
+                        ? t("Usunięto je na innym urządzeniu. Po zgodzie trafią do kosza tego vaulta.")
+                        : t("Nie ma ich już na tym urządzeniu. Po zgodzie znikną też na innych urządzeniach.")}
+                      {t("W ciągu godziny usunięto dużo plików, dlatego pytamy także wtedy, gdy ta lista jest krótka.")}
                     </p>
                     {@render paths(question.paths)}
                     <p class="small muted">
-                      Jeśli zachowasz pliki, vault połączy się od nowa i pokaże podsumowanie. Po Twojej zgodzie pliki z tej
-                      listy wrócą. Te usunięte wcześniej, jeszcze przed pytaniem, nie wrócą automatycznie.
+                      {t("Jeśli zachowasz pliki, vault połączy się od nowa i pokaże podsumowanie. Po Twojej zgodzie pliki z tej listy wrócą. Te usunięte wcześniej, jeszcze przed pytaniem, nie wrócą automatycznie.")}
                     </p>
                     <div class="row">
-                      <button class="btn primary" disabled={!!busy} onclick={() => answer(false)}>Zachowaj pliki</button>
+                      <button class="btn primary" disabled={!!busy} onclick={() => answer(false)}>{t("Zachowaj pliki")}</button>
                       <button class="btn danger" disabled={!!busy} onclick={() => answer(true)}>
-                        Usuń {filesWord(question.paths.length)}
+                        {t("Usuń {files}", { files: filesWord(question.paths.length) })}
                       </button>
                     </div>
                   {/if}
@@ -258,59 +255,59 @@
 
               {#if conflicts > 0 && onconflicts}
                 <div class="row">
-                  <span>Konflikty: {conflicts}</span>
-                  <button class="btn" onclick={onconflicts}>Rozwiąż</button>
+                  <span>{t("Konflikty: {n}", { n: conflicts })}</span>
+                  <button class="btn" onclick={onconflicts}>{t("Rozwiąż")}</button>
                 </div>
               {/if}
               {#if status && status.problems.length > 0}
                 <details open>
-                  <summary>Pominięte pliki: {status.problems.length}</summary>
+                  <summary>{t("Pominięte pliki: {n}", { n: status.problems.length })}</summary>
                   <ul class="paths">
-                    {#each status.problems as [path, reason], i (i)}<li>{path}<br /><span class="muted">{reason}</span></li>{/each}
+                    {#each status.problems as [path, reason], i (i)}<li>{path}<br /><span class="muted">{errorText(reason)}</span></li>{/each}
                   </ul>
                 </details>
               {/if}
               {#if status && status.renamed.length > 0}
                 <details>
-                  <summary>Zmienione nazwy: {status.renamed.length}</summary>
-                  <p class="small muted">Dwa różne pliki miały tę samą nazwę, więc jeden dostał nową.</p>
+                  <summary>{t("Zmienione nazwy: {n}", { n: status.renamed.length })}</summary>
+                  <p class="small muted">{t("Dwa różne pliki miały tę samą nazwę, więc jeden dostał nową.")}</p>
                   <ul class="paths">
-                    {#each status.renamed as [from, to], i (i)}<li>{from}<br />nowa nazwa: {to}</li>{/each}
+                    {#each status.renamed as [from, to], i (i)}<li>{from}<br />{t("nowa nazwa: {name}", { name: to })}</li>{/each}
                   </ul>
                 </details>
               {/if}
               {#if status && status.ambiguous.length > 0}
                 <details>
-                  <summary>Niejednoznaczne linki: {status.ambiguous.length}</summary>
-                  <p class="small muted">Te pliki mają takie same nazwy, więc link [[...]] może prowadzić do innego z nich.</p>
+                  <summary>{t("Niejednoznaczne linki: {n}", { n: status.ambiguous.length })}</summary>
+                  <p class="small muted">{t("Te pliki mają takie same nazwy, więc link [[...]] może prowadzić do innego z nich.")}</p>
                   {@render paths(status.ambiguous)}
                 </details>
               {/if}
 
               {#if confirm === "reconnect"}
                 {@render confirmRow(
-                  "Aplikacja zapomni wspólną historię i pokaże nowe podsumowanie. Niczego to nie usuwa, ale wcześniej usunięte pliki mogą wrócić.",
-                  "Połącz od nowa",
-                  () => run("Łączenie od nowa…", () => backend.sync.reconnect(root)),
+                  t("Aplikacja zapomni wspólną historię i pokaże nowe podsumowanie. Niczego to nie usuwa, ale wcześniej usunięte pliki mogą wrócić."),
+                  t("Połącz od nowa"),
+                  () => run(t("Łączenie od nowa…"), () => backend.sync.reconnect(root)),
                 )}
               {:else if confirm === "unlink"}
                 {@render confirmRow(
-                  "Pliki zostaną na tym urządzeniu i na serwerze, ale kolejne zmiany nie będą wysyłane ani pobierane.",
-                  "Przestań synchronizować",
-                  () => run("Odłączanie vaulta…", () => backend.sync.unlink(root)),
+                  t("Pliki zostaną na tym urządzeniu i na serwerze, ale kolejne zmiany nie będą wysyłane ani pobierane."),
+                  t("Przestań synchronizować"),
+                  () => run(t("Odłączanie vaulta…"), () => backend.sync.unlink(root)),
                 )}
               {:else}
                 <div class="row">
-                  <button class="btn" disabled={!!busy} onclick={() => run("Synchronizowanie…", () => backend.sync.now())}>
-                    <Icon name="sync" size={13} /> Synchronizuj teraz
+                  <button class="btn" disabled={!!busy} onclick={() => run(t("Synchronizowanie…"), () => backend.sync.now())}>
+                    <Icon name="sync" size={13} /> {t("Synchronizuj teraz")}
                   </button>
                   <button
                     class="btn"
                     class:primary={status?.must_reconnect}
                     disabled={!!busy || !!overview.blocked_by}
-                    onclick={() => (confirm = "reconnect")}>Połącz od nowa…</button
+                    onclick={() => (confirm = "reconnect")}>{t("Połącz od nowa…")}</button
                   >
-                  <button class="btn" disabled={!!busy} onclick={() => (confirm = "unlink")}>Przestań synchronizować…</button>
+                  <button class="btn" disabled={!!busy} onclick={() => (confirm = "unlink")}>{t("Przestań synchronizować…")}</button>
                 </div>
               {/if}
             {/if}
@@ -319,18 +316,18 @@
       {/if}
 
       <section class="card">
-        <div class="card-header">Serwer</div>
+        <div class="card-header">{t("Serwer")}</div>
         <div class="body">
           {#if server}
             <p>{server.address}</p>
             <p class="small muted">
-              To urządzenie: {server.me.name} ({isAdmin ? "administrator" : "zwykłe urządzenie"})
+              {t("To urządzenie: {name}", { name: server.me.name })} ({isAdmin ? t("administrator") : t("zwykłe urządzenie")})
             </p>
           {:else}
             <p class="small muted">
               {overview.linked
-                ? "Ten vault był połączony, ale urządzenie nie ma już dostępu do serwera. Sparuj je ponownie."
-                : "Połącz aplikację ze swoim serwerem. Jednorazowy kod utworzysz na serwerze albo na urządzeniu administratora. Działa 10 minut."}
+                ? t("Ten vault był połączony, ale urządzenie nie ma już dostępu do serwera. Sparuj je ponownie.")
+                : t("Połącz aplikację ze swoim serwerem. Jednorazowy kod utworzysz na serwerze albo na urządzeniu administratora. Działa 10 minut.")}
             </p>
           {/if}
 
@@ -343,35 +340,35 @@
               }}
             >
               <label>
-                <span class="small muted">Kod parowania</span>
+                <span class="small muted">{t("Kod parowania")}</span>
                 <input class="input" type="password" autocomplete="off" bind:value={code} placeholder="titanium://…" />
               </label>
               <label>
-                <span class="small muted">Nazwa tego urządzenia</span>
+                <span class="small muted">{t("Nazwa tego urządzenia")}</span>
                 <input class="input" bind:value={deviceName} maxlength="60" />
               </label>
               <p class="small faint">
-                Po błędzie połączenia możesz użyć tego samego kodu ponownie. Klucz dostępu trafia tylko do systemowego magazynu haseł.
+                {t("Po błędzie połączenia możesz użyć tego samego kodu ponownie. Klucz dostępu trafia tylko do systemowego magazynu haseł.")}
               </p>
               <div class="row">
-                <button class="btn primary" disabled={!!busy || !code.trim() || !deviceName.trim()}>Połącz z serwerem</button>
-                {#if server}<button type="button" class="btn" onclick={() => (pairing = false)}>Anuluj</button>{/if}
+                <button class="btn primary" disabled={!!busy || !code.trim() || !deviceName.trim()}>{t("Połącz z serwerem")}</button>
+                {#if server}<button type="button" class="btn" onclick={() => (pairing = false)}>{t("Anuluj")}</button>{/if}
               </div>
             </form>
           {:else if confirm === "forget"}
             {@render confirmRow(
-              "Aplikacja usunie klucz dostępu z tego urządzenia. Pliki zostaną. Na serwerze urządzenie będzie nadal na liście, dopóki nie odłączy go administrator.",
-              "Zapomnij serwer",
-              () => run("Usuwanie klucza…", () => backend.sync.forgetServer()),
+              t("Aplikacja usunie klucz dostępu z tego urządzenia. Pliki zostaną. Na serwerze urządzenie będzie nadal na liście, dopóki nie odłączy go administrator."),
+              t("Zapomnij serwer"),
+              () => run(t("Usuwanie klucza…"), () => backend.sync.forgetServer()),
             )}
           {:else}
             <div class="row">
               <button class="btn" class:active={downloading} disabled={!!busy} onclick={showVaults}>
-                Pobierz vault…
+                {t("Pobierz vault…")}
               </button>
-              <button class="btn" onclick={onpanel}><Icon name="server" size={13} /> Panel serwera…</button>
-              <button class="btn" disabled={!!busy} onclick={() => (pairing = true)}>Sparuj ponownie…</button>
-              <button class="btn" disabled={!!busy} onclick={() => (confirm = "forget")}>Zapomnij serwer…</button>
+              <button class="btn" onclick={onpanel}><Icon name="server" size={13} /> {t("Panel serwera…")}</button>
+              <button class="btn" disabled={!!busy} onclick={() => (pairing = true)}>{t("Sparuj ponownie…")}</button>
+              <button class="btn" disabled={!!busy} onclick={() => (confirm = "forget")}>{t("Zapomnij serwer…")}</button>
             </div>
           {/if}
 
@@ -383,26 +380,26 @@
                   {v.name} <span class="small muted">{filesWord(v.files)}, {size(v.bytes)}</span>
                 </label>
               {:else}
-                <p class="small muted">Na serwerze nie ma vaultów dostępnych dla tego urządzenia.</p>
+                <p class="small muted">{t("Na serwerze nie ma vaultów dostępnych dla tego urządzenia.")}</p>
               {/each}
               {#if picked}
                 <label>
-                  <span class="small muted">Nazwa folderu</span>
+                  <span class="small muted">{t("Nazwa folderu")}</span>
                   <input class="input" bind:value={folder} maxlength="120" disabled={!!busy} />
                 </label>
                 <div class="row">
-                  <button class="btn" disabled={!!busy} onclick={chooseParent}>Wybierz lokalizację…</button>
+                  <button class="btn" disabled={!!busy} onclick={chooseParent}>{t("Wybierz lokalizację…")}</button>
                   {#if target}<code class="small">{prettyPath(target)}</code>{/if}
                 </div>
                 {#if parent && inICloud(parent)}
-                  <p class="warn"><Icon name="warning" size={14} /> To miejsce synchronizuje iCloud. Wybierz folder poza iCloud.</p>
+                  <p class="warn"><Icon name="warning" size={14} /> {t("To miejsce synchronizuje iCloud. Wybierz folder poza iCloud.")}</p>
                 {/if}
-                <p class="small faint">Folder musi być nowy albo pusty. Przerwane pobieranie dokończysz, wybierając ten sam folder.</p>
+                <p class="small faint">{t("Folder musi być nowy albo pusty. Przerwane pobieranie dokończysz, wybierając ten sam folder.")}</p>
                 <div class="row">
                   <button
                     class="btn primary"
                     disabled={!!busy || !target || (!!parent && inICloud(parent))}
-                    onclick={download}>Pobierz i otwórz</button
+                    onclick={download}>{t("Pobierz i otwórz")}</button
                   >
                 </div>
               {/if}

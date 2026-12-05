@@ -17,6 +17,7 @@
   } from "./pdf";
   import PdfPage from "./PdfPage.svelte";
   import { keepPoint, middle, zoomGestures } from "./zoom";
+  import { errorText, t } from "./i18n.svelte";
 
   let {
     data,
@@ -187,7 +188,7 @@
         const near = hits.findIndex((h) => h.page >= page);
         jump(Math.max(0, near));
       } catch (e) {
-        if (!cancelled) searchError = String(e);
+        if (!cancelled) searchError = errorText(e);
       } finally {
         if (!cancelled) searching = false;
       }
@@ -209,16 +210,16 @@
 
   const status = $derived(
     searchError
-      ? "Błąd wyszukiwania"
+      ? t("Błąd wyszukiwania")
       : searching
-        ? "Szukam…"
+        ? t("Szukam…")
         : !searched
           ? ""
           : hits.length > 0
-            ? `${index + 1} z ${hits.length}${hits.length === MAX_HITS ? "+" : ""}`
+            ? t("{n} z {total}", { n: index + 1, total: `${hits.length}${hits.length === MAX_HITS ? "+" : ""}` })
             : noText
-              ? "Brak tekstu (skan?)"
-              : "Brak wyników",
+              ? t("Brak tekstu (skan?)")
+              : t("Brak wyników"),
   );
 </script>
 
@@ -247,8 +248,8 @@
       <input
         bind:this={searchInput}
         bind:value={query}
-        placeholder="Szukaj w PDF-ie"
-        aria-label="Szukaj w PDF-ie"
+        placeholder={t("Szukaj w PDF-ie")}
+        aria-label={t("Szukaj w PDF-ie")}
         onkeydown={(e) => {
           if (e.key === "Enter" && e.shiftKey) {
             e.preventDefault();
@@ -261,27 +262,27 @@
       />
       {#if status}<span class="status small muted" role="status" title={searchError}>{status}</span>{/if}
       {#if hits.length > 1}
-        <button type="button" class="step up" title="Poprzedni wynik (Shift+Enter)" onclick={() => jump(index - 1)}>
+        <button type="button" class="step up" title={t("Poprzedni wynik (Shift+Enter)")} onclick={() => jump(index - 1)}>
           <Icon name="chevron" size={13} />
         </button>
-        <button type="submit" class="step down" title="Następny wynik (Enter)"><Icon name="chevron" size={13} /></button>
+        <button type="submit" class="step down" title={t("Następny wynik (Enter)")}><Icon name="chevron" size={13} /></button>
       {/if}
     </form>
     <span class="pages small muted">
       <input
         class="input"
         bind:value={pageInput}
-        aria-label="Strona"
+        aria-label={t("Strona")}
         inputmode="numeric"
         onchange={submitPage}
         onkeydown={(e) => e.key === "Enter" && submitPage()}
       />
-      z {doc.sizes.length}
+      {t("z {total}", { total: doc.sizes.length })}
     </span>
     <span class="zoom">
-      <button class="btn" title="Pomniejsz" disabled={zoom <= 0.5} onclick={() => zoomBy(1 / 1.25)}><Icon name="minus" size={13} /></button>
-      <button class="btn" title="Dopasuj do szerokości" onclick={() => zoomBy(1 / zoom)}>{Math.round(scale * 100)}%</button>
-      <button class="btn" title="Powiększ" disabled={zoom >= 5} onclick={() => zoomBy(1.25)}><Icon name="plus" size={13} /></button>
+      <button class="btn" title={t("Pomniejsz")} disabled={zoom <= 0.5} onclick={() => zoomBy(1 / 1.25)}><Icon name="minus" size={13} /></button>
+      <button class="btn" title={t("Dopasuj do szerokości")} onclick={() => zoomBy(1 / zoom)}>{Math.round(scale * 100)}%</button>
+      <button class="btn" title={t("Powiększ")} disabled={zoom >= 5} onclick={() => zoomBy(1.25)}><Icon name="plus" size={13} /></button>
     </span>
   {/if}
 </div>
@@ -296,7 +297,7 @@
   {#if error}
     <p class="muted message">{error}</p>
   {:else if !doc}
-    <p class="muted message">Wczytywanie PDF-a…</p>
+    <p class="muted message">{t("Wczytywanie PDF-a…")}</p>
   {:else}
     {#each doc.sizes as s, i (i)}
       <PdfPage

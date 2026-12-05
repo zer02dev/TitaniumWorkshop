@@ -7,6 +7,7 @@
   import { createEdit } from "./saves.svelte";
   import { dayParts, entryDate, hours } from "./log";
   import { toNumber } from "./plans";
+  import { t } from "./i18n.svelte";
 
   let {
     entry: incoming,
@@ -88,12 +89,12 @@
 
 <div use:edit.track class="detail" class:expanded>
   <div class="head">
-    <span class="tag">Wpis w dzienniku</span>
+    <span class="tag">{t("Wpis w dzienniku")}</span>
     <span class="head-actions">
-      <button class="icon-btn" onclick={ontoggleexpand} title={expanded ? "Zwiń panel" : "Rozszerz panel"}>
+      <button class="icon-btn" onclick={ontoggleexpand} title={expanded ? t("Zwiń panel") : t("Rozszerz panel")}>
         <Icon name={expanded ? "collapse" : "expand"} size={15} />
       </button>
-      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+      <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={15} /></button>
     </span>
   </div>
 
@@ -119,18 +120,18 @@
 
   <div class="meta">
     <label class="mini">
-      <span class="small muted">Data</span>
+      <span class="small muted">{t("Data")}</span>
       <input class="input" type="date" bind:value={date} onchange={saveDate} />
     </label>
     <label class="mini">
-      <span class="small muted">Czas pracy</span>
+      <span class="small muted">{t("Czas pracy")}</span>
       <span class="hours">
         <input class="input num" inputmode="decimal" bind:value={hrs} onblur={saveHours} placeholder="0" />
         <span class="unit">h</span>
       </span>
     </label>
     <span class="hint small faint">
-      <Icon name="image" size={13} /> Zdjęcia: przycisk w pasku edytora, wklej (⌘V) albo przeciągnij
+      <Icon name="image" size={13} /> {t("Zdjęcia: przycisk w pasku edytora, wklej (⌘V) albo przeciągnij")}
     </span>
   </div>
 
@@ -140,7 +141,7 @@
         path={entry.path}
         id={entry.id}
         source={entry.body}
-        placeholder="Co zostało zrobione, co wyszło, co dalej… wpisz [[ żeby podlinkować część albo zadanie"
+        placeholder={t("Co zostało zrobione, co wyszło, co dalej… wpisz [[ żeby podlinkować część albo zadanie")}
         onsave={edit.saveBody}
       />
     {/key}
@@ -152,11 +153,11 @@
     <code class="path faint" title={entry.path}>{entry.path}</code>
     {#if confirmDelete}
       <span class="confirm">
-        <button class="btn danger" onclick={onremove}>Usuń</button>
-        <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+        <button class="btn danger" onclick={onremove}>{t("Usuń")}</button>
+        <button class="btn" onclick={() => (confirmDelete = false)}>{t("Anuluj")}</button>
       </span>
     {:else}
-      <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+      <button class="icon-btn" title={t("Przenieś do kosza")} onclick={() => (confirmDelete = true)}>
         <Icon name="trash" size={15} />
       </button>
     {/if}

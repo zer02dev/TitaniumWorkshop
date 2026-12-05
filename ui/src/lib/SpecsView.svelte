@@ -6,7 +6,8 @@
   import { saveObject, trash } from "./saves.svelte";
   import SpecDetail from "./SpecDetail.svelte";
   import { SPEC_CATEGORIES, category, items, searchText } from "./specs";
-  import { follow, plural, replaceSaved, upsert } from "./text";
+  import { follow, replaceSaved, upsert } from "./text";
+  import { compareText, errorText, t, tn } from "./i18n.svelte";
 
   let {
     project,
@@ -44,7 +45,7 @@
       ...c,
       items: visible
         .filter((s) => category(s).key === c.key)
-        .sort((a, b) => a.title.localeCompare(b.title, "pl")),
+        .sort((a, b) => compareText(a.title, b.title)),
     })).filter((g) => g.items.length > 0),
   );
   const counts = $derived(
@@ -99,7 +100,7 @@
       loaded = true;
       applyFocus();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -108,14 +109,14 @@
     try {
       return await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
   async function create() {
     const cat = filter === "all" ? "moment" : filter;
     const created = await run(async () => {
-      const s = await backend.create(project, region, "spec", "Nowa specyfikacja");
+      const s = await backend.create(project, region, "spec", t("Nowa specyfikacja"));
       return backend.update(s.path, { fields: { category: cat } });
     });
     if (!created) return;
@@ -170,16 +171,16 @@
     <div class="toolbar">
       <div class="search">
         <Icon name="search" size={13} />
-        <input bind:value={query} placeholder="Szukaj: np. kolektor, olej, VIN" />
+        <input bind:value={query} placeholder={t("Szukaj: np. kolektor, olej, VIN")} />
       </div>
-      <span class="muted small num">{specs.length} {plural(specs.length, "karta", "karty", "kart")}</span>
-      {#if copied}<span class="copied small">Skopiowano: {copied}</span>{/if}
-      <button class="btn primary new" onclick={create}><Icon name="plus" size={14} /> Nowa karta</button>
+      <span class="muted small num">{specs.length} {tn(specs.length, "karta|karty|kart")}</span>
+      {#if copied}<span class="copied small">{t("Skopiowano: {value}", { value: copied })}</span>{/if}
+      <button class="btn primary new" onclick={create}><Icon name="plus" size={14} /> {t("Nowa karta")}</button>
     </div>
 
     <div class="filters">
       <button class="chip" class:active={filter === "all"} onclick={() => (filter = "all")}>
-        Wszystkie <span class="num">{specs.length}</span>
+        {t("Wszystkie")} <span class="num">{specs.length}</span>
       </button>
       {#each SPEC_CATEGORIES as c (c.key)}
         {#if counts[c.key] > 0 || filter === c.key}
@@ -196,17 +197,17 @@
     {/if}
 
     {#if !loaded}
-      <div class="empty muted">Wczytywanie…</div>
+      <div class="empty muted">{t("Wczytywanie…")}</div>
     {:else if specs.length === 0}
       <div class="card empty-card muted">
         <span class="metal-badge"><Icon name="spec" size={16} /></span>
         <div>
-          <div class="ph-title">Brak specyfikacji</div>
-          <div class="small">Momenty dokręcania, płyny, luzy, kody lakieru: wszystko, czego szukasz z brudnymi rękami.</div>
+          <div class="ph-title">{t("Brak specyfikacji")}</div>
+          <div class="small">{t("Momenty dokręcania, płyny, luzy, kody lakieru: wszystko, czego szukasz z brudnymi rękami.")}</div>
         </div>
       </div>
     {:else if groups.length === 0}
-      <p class="muted">Nic nie pasuje do wyszukiwania.</p>
+      <p class="muted">{t("Nic nie pasuje do wyszukiwania.")}</p>
     {:else}
       {#each groups as g (g.key)}
         <section class="group">
@@ -226,7 +227,7 @@
               >
                 <div class="spec-title">{s.title}</div>
                 {#if rows.length === 0}
-                  <div class="small faint">Brak wartości: kliknij, żeby dodać.</div>
+                  <div class="small faint">{t("Brak wartości: kliknij, żeby dodać.")}</div>
                 {:else}
                   <div class="rows">
                     {#each rows as r, i (i)}
@@ -237,7 +238,7 @@
                         </span>
                         <button
                           class="r-value num"
-                          title="Kliknij, żeby skopiować"
+                          title={t("Kliknij, żeby skopiować")}
                           onclick={(e) => copy(`${r.value}${r.unit ? ` ${r.unit}` : ""}`, e)}
                         >
                           {r.value}{#if r.unit}<span class="r-unit">{r.unit}</span>{/if}
@@ -247,7 +248,7 @@
                   </div>
                 {/if}
                 {#if typeof s.fields.source === "string" && s.fields.source}
-                  <div class="source small faint">Źródło: {s.fields.source}</div>
+                  <div class="source small faint">{t("Źródło: {source}", { source: String(s.fields.source) })}</div>
                 {/if}
               </div>
             {/each}

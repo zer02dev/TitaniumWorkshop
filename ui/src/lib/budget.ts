@@ -13,18 +13,19 @@ import type { ObjectData } from "./api";
 import type { IconName } from "./icons";
 import { OUT, SPENT, partStatus, total } from "./parts";
 import { toNumber } from "./plans";
+import { compareText, t } from "./i18n.svelte";
 
 export const EXPENSE_CATEGORIES: { key: string; label: string }[] = [
-  { key: "uslugi", label: "Usługi i robocizna" },
-  { key: "narzedzia", label: "Narzędzia" },
-  { key: "chemia", label: "Chemia i płyny" },
-  { key: "eksploatacja", label: "Drobne i eksploatacja" },
-  { key: "transport", label: "Transport i wysyłka" },
-  { key: "oplaty", label: "Opłaty i dokumenty" },
-  { key: "inne", label: "Inne" },
+  { key: "uslugi", get label() { return t("Usługi i robocizna"); } },
+  { key: "narzedzia", get label() { return t("Narzędzia"); } },
+  { key: "chemia", get label() { return t("Chemia i płyny"); } },
+  { key: "eksploatacja", get label() { return t("Drobne i eksploatacja"); } },
+  { key: "transport", get label() { return t("Transport i wysyłka"); } },
+  { key: "oplaty", get label() { return t("Opłaty i dokumenty"); } },
+  { key: "inne", get label() { return t("Inne"); } },
 ];
 
-export const PARTS_CATEGORY = { key: "czesci", label: "Części" };
+export const PARTS_CATEGORY = { key: "czesci", get label() { return t("Części"); } };
 
 export function expenseCategory(e: ObjectData): { key: string; label: string } {
   const key = typeof e.fields.category === "string" ? e.fields.category : "inne";
@@ -77,7 +78,7 @@ export function ledger(expenses: ObjectData[], parts: ObjectData[]): LedgerRow[]
         amount: total(p),
       })),
   ];
-  return rows.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, "pl"));
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || compareText(a.title, b.title));
 }
 
 export interface BudgetTotals {

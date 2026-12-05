@@ -8,6 +8,7 @@
   import { createEdit } from "./saves.svelte";
   import { PART_STATUSES, fieldStr, partStatus, quantity, total, unitPrice } from "./parts";
   import { formatMoney, toNumber } from "./plans";
+  import { t } from "./i18n.svelte";
 
   let {
     part: incoming,
@@ -37,9 +38,33 @@
 
   // Pola tekstowe edytowane w formularzu: klucz w pliku → etykieta.
   const TEXT_FIELDS = [
-    { key: "manufacturer", label: "Producent", placeholder: "np. Garrett" },
-    { key: "part_number", label: "Nr katalogowy", placeholder: "np. 836026-5001S" },
-    { key: "shop", label: "Sklep / dostawca", placeholder: "np. Turbo-Tec" },
+    {
+      key: "manufacturer",
+      get label() {
+        return t("Producent");
+      },
+      get placeholder() {
+        return t("np. Garrett");
+      },
+    },
+    {
+      key: "part_number",
+      get label() {
+        return t("Nr katalogowy");
+      },
+      get placeholder() {
+        return t("np. 836026-5001S");
+      },
+    },
+    {
+      key: "shop",
+      get label() {
+        return t("Sklep / dostawca");
+      },
+      get placeholder() {
+        return t("np. Turbo-Tec");
+      },
+    },
   ] as const;
 
   let title = $state("");
@@ -110,12 +135,12 @@
 
 <div use:edit.track class="detail" class:expanded>
   <div class="head">
-    <span class="tag">Część</span>
+    <span class="tag">{t("Część")}</span>
     <span class="head-actions">
-      <button class="icon-btn" onclick={ontoggleexpand} title={expanded ? "Zwiń panel" : "Rozszerz panel"}>
+      <button class="icon-btn" onclick={ontoggleexpand} title={expanded ? t("Zwiń panel") : t("Rozszerz panel")}>
         <Icon name={expanded ? "collapse" : "expand"} size={15} />
       </button>
-      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+      <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={15} /></button>
     </span>
   </div>
 
@@ -136,7 +161,7 @@
   <div class="body-area">
     <div class="meta-col">
       <div class="field">
-        <span class="label">Status</span>
+        <span class="label">{t("Status")}</span>
         <div class="status-group">
           {#each PART_STATUSES as s (s.key)}
             <button class="status-opt" class:active={status === s.key} onclick={() => saveStatus(s.key)}>
@@ -148,10 +173,10 @@
       </div>
 
       <div class="field">
-        <span class="label">Cena</span>
+        <span class="label">{t("Cena")}</span>
         <div class="grid3">
           <label class="mini">
-            <span class="small muted">Za sztukę</span>
+            <span class="small muted">{t("Za sztukę")}</span>
             <span class="money">
               <input
                 class="input num"
@@ -164,7 +189,7 @@
             </span>
           </label>
           <label class="mini">
-            <span class="small muted">Ilość</span>
+            <span class="small muted">{t("Ilość")}</span>
             <input
               class="input num"
               inputmode="numeric"
@@ -177,14 +202,14 @@
             />
           </label>
           <div class="mini">
-            <span class="small muted">Razem</span>
+            <span class="small muted">{t("Razem")}</span>
             <span class="sum num">{sum === null ? "–" : formatMoney(sum)}</span>
           </div>
         </div>
       </div>
 
       <div class="field">
-        <span class="label">Dane części</span>
+        <span class="label">{t("Dane części")}</span>
         <div class="props">
           {#each TEXT_FIELDS as f (f.key)}
             <label class="prop">
@@ -198,18 +223,18 @@
             </label>
           {/each}
           <label class="prop">
-            <span class="small muted">Link</span>
+            <span class="small muted">{t("Link")}</span>
             <span class="link-row">
               <input class="input" bind:value={link} onblur={() => saveField("link", link.trim())} placeholder="https://" />
               {#if /^https?:\/\//.test(link)}
-                <a class="icon-btn" href={link} target="_blank" rel="noreferrer" title="Otwórz w przeglądarce">
+                <a class="icon-btn" href={link} target="_blank" rel="noreferrer" title={t("Otwórz w przeglądarce")}>
                   <Icon name="link" size={14} />
                 </a>
               {/if}
             </span>
           </label>
           <label class="prop">
-            <span class="small muted">Data zamówienia</span>
+            <span class="small muted">{t("Data zamówienia")}</span>
             <input class="input" type="date" bind:value={ordered} onchange={() => saveField("ordered", ordered)} />
           </label>
         </div>
@@ -217,13 +242,13 @@
     </div>
 
     <div class="field grow">
-      <span class="label">Notatka</span>
+      <span class="label">{t("Notatka")}</span>
       {#key part.id}
         <RichText
           path={part.path}
           id={part.id}
           source={part.body}
-          placeholder="Uwagi, wymiary, zamienniki… wpisz [[ żeby podlinkować"
+          placeholder={t("Uwagi, wymiary, zamienniki… wpisz [[ żeby podlinkować")}
           onsave={edit.saveBody}
         />
       {/key}
@@ -236,11 +261,11 @@
     <code class="path faint" title={part.path}>{part.path}</code>
     {#if confirmDelete}
       <span class="confirm">
-        <button class="btn danger" onclick={onremove}>Usuń</button>
-        <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+        <button class="btn danger" onclick={onremove}>{t("Usuń")}</button>
+        <button class="btn" onclick={() => (confirmDelete = false)}>{t("Anuluj")}</button>
       </span>
     {:else}
-      <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+      <button class="icon-btn" title={t("Przenieś do kosza")} onclick={() => (confirmDelete = true)}>
         <Icon name="trash" size={15} />
       </button>
     {/if}

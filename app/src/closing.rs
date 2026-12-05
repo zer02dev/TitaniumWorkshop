@@ -45,7 +45,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu().cloned()) {
         let last = first.items()?.len().saturating_sub(1);
         first.remove_at(last)?;
-        let title = format!("Zakończ {}", app.package_info().name);
+        let title = format!("Quit {}", app.package_info().name);
         first.append(&MenuItem::with_id(app, QUIT, title, true, Some("CmdOrCtrl+Q"))?)?;
     }
     Ok(menu)

@@ -24,6 +24,7 @@
     type Variant,
   } from "./plans";
   import { statusLabel, taskStatus } from "./tasks";
+  import { t } from "./i18n.svelte";
 
   let {
     plan: incoming,
@@ -213,12 +214,12 @@
 
 <div use:edit.track class="detail" class:expanded>
   <div class="head">
-    <span class="tag">Plan</span>
+    <span class="tag">{t("Plan")}</span>
     <span class="head-actions">
-      <button class="icon-btn" onclick={ontoggleexpand} title={expanded ? "Zwiń panel" : "Rozszerz panel"}>
+      <button class="icon-btn" onclick={ontoggleexpand} title={expanded ? t("Zwiń panel") : t("Rozszerz panel")}>
         <Icon name={expanded ? "collapse" : "expand"} size={15} />
       </button>
-      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+      <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={15} /></button>
     </span>
   </div>
 
@@ -256,10 +257,10 @@
     <div class="meta-col">
       <!-- Szacunek -->
       <div class="field">
-        <span class="label">Szacunek</span>
+        <span class="label">{t("Szacunek")}</span>
         <div class="estimates">
           <label class="est">
-            <span class="small muted">Koszt</span>
+            <span class="small muted">{t("Koszt")}</span>
             <span class="money">
               <input
                 class="input num"
@@ -272,8 +273,8 @@
             </span>
           </label>
           <label class="est">
-            <span class="small muted">Czas</span>
-            <input class="input" bind:value={time} onblur={saveEstimates} placeholder="np. 2 weekendy" />
+            <span class="small muted">{t("Czas")}</span>
+            <input class="input" bind:value={time} onblur={saveEstimates} placeholder={t("np. 2 weekendy")} />
           </label>
         </div>
       </div>
@@ -281,26 +282,26 @@
       <!-- Kroki → zadania -->
       <div class="field">
         <span class="label">
-          Kroki do wykonania
-          {#if linkedSteps > 0}<span class="num muted">{doneSteps}/{linkedSteps} zrobione</span>{/if}
+          {t("Kroki do wykonania")}
+          {#if linkedSteps > 0}<span class="num muted">{t("{done}/{total} zrobione", { done: doneSteps, total: linkedSteps })}</span>{/if}
         </span>
         <div class="steps">
           {#each st as s, i (i)}
             {#if !isTaskGone(s, slugs)}
-              {@const t = taskBySlug.get(linkSlug(s.task)?.toLowerCase() ?? "")}
+              {@const linked = taskBySlug.get(linkSlug(s.task)?.toLowerCase() ?? "")}
               <div class="step">
                 {#if s.task}
-                  <button class="step-link" onclick={() => openTask(s.task)} title="Otwórz zadanie">
-                    <span class="status-dot {t ? taskStatus(t) : ''}"></span>
-                    <span class="step-title" class:done={t && taskStatus(t) === "zrobione"}>{s.title}</span>
-                    <span class="small muted">{t ? statusLabel(taskStatus(t)) : "zadanie"}</span>
+                  <button class="step-link" onclick={() => openTask(s.task)} title={t("Otwórz zadanie")}>
+                    <span class="status-dot {linked ? taskStatus(linked) : ''}"></span>
+                    <span class="step-title" class:done={linked && taskStatus(linked) === "zrobione"}>{s.title}</span>
+                    <span class="small muted">{linked ? statusLabel(taskStatus(linked)) : t("zadanie")}</span>
                   </button>
                 {:else}
                   <span class="step-plain">
                     <span class="bullet"></span>
                     <span class="step-title">{s.title}</span>
                   </span>
-                  <button class="icon-btn small-btn" title="Usuń krok" onclick={() => saveSteps(st.filter((_, j) => j !== i))}>
+                  <button class="icon-btn small-btn" title={t("Usuń krok")} onclick={() => saveSteps(st.filter((_, j) => j !== i))}>
                     <Icon name="close" size={12} />
                   </button>
                 {/if}
@@ -315,33 +316,33 @@
             }}
           >
             <Icon name="plus" size={13} />
-            <input bind:value={newStep} placeholder="Dodaj krok" />
+            <input bind:value={newStep} placeholder={t("Dodaj krok")} />
           </form>
         </div>
         {#if pendingSteps > 0}
           <button class="btn" disabled={busy} onclick={oncreatetasks}>
             <Icon name="task" size={14} />
-            Utwórz zadania ({pendingSteps})
+            {t("Utwórz zadania ({n})", { n: pendingSteps })}
           </button>
         {/if}
       </div>
 
       <!-- Decyzja -->
       <div class="field">
-        <span class="label">Decyzja</span>
+        <span class="label">{t("Decyzja")}</span>
         {#if decision}
           <button class="decision-link" onclick={() => links?.open(decision)}>
             <Icon name="assumption" size={13} />
-            Zapisana w założeniach regionu
+            {t("Zapisana w założeniach regionu")}
           </button>
         {:else if pick}
-          <div class="small muted">Wybrany wariant: <strong class="chosen-name">{pick}</strong></div>
+          <div class="small muted">{t("Wybrany wariant:")} <strong class="chosen-name">{pick}</strong></div>
           <button class="btn" disabled={busy} onclick={onrecorddecision}>
             <Icon name="assumption" size={14} />
-            Zapisz decyzję w założeniach
+            {t("Zapisz decyzję w założeniach")}
           </button>
         {:else}
-          <span class="small faint">Wybierz wariant w tabeli, żeby zapisać decyzję.</span>
+          <span class="small faint">{t("Wybierz wariant w tabeli, żeby zapisać decyzję.")}</span>
         {/if}
       </div>
     </div>
@@ -349,11 +350,11 @@
     <div class="main-col">
       <!-- Warianty -->
       <div class="field">
-        <span class="label">Warianty do porównania</span>
+        <span class="label">{t("Warianty do porównania")}</span>
         <div class="variants">
           {#if vs.length > 0}
             <div class="v-row v-head">
-              <span></span><span>Wariant</span><span>Koszt</span><span>Plusy</span><span>Minusy</span><span>Link</span><span></span>
+              <span></span><span>{t("Wariant")}</span><span>{t("Koszt")}</span><span>{t("Plusy")}</span><span>{t("Minusy")}</span><span>{t("Link")}</span><span></span>
             </div>
           {/if}
           {#each vs as v, i (i)}
@@ -361,17 +362,17 @@
               <button
                 class="pick"
                 class:on={v.name && v.name === pick}
-                title={v.name === pick ? "Odznacz wybór" : "Wybierz ten wariant"}
+                title={v.name === pick ? t("Odznacz wybór") : t("Wybierz ten wariant")}
                 onclick={() => choose(v.name)}
               >
                 {#if v.name && v.name === pick}<Icon name="check" size={12} />{/if}
               </button>
-              {@render textCell(v, "name", "Wariant", "Nazwa")}
+              {@render textCell(v, "name", t("Wariant"), t("Nazwa"))}
               <label class="v-cell">
                 <input
                   class="cell num"
                   inputmode="decimal"
-                  aria-label="Koszt"
+                  aria-label={t("Koszt")}
                   value={v.cost ?? ""}
                   onchange={(e) => {
                     v.cost = toNumber((e.currentTarget as HTMLInputElement).value);
@@ -380,34 +381,34 @@
                   placeholder={currencySymbol()}
                 />
               </label>
-              {@render textCell(v, "pros", "Plusy", "+")}
-              {@render textCell(v, "cons", "Minusy", "–")}
+              {@render textCell(v, "pros", t("Plusy"), "+")}
+              {@render textCell(v, "cons", t("Minusy"), "–")}
               <span class="v-cell link-cell">
                 <input class="cell" bind:value={v.link} onblur={saveVariants} placeholder="https://" />
                 {#if /^https?:\/\//.test(v.link)}
-                  <a href={v.link} target="_blank" rel="noreferrer" title="Otwórz link"><Icon name="link" size={13} /></a>
+                  <a href={v.link} target="_blank" rel="noreferrer" title={t("Otwórz link")}><Icon name="link" size={13} /></a>
                 {/if}
               </span>
-              <button class="icon-btn small-btn" title="Usuń wariant" onclick={() => removeVariant(i)}>
+              <button class="icon-btn small-btn" title={t("Usuń wariant")} onclick={() => removeVariant(i)}>
                 <Icon name="close" size={12} />
               </button>
             </div>
           {/each}
           <button class="add-variant" onclick={addVariant}>
-            <Icon name="plus" size={13} /> Dodaj wariant
+            <Icon name="plus" size={13} /> {t("Dodaj wariant")}
           </button>
         </div>
       </div>
 
       <!-- Research -->
       <div class="field grow">
-        <span class="label">Notatka / research</span>
+        <span class="label">{t("Notatka / research")}</span>
         {#key plan.id}
           <RichText
             path={plan.path}
             id={plan.id}
             source={plan.body}
-            placeholder="Cel, ustalenia, linki z forów… wpisz [[ żeby podlinkować"
+            placeholder={t("Cel, ustalenia, linki z forów… wpisz [[ żeby podlinkować")}
             onsave={edit.saveBody}
           />
         {/key}
@@ -421,11 +422,11 @@
     <code class="path faint" title={plan.path}>{plan.path}</code>
     {#if confirmDelete}
       <span class="confirm">
-        <button class="btn danger" onclick={onremove}>Usuń</button>
-        <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+        <button class="btn danger" onclick={onremove}>{t("Usuń")}</button>
+        <button class="btn" onclick={() => (confirmDelete = false)}>{t("Anuluj")}</button>
       </span>
     {:else}
-      <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+      <button class="icon-btn" title={t("Przenieś do kosza")} onclick={() => (confirmDelete = true)}>
         <Icon name="trash" size={15} />
       </button>
     {/if}

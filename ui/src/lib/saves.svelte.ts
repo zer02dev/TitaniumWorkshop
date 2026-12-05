@@ -8,6 +8,7 @@ import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { readText } from "./files";
 import { backend, isConflict, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
+import { t } from "./i18n.svelte";
 
 interface DraftInfo {
   id: string;
@@ -422,10 +423,10 @@ export function readDisk(d: Draft): Promise<ObjectData | string> {
 export async function draftAsCopy(draft: CanvasDraft | TextDraft) {
   const d = $state.snapshot(draft) as CanvasDraft | TextDraft;
   // Kopia trafia do otwartego vaulta, więc musi to być ten sam vault.
-  if (d.root !== unsaved.root) throw new Error("Otwarto inny vault");
+  if (d.root !== unsaved.root) throw new Error(t("Otwarto inny vault"));
   const [, project, , region] = d.path.split("/");
   if (d.kind === "text") {
-    const name = d.path.split("/").pop()!.replace(/(\.[^.]*)$/, " (moja wersja)$1");
+    const name = d.path.split("/").pop()!.replace(/(\.[^.]*)$/, ` (${t("moja wersja")})$1`);
     // Kopia trafia do tego samego folderu (plik z załączników: do głównego).
     const [, , , , top, ...rest] = d.path.split("/");
     const folder = top === "documents" ? rest.slice(0, -1).join("/") : "";
@@ -434,7 +435,7 @@ export async function draftAsCopy(draft: CanvasDraft | TextDraft) {
     return;
   }
   const name = d.path.split("/").pop()!.replace(/\.canvas$/, "");
-  const info = await backend.createCanvas(project, region, `${name} (moja wersja)`);
+  const info = await backend.createCanvas(project, region, `${name} (${t("moja wersja")})`);
   await backend.writeCanvas(info.path, d.content, undefined, d.root);
   discardDraft(d.id);
 }

@@ -11,7 +11,8 @@
   import { EXPENSE_CATEGORIES, budgetTotals, findLimit, ledger } from "./budget";
   import { formatMoney, toNumber } from "./plans";
   import { today } from "./log";
-  import { follow, plural, replaceSaved, upsert } from "./text";
+  import { follow, replaceSaved, upsert } from "./text";
+  import { errorText, t, tn } from "./i18n.svelte";
 
   let {
     project,
@@ -96,7 +97,7 @@
       loaded = true;
       applyFocus();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -105,7 +106,7 @@
     try {
       return await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -152,11 +153,11 @@
 
   /** Limit regionu zapisujemy jako założenie "ograniczenie" z polem budget. */
   async function setLimit(value: number) {
-    const title = `Budżet regionu ${regionTitle}: ${formatMoney(value)}`;
+    const title = t("Budżet regionu {region}: {amount}", { region: regionTitle, amount: formatMoney(value) });
     await run(async () => {
       if (limit) {
-        const t = limit.obj.title.startsWith("Budżet") ? title : undefined;
-        const patch = { title: t, fields: { budget: value } };
+        const renamed = /^(Budżet|Budget)\b|budget:/.test(limit.obj.title) ? title : undefined;
+        const patch = { title: renamed, fields: { budget: value } };
         await saveObject(limit.obj.path, patch, baseOf(limit.obj, patch));
       } else {
         const a = await backend.create(project, region, "assumption", title, "aktywne");
@@ -190,18 +191,18 @@
     <div class="card summary">
       <div class="numbers">
         <div class="num-block">
-          <span class="lbl">Wydane</span>
+          <span class="lbl">{t("Wydane")}</span>
           <span class="val num">{formatMoney(totals.spent) || formatMoney(0)}</span>
           <span class="sub small muted">
-            części {formatMoney(totals.partsSpent) || formatMoney(0)} · inne {formatMoney(totals.expenses) || formatMoney(0)}
+            {t("części {parts} · inne {other}", { parts: formatMoney(totals.partsSpent) || formatMoney(0), other: formatMoney(totals.expenses) || formatMoney(0) })}
           </span>
         </div>
         <div class="num-block">
-          <span class="lbl">Części do kupienia</span>
+          <span class="lbl">{t("Części do kupienia")}</span>
           <span class="val num muted">{formatMoney(totals.toBuy) || formatMoney(0)}</span>
         </div>
         <div class="num-block">
-          <span class="lbl">Razem z planowanymi</span>
+          <span class="lbl">{t("Razem z planowanymi")}</span>
           <span class="val num">{formatMoney(totals.forecast) || formatMoney(0)}</span>
         </div>
       </div>
@@ -210,7 +211,7 @@
           spent={totals.spent}
           toBuy={totals.toBuy}
           limit={limit?.value ?? null}
-          label="Limit regionu"
+          label={t("Limit regionu")}
           onsetlimit={setLimit}
         />
       </div>
@@ -225,7 +226,7 @@
       }}
     >
       <span class="metal-badge"><Icon name="expense" size={15} /></span>
-      <input class="input q-title" bind:value={newTitle} placeholder="Nowy wydatek, np. Hamownia, klucz dynamometryczny" />
+      <input class="input q-title" bind:value={newTitle} placeholder={t("Nowy wydatek, np. Hamownia, klucz dynamometryczny")} />
       <span class="money">
         <input class="input num" inputmode="decimal" bind:value={newAmount} placeholder="0" />
         <span class="unit">{currencySymbol()}</span>
@@ -234,7 +235,7 @@
         {#each EXPENSE_CATEGORIES as c (c.key)}<option value={c.key}>{c.label}</option>{/each}
       </select>
       <input class="input q-date" type="date" bind:value={newDate} />
-      <button class="btn primary" type="submit" disabled={!newTitle.trim()}><Icon name="plus" size={14} /> Dodaj</button>
+      <button class="btn primary" type="submit" disabled={!newTitle.trim()}><Icon name="plus" size={14} /> {t("Dodaj")}</button>
     </form>
 
     {#if error}
@@ -242,13 +243,13 @@
     {/if}
 
     {#if !loaded}
-      <div class="empty muted">Wczytywanie…</div>
+      <div class="empty muted">{t("Wczytywanie…")}</div>
     {:else}
       <div class="columns">
         <!-- Lista: wydatki + opłacone części -->
         <section class="card ledger">
           <div class="card-header">
-            <Icon name="list" size={14} /> Historia wydatków
+            <Icon name="list" size={14} /> {t("Historia wydatków")}
             <span class="count num">{rows.length}</span>
           </div>
           {#each rows as r (r.obj.path)}
@@ -280,13 +281,13 @@
               <span class="amount num">{r.amount === null ? "–" : formatMoney(r.amount)}</span>
             </div>
           {:else}
-            <p class="empty-row muted">Brak wydatków. Dodaj pierwszy powyżej albo oznacz części jako zamówione.</p>
+            <p class="empty-row muted">{t("Brak wydatków. Dodaj pierwszy powyżej albo oznacz części jako zamówione.")}</p>
           {/each}
         </section>
 
         <!-- Podział na kategorie -->
         <section class="card cats">
-          <div class="card-header"><Icon name="panel" size={14} /> Na co idą pieniądze</div>
+          <div class="card-header"><Icon name="panel" size={14} /> {t("Na co idą pieniądze")}</div>
           <div class="cat-list">
             {#each totals.byCategory as c (c.label)}
               <div class="cat">
@@ -297,12 +298,11 @@
                 <div class="cat-bar"><span style:width="{(c.value / maxCat) * 100}%"></span></div>
               </div>
             {:else}
-              <p class="small muted">Pojawi się, gdy dodasz wydatki.</p>
+              <p class="small muted">{t("Pojawi się, gdy dodasz wydatki.")}</p>
             {/each}
           </div>
           <p class="small faint note">
-            {expenses.length}
-            {plural(expenses.length, "wydatek", "wydatki", "wydatków")} · części liczone, gdy są zamówione, dostarczone albo zamontowane
+            {tn(expenses.length, "{n} wydatek|{n} wydatki|{n} wydatków")} · {t("części liczone, gdy są zamówione, dostarczone albo zamontowane")}
           </p>
         </section>
       </div>

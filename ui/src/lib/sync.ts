@@ -2,7 +2,7 @@
 // (agent) i crates/sync (conflicts.rs). Token nigdy nie trafia do UI.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { plural } from "./text";
+import { t, tn } from "./i18n.svelte";
 
 export type Role = "admin" | "member";
 
@@ -140,25 +140,25 @@ export const tauriSync: SyncBackend = {
   onChange: (cb) => listen("sync-changed", () => cb()),
 };
 
-export const filesWord = (n: number) => `${n} ${plural(n, "plik", "pliki", "plików")}`;
+export const filesWord = (n: number) => tn(n, "{n} plik|{n} pliki|{n} plików");
 
 /** Krótki opis stanu do paska bocznego. */
 export function syncLabel(o: SyncOverview | null): string {
-  if (!o) return "Synchronizacja nie działa";
-  if (o.download) return "Pobieranie vaulta…";
-  if (!o.server) return o.linked ? "Sparuj ponownie" : "Synchronizacja wyłączona";
-  if (!o.linked || !o.status) return "Vault niepołączony";
+  if (!o) return t("Synchronizacja nie działa");
+  if (o.download) return t("Pobieranie vaulta…");
+  if (!o.server) return o.linked ? t("Sparuj ponownie") : t("Synchronizacja wyłączona");
+  if (!o.linked || !o.status) return t("Vault niepołączony");
   switch (o.status.phase) {
     case "syncing":
-      return "Synchronizowanie…";
+      return t("Synchronizowanie…");
     case "synced":
-      return o.status.problems.length > 0 ? "Pominięto część plików" : "Zsynchronizowano";
+      return o.status.problems.length > 0 ? t("Pominięto część plików") : t("Zsynchronizowano");
     case "offline":
-      return "Brak połączenia";
+      return t("Brak połączenia");
     case "waiting":
-      return "Wymaga decyzji";
+      return t("Wymaga decyzji");
     case "error":
-      return "Błąd synchronizacji";
+      return t("Błąd synchronizacji");
   }
 }
 

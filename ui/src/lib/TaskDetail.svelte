@@ -18,6 +18,7 @@
     withNote,
     type CheckItem,
   } from "./tasks";
+  import { t } from "./i18n.svelte";
 
   let {
     task: incoming,
@@ -145,17 +146,17 @@
 
 <div use:edit.track class="detail" class:expanded>
   <div class="head">
-    <span class="tag">Zadanie</span>
+    <span class="tag">{t("Zadanie")}</span>
     <span class="head-actions">
       <button
         class="icon-btn"
         onclick={ontoggleexpand}
-        title={expanded ? "Zwiń panel" : "Rozszerz panel"}
+        title={expanded ? t("Zwiń panel") : t("Rozszerz panel")}
         aria-pressed={expanded}
       >
         <Icon name={expanded ? "collapse" : "expand"} size={15} />
       </button>
-      <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={15} /></button>
+      <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={15} /></button>
     </span>
   </div>
 
@@ -176,7 +177,7 @@
   <div class="body-area">
   <div class="meta-col">
   <div class="field">
-    <span class="label">Status</span>
+    <span class="label">{t("Status")}</span>
     <div class="status-group">
       {#each TASK_STATUSES as s (s.key)}
         <button
@@ -192,13 +193,13 @@
   </div>
 
   <div class="field">
-    <span class="label">Termin</span>
+    <span class="label">{t("Termin")}</span>
     <div class="due-row">
       <input class="input" type="date" bind:value={due} onchange={saveDue} />
       {#if due}
         <button
           class="icon-btn"
-          title="Usuń termin"
+          title={t("Usuń termin")}
           onclick={() => {
             due = "";
             saveDue();
@@ -210,7 +211,7 @@
 
   <div class="field">
     <span class="label">
-      Checklista
+      {t("Checklista")}
       {#if checklist.length > 0}<span class="num muted">{done}/{checklist.length}</span>{/if}
     </span>
     <div class="checklist">
@@ -221,7 +222,7 @@
             <textarea
               class="item-text"
               rows="1"
-              aria-label="Treść punktu"
+              aria-label={t("Treść punktu")}
               bind:value={itemText}
               use:itemField
               onblur={saveItem}
@@ -241,11 +242,11 @@
               }}
             ></textarea>
           {:else}
-            <button class="item-text" title="Edytuj punkt" onclick={() => startItem(item)}>{item.text || "(pusty punkt)"}</button>
+            <button class="item-text" title={t("Edytuj punkt")} onclick={() => startItem(item)}>{item.text || t("(pusty punkt)")}</button>
           {/if}
           <button
             class="item-remove"
-            title="Usuń punkt"
+            title={t("Usuń punkt")}
             onclick={() => edit.save({ body: removeChecklistItem(body, item) })}><Icon name="close" size={12} /></button
           >
         </div>
@@ -258,14 +259,14 @@
         }}
       >
         <Icon name="plus" size={13} />
-        <input bind:value={newItem} placeholder="Dodaj punkt" />
+        <input bind:value={newItem} placeholder={t("Dodaj punkt")} />
       </form>
     </div>
   </div>
   </div>
 
   <div class="field grow">
-    <span class="label">Notatka</span>
+    <span class="label">{t("Notatka")}</span>
     {#key task.id}
       <RichText
         path={task.path}
@@ -273,7 +274,7 @@
         source={body}
         extract={taskNote}
         compose={withNote}
-        placeholder="Opis, ustalenia, wymiary…"
+        placeholder={t("Opis, ustalenia, wymiary…")}
         onsave={edit.saveBody}
       />
     {/key}
@@ -286,11 +287,11 @@
     <code class="path faint" title={task.path}>{task.path}</code>
     {#if confirmDelete}
       <span class="confirm">
-        <button class="btn danger" onclick={onremove}>Usuń</button>
-        <button class="btn" onclick={() => (confirmDelete = false)}>Anuluj</button>
+        <button class="btn danger" onclick={onremove}>{t("Usuń")}</button>
+        <button class="btn" onclick={() => (confirmDelete = false)}>{t("Anuluj")}</button>
       </span>
     {:else}
-      <button class="icon-btn" title="Przenieś do kosza" onclick={() => (confirmDelete = true)}>
+      <button class="icon-btn" title={t("Przenieś do kosza")} onclick={() => (confirmDelete = true)}>
         <Icon name="trash" size={15} />
       </button>
     {/if}

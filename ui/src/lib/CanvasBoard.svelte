@@ -27,6 +27,19 @@
     type CanvasNode,
     type Side,
   } from "./canvas";
+  import { errorText, t } from "./i18n.svelte";
+  import { statusLabel } from "./tasks";
+  import { partStatusLabel } from "./parts";
+  import { planStatusLabel } from "./plans";
+
+  /** Status obiektu na karcie: etykieta zamiast klucza z pliku. */
+  function refStatus(ref: ObjectRef): string {
+    const s = ref.status ?? null;
+    if (ref.object_type === "task") return statusLabel(s);
+    if (ref.object_type === "part") return partStatusLabel(s);
+    if (ref.object_type === "plan") return planStatusLabel(s);
+    return s ?? "";
+  }
 
   let {
     path,
@@ -161,7 +174,7 @@
         fitView();
       }
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -457,9 +470,9 @@
       const y = Math.min(...inSel.map((n) => n.y)) - pad - 20;
       const w = Math.max(...inSel.map((n) => n.x + n.width)) - x + pad;
       const h = Math.max(...inSel.map((n) => n.y + n.height)) - y + pad;
-      addNode({ type: "group", label: "Grupa", x, y, width: w, height: h }, true);
+      addNode({ type: "group", label: t("Grupa"), x, y, width: w, height: h }, true);
     } else {
-      addNode({ type: "group", label: "Grupa", ...atCenter(420, 280) }, true);
+      addNode({ type: "group", label: t("Grupa"), ...atCenter(420, 280) }, true);
     }
   }
 
@@ -491,7 +504,7 @@
         const h = Math.round((size.h / size.w) * w) || 220;
         addNode({ type: "file", file: p, ...atCenter(w, h) });
       } catch (e) {
-        error = `Nie udało się dodać zdjęcia: ${e}`;
+        error = t("Nie udało się dodać zdjęcia: {error}", { error: errorText(e) });
       }
     }
   }
@@ -508,12 +521,12 @@
       add();
     };
     return [
-      { label: "Nowa karta", icon: "note", run: at(addText) },
-      { label: "Obiekt z projektu…", icon: "link", run: at(() => (picker = { kind: "object", q: "" })) },
-      { label: "Zdjęcie…", icon: "image", run: at(() => imageInput?.click()) },
-      { label: "Link do strony…", icon: "search", run: at(() => (picker = { kind: "link", q: "" })) },
+      { label: t("Nowa karta"), icon: "note", run: at(addText) },
+      { label: t("Obiekt z projektu…"), icon: "link", run: at(() => (picker = { kind: "object", q: "" })) },
+      { label: t("Zdjęcie…"), icon: "image", run: at(() => imageInput?.click()) },
+      { label: t("Link do strony…"), icon: "search", run: at(() => (picker = { kind: "link", q: "" })) },
       {
-        label: "Nowa grupa",
+        label: t("Nowa grupa"),
         icon: "panel",
         run: at(() => {
           selected = [];
@@ -521,7 +534,7 @@
         }),
       },
       "separator",
-      { label: "Dopasuj do ekranu", icon: "expand", run: fitView },
+      { label: t("Dopasuj do ekranu"), icon: "expand", run: fitView },
     ];
   }
 
@@ -536,21 +549,26 @@
     const many = selected.length > 1;
     const entries: MenuEntry[] = [];
     if (!many) {
-      const label = n.type === "text" ? "Edytuj tekst" : n.type === "group" ? "Zmień nazwę" : "Otwórz";
-      entries.push({ label, icon: label === "Otwórz" ? "enter" : "pencil", run: () => onNodeDouble(n) });
+      const label = n.type === "text" ? t("Edytuj tekst") : n.type === "group" ? t("Zmień nazwę") : t("Otwórz");
+      const icon = n.type === "text" || n.type === "group" ? "pencil" : "enter";
+      entries.push({ label, icon, run: () => onNodeDouble(n) });
       const text = n.type === "text" ? n.text : n.type === "link" ? n.url : "";
       if (text) {
-        const what = n.type === "link" ? "Kopiuj adres" : "Kopiuj tekst";
+        const what = n.type === "link" ? t("Kopiuj adres") : t("Kopiuj tekst");
         entries.push({ label: what, icon: "copy", run: () => copyText(text) });
       }
     }
-    if (n.type !== "group" || many) entries.push({ label: "Obejmij grupą", icon: "panel", run: () => ((menuSpot = null), addGroup()) });
-    const gone = many ? `zaznaczone elementy (${selected.length})` : n.type === "group" ? "grupę" : "kartę";
+    if (n.type !== "group" || many) entries.push({ label: t("Obejmij grupą"), icon: "panel", run: () => ((menuSpot = null), addGroup()) });
+    const question = many
+      ? t("Usunąć zaznaczone elementy ({n}) z tablicy?", { n: selected.length })
+      : n.type === "group"
+        ? t("Usunąć grupę z tablicy? Karty w środku zostaną.")
+        : t("Usunąć kartę z tablicy?");
     entries.push("separator", {
-      label: many ? "Usuń zaznaczone" : "Usuń",
+      label: many ? t("Usuń zaznaczone") : t("Usuń"),
       icon: "trash",
       danger: true,
-      confirm: `Usunąć ${gone} z tablicy?${n.type === "group" && !many ? " Karty w środku zostaną." : ""}`,
+      confirm: question,
       run: removeSelected,
     });
     openMenu(e, entries);
@@ -561,9 +579,9 @@
     selectedEdge = id;
     const labelled = !!doc?.edges.find((x) => x.id === id)?.label;
     openMenu(e, [
-      { label: labelled ? "Zmień podpis" : "Dodaj podpis", icon: "text", run: () => editLabel(id) },
+      { label: labelled ? t("Zmień podpis") : t("Dodaj podpis"), icon: "text", run: () => editLabel(id) },
       "separator",
-      { label: "Usuń", icon: "trash", danger: true, confirm: "Usunąć strzałkę z tablicy?", run: removeSelected },
+      { label: t("Usuń"), icon: "trash", danger: true, confirm: t("Usunąć strzałkę z tablicy?"), run: removeSelected },
     ]);
   }
 
@@ -709,20 +727,20 @@
 <div class="canvas-wrap">
   <!-- Pasek narzędzi -->
   <div class="tools">
-    <button class="tool" title="Karta tekstowa (albo podwójne kliknięcie w tło)" onclick={() => ((menuSpot = null), addText())}>
-      <Icon name="note" size={15} /><span>Karta</span>
+    <button class="tool" title={t("Karta tekstowa (albo podwójne kliknięcie w tło)")} onclick={() => ((menuSpot = null), addText())}>
+      <Icon name="note" size={15} /><span>{t("Karta")}</span>
     </button>
-    <button class="tool" title="Zadanie, część, notatka… z projektu" onclick={() => ((menuSpot = null), (picker = { kind: "object", q: "" }))}>
-      <Icon name="link" size={15} /><span>Obiekt</span>
+    <button class="tool" title={t("Zadanie, część, notatka… z projektu")} onclick={() => ((menuSpot = null), (picker = { kind: "object", q: "" }))}>
+      <Icon name="link" size={15} /><span>{t("Obiekt")}</span>
     </button>
-    <button class="tool" title="Zdjęcie" onclick={() => ((menuSpot = null), imageInput?.click())}>
-      <Icon name="image" size={15} /><span>Zdjęcie</span>
+    <button class="tool" title={t("Zdjęcie")} onclick={() => ((menuSpot = null), imageInput?.click())}>
+      <Icon name="image" size={15} /><span>{t("Zdjęcie")}</span>
     </button>
-    <button class="tool" title="Link do strony" onclick={() => ((menuSpot = null), (picker = { kind: "link", q: "" }))}>
-      <Icon name="search" size={15} /><span>Link</span>
+    <button class="tool" title={t("Link do strony")} onclick={() => ((menuSpot = null), (picker = { kind: "link", q: "" }))}>
+      <Icon name="search" size={15} /><span>{t("Link")}</span>
     </button>
-    <button class="tool" title="Grupa (obejmie zaznaczone karty)" onclick={() => ((menuSpot = null), addGroup())}>
-      <Icon name="panel" size={15} /><span>Grupa</span>
+    <button class="tool" title={t("Grupa (obejmie zaznaczone karty)")} onclick={() => ((menuSpot = null), addGroup())}>
+      <Icon name="panel" size={15} /><span>{t("Grupa")}</span>
     </button>
     <input
       bind:this={imageInput}
@@ -742,24 +760,24 @@
       {#if selectedEdge}
         <button
           class="tool"
-          title="Podpis strzałki (albo podwójne kliknięcie w strzałkę)"
+          title={t("Podpis strzałki (albo podwójne kliknięcie w strzałkę)")}
           onclick={() => selectedEdge && editLabel(selectedEdge)}
         >
-          <Icon name="text" size={15} /><span>Podpis</span>
+          <Icon name="text" size={15} /><span>{t("Podpis")}</span>
         </button>
       {/if}
-      <button class="swatch none" title="Bez koloru" aria-label="Bez koloru" onclick={() => setColor(null)}></button>
+      <button class="swatch none" title={t("Bez koloru")} aria-label={t("Bez koloru")} onclick={() => setColor(null)}></button>
       {#each PRESET_COLORS as c (c.key)}
         <button class="swatch" title={c.label} aria-label={c.label} style:background={c.value} onclick={() => setColor(c.key)}></button>
       {/each}
-      <button class="tool icon-only" title="Usuń zaznaczone (Delete)" onclick={removeSelected}><Icon name="trash" size={15} /></button>
+      <button class="tool icon-only" title={t("Usuń zaznaczone (Delete)")} onclick={removeSelected}><Icon name="trash" size={15} /></button>
     {/if}
 
     {#if picker}
       <div class="picker">
         {#if picker.kind === "object"}
           <!-- svelte-ignore a11y_autofocus -->
-          <input class="input" bind:value={picker.q} placeholder="Szukaj zadania, części, notatki…" autofocus />
+          <input class="input" bind:value={picker.q} placeholder={t("Szukaj zadania, części, notatki…")} autofocus />
           <div class="picker-list">
             {#each pickerItems as r (r.path)}
               <button class="picker-item" onclick={() => addObject(r)}>
@@ -768,7 +786,7 @@
                 <span class="pi-meta">{TYPE_LABELS[r.object_type] ?? r.object_type}</span>
               </button>
             {:else}
-              <span class="small muted pad">Nic nie pasuje.</span>
+              <span class="small muted pad">{t("Nic nie pasuje.")}</span>
             {/each}
           </div>
         {:else}
@@ -779,7 +797,7 @@
             }}
           >
             <!-- svelte-ignore a11y_autofocus -->
-            <input class="input" bind:value={picker.q} placeholder="https://… i Enter" autofocus />
+            <input class="input" bind:value={picker.q} placeholder={t("https://… i Enter")} autofocus />
           </form>
         {/if}
       </div>
@@ -788,12 +806,12 @@
 
   <!-- Zoom -->
   <div class="zoom">
-    <button class="tool icon-only" title="Pomniejsz" onclick={() => zoomBy(1 / 1.2)}>−</button>
-    <button class="tool pct num" title="Dopasuj do ekranu" onclick={fitView}>{Math.round(view.z * 100)}%</button>
-    <button class="tool icon-only" title="Powiększ" onclick={() => zoomBy(1.2)}>+</button>
+    <button class="tool icon-only" title={t("Pomniejsz")} onclick={() => zoomBy(1 / 1.2)}>−</button>
+    <button class="tool pct num" title={t("Dopasuj do ekranu")} onclick={fitView}>{Math.round(view.z * 100)}%</button>
+    <button class="tool icon-only" title={t("Powiększ")} onclick={() => zoomBy(1.2)}>+</button>
   </div>
 
-  {#if saving}<span class="saving small muted">Zapisywanie…</span>{/if}
+  {#if saving}<span class="saving small muted">{t("Zapisywanie…")}</span>{/if}
   {#if error}<div class="err small">{error}</div>{/if}
 
   <!-- Tablica -->
@@ -880,7 +898,7 @@
                   onkeydown={(e) => e.key === "Enter" && commitEdit()}
                 />
               {:else}
-                <span class="group-label">{n.label || "Grupa"}</span>
+                <span class="group-label">{n.label || t("Grupa")}</span>
               {/if}
             {:else if n.type === "text"}
               {#if editing === n.id}
@@ -889,7 +907,7 @@
                   bind:value={n.text}
                   onblur={commitEdit}
                   onkeydown={(e) => e.key === "Escape" && commitEdit()}
-                  placeholder="Wpisz tekst… (# nagłówek, **pogrubienie**, - lista, $wzór$)"
+                  placeholder={t("Wpisz tekst… (# nagłówek, **pogrubienie**, - lista, $wzór$)")}
                 ></textarea>
               {:else}
                 <div class="text">{@html renderCardText(n.text ?? "")}</div>
@@ -907,7 +925,7 @@
                 <span class="obj-main">
                   <span class="obj-title">{ref?.title ?? fileLabel(n.file)}</span>
                   <span class="obj-meta">
-                    {ref ? (TYPE_LABELS[ref.object_type] ?? ref.object_type) : "plik"}{#if ref?.status}&nbsp;· {ref.status}{/if}
+                    {ref ? (TYPE_LABELS[ref.object_type] ?? ref.object_type) : t("plik")}{#if ref?.status}&nbsp;· {refStatus(ref)}{/if}
                   </span>
                 </span>
               </div>
@@ -926,10 +944,10 @@
             {#if isSel && selected.length === 1 && editing !== n.id}
               {#each ["top", "right", "bottom", "left"] as const as side (side)}
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <span class="handle side-{side}" title="Przeciągnij, żeby połączyć" onpointerdown={(e) => onSideDown(e, n, side)}></span>
+                <span class="handle side-{side}" title={t("Przeciągnij, żeby połączyć")} onpointerdown={(e) => onSideDown(e, n, side)}></span>
               {/each}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
-              <span class="resize" title="Zmień rozmiar" onpointerdown={(e) => onResizeDown(e, n)}></span>
+              <span class="resize" title={t("Zmień rozmiar")} onpointerdown={(e) => onResizeDown(e, n)}></span>
             {/if}
           </div>
         {/each}
@@ -938,8 +956,8 @@
           <!-- Przy oddalonym widoku pole zachowuje czytelną wielkość. -->
           <input
             class="edge-input"
-            aria-label="Podpis strzałki"
-            placeholder="Podpis strzałki"
+            aria-label={t("Podpis strzałki")}
+            placeholder={t("Podpis strzałki")}
             maxlength="200"
             style:left="{labelSpot.x}px"
             style:top="{labelSpot.y}px"
@@ -954,9 +972,9 @@
       </div>
       {#if doc.nodes.length === 0}
         <div class="hint muted">
-          Kliknij dwukrotnie w tło, żeby dodać kartę, albo użyj paska narzędzi.<br />
-          Przeciągnij z kropki na krawędzi karty, żeby narysować strzałkę.<br />
-          Kliknij dwukrotnie strzałkę, żeby dodać podpis.
+          {t("Kliknij dwukrotnie w tło, żeby dodać kartę, albo użyj paska narzędzi.")}<br />
+          {t("Przeciągnij z kropki na krawędzi karty, żeby narysować strzałkę.")}<br />
+          {t("Kliknij dwukrotnie strzałkę, żeby dodać podpis.")}
         </div>
       {/if}
     {/if}

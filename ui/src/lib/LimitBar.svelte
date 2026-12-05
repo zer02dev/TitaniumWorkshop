@@ -4,6 +4,7 @@
   import Icon from "./Icon.svelte";
   import { limitState } from "./budget";
   import { formatMoney, toNumber } from "./plans";
+  import { t } from "./i18n.svelte";
 
   let {
     spent,
@@ -53,19 +54,19 @@
       >
         <span class="money">
           <!-- svelte-ignore a11y_autofocus -->
-          <input class="input num" inputmode="decimal" bind:value={draft} autofocus onblur={commit} placeholder="np. 15000" />
+          <input class="input num" inputmode="decimal" bind:value={draft} autofocus onblur={commit} placeholder={t("np. 15000")} />
           <span class="unit">{currencySymbol()}</span>
         </span>
       </form>
     {:else if limit}
-      <button class="limit-value num" onclick={start} title="Zmień limit">{formatMoney(limit)}</button>
+      <button class="limit-value num" onclick={start} title={t("Zmień limit")}>{formatMoney(limit)}</button>
     {:else}
-      <button class="btn set" onclick={start}><Icon name="plus" size={13} /> Ustaw limit</button>
+      <button class="btn set" onclick={start}><Icon name="plus" size={13} /> {t("Ustaw limit")}</button>
     {/if}
   </div>
 
   {#if limit && now}
-    <div class="bar" title="Wydane / limit">
+    <div class="bar" title={t("Wydane / limit")}>
       <span class="forecast tone-{forecastState?.tone}" style:width="{forecastPct}%"></span>
       <span class="spent tone-{now.tone}" style:width="{spentPct}%"></span>
     </div>
@@ -73,21 +74,21 @@
       <span class="status tone-{now.tone}">
         <Icon name={now.icon} size={13} />
         {#if now.tone === "over"}
-          Przekroczony o {formatMoney(spent - limit)}
+          {t("Przekroczony o {amount}", { amount: formatMoney(spent - limit) })}
         {:else}
-          Zostało {formatMoney(limit - spent)}
+          {t("Zostało {amount}", { amount: formatMoney(limit - spent) })}
         {/if}
         <span class="muted">({Math.round(now.pct * 100)}%)</span>
       </span>
       {#if toBuy > 0 && forecastState}
         <span class="muted">
-          Z częściami do kupienia: <span class="num">{formatMoney(spent + toBuy)}</span>
-          {#if forecastState.tone === "over"}<span class="warn-text"> · ponad limit</span>{/if}
+          {t("Z częściami do kupienia:")} <span class="num">{formatMoney(spent + toBuy)}</span>
+          {#if forecastState.tone === "over"}<span class="warn-text"> · {t("ponad limit")}</span>{/if}
         </span>
       {/if}
     </div>
   {:else if !editing}
-    <div class="small faint">Ustaw limit, żeby widzieć, ile zostało (zapisze się w założeniach).</div>
+    <div class="small faint">{t("Ustaw limit, żeby widzieć, ile zostało (zapisze się w założeniach).")}</div>
   {/if}
 </div>
 

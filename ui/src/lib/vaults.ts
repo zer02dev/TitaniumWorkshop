@@ -1,6 +1,7 @@
 // Pomocnicze funkcje do vaultów (folderów z danymi).
 
 import type { ICloudDir } from "./api";
+import { errorText, t } from "./i18n.svelte";
 
 const HOME = /^\/Users\/[^/]+/;
 
@@ -41,7 +42,7 @@ export function joinPath(parent: string, name: string): string {
 export function vaultError(e: unknown): string {
   const msg = String(e);
   if (msg.includes("nie jest vault")) {
-    return "Ten folder nie jest vaultem TitaniumWorkshop. Wybierz folder z vaultem albo utwórz nowy.";
+    return t("Ten folder nie jest vaultem TitaniumWorkshop. Wybierz folder z vaultem albo utwórz nowy.");
   }
-  return msg;
+  return errorText(e);
 }

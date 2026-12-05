@@ -3,6 +3,7 @@
   import { backend } from "./api";
   import Icon from "./Icon.svelte";
   import type { Role, ServerVault } from "./sync";
+  import { errorText, locale, t } from "./i18n.svelte";
 
   let { vaults }: { vaults: ServerVault[] } = $props();
 
@@ -21,7 +22,7 @@
     try {
       code = await backend.sync.createCode(role, role === "admin" ? [] : [...allowed]);
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     } finally {
       busy = false;
     }
@@ -33,38 +34,38 @@
       await navigator.clipboard.writeText(code.code);
       copied = true;
     } catch (e) {
-      error = `Nie udało się skopiować: ${e}`;
+      error = t("Nie udało się skopiować: {error}", { error: errorText(e) });
     }
   }
 
-  const time = (ms: number) => new Date(ms).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+  const time = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 </script>
 
 <div class="form">
   <label class="option">
-    <input type="radio" value="member" bind:group={role} /> Zwykłe urządzenie: tylko wybrane vaulty
+    <input type="radio" value="member" bind:group={role} /> {t("Zwykłe urządzenie: tylko wybrane vaulty")}
   </label>
   {#if role === "member"}
     {#each vaults as v (v.id)}
       <label class="option nested"><input type="checkbox" value={v.id} bind:group={allowed} /> {v.name}</label>
     {:else}
-      <p class="small muted nested">Na serwerze nie ma jeszcze vaultów.</p>
+      <p class="small muted nested">{t("Na serwerze nie ma jeszcze vaultów.")}</p>
     {/each}
   {/if}
   <label class="option">
-    <input type="radio" value="admin" bind:group={role} /> Administrator: wszystkie vaulty i zarządzanie serwerem
+    <input type="radio" value="admin" bind:group={role} /> {t("Administrator: wszystkie vaulty i zarządzanie serwerem")}
   </label>
   <div>
     <button class="btn primary" disabled={busy || (role === "member" && allowed.length === 0)} onclick={create}>
-      Utwórz kod
+      {t("Utwórz kod")}
     </button>
   </div>
   {#if error}<p class="small error">{error}</p>{/if}
   {#if code}
     <code>{code.code}</code>
     <div class="option">
-      <button class="btn" onclick={copy}><Icon name="copy" size={13} /> {copied ? "Skopiowano" : "Kopiuj kod"}</button>
-      <span class="small muted">Ważny do {time(code.expires_ms)}, tylko raz. Wklej go wyłącznie na nowym urządzeniu.</span>
+      <button class="btn" onclick={copy}><Icon name="copy" size={13} /> {copied ? t("Skopiowano") : t("Kopiuj kod")}</button>
+      <span class="small muted">{t("Ważny do {time}, tylko raz. Wklej go wyłącznie na nowym urządzeniu.", { time: time(code.expires_ms) })}</span>
     </div>
   {/if}
 </div>

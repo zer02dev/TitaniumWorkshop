@@ -3,6 +3,7 @@
   import type { SettingsPatch } from "./api";
   import Icon from "./Icon.svelte";
   import { BUILTIN_CATEGORIES, MAIN_CATEGORY, regionCategories, type CategoryView } from "./settings.svelte";
+  import { t } from "./i18n.svelte";
 
   let {
     saving,
@@ -56,7 +57,7 @@
   async function add() {
     const r = newRegion.trim();
     if (!r) return;
-    if (has(r)) return onerror(`Region „${r}” jest już w tej kategorii`);
+    if (has(r)) return onerror(t("Region „{name}” jest już w tej kategorii", { name: r }));
     if (await saveRegions(selected, [...selected.regions, r])) newRegion = "";
   }
 
@@ -68,7 +69,7 @@
     const name = naming?.value.trim();
     if (!naming || !name) return;
     const id = naming.kind === "new" ? crypto.randomUUID() : selected.id;
-    if (categories.some((c) => c.id !== id && same(c.name, name))) return onerror(`Kategoria „${name}” już istnieje`);
+    if (categories.some((c) => c.id !== id && same(c.name, name))) return onerror(t("Kategoria „{name}” już istnieje", { name }));
     const isNew = naming.kind === "new";
     const regions = isNew ? [] : [...selected.regions];
     if (!(await onsave({ save_region_category: { id, name, regions } }))) return;
@@ -102,8 +103,8 @@
       <input
         class="input"
         bind:value={naming.value}
-        placeholder="Nazwa kategorii, np. Łodzie"
-        aria-label="Nazwa kategorii"
+        placeholder={t("Nazwa kategorii, np. Łodzie")}
+        aria-label={t("Nazwa kategorii")}
         maxlength="60"
         autofocus
         onkeydown={(e) => {
@@ -114,9 +115,9 @@
         }}
       />
       <button class="btn primary" type="submit" disabled={!naming.value.trim() || saving}>
-        {naming.kind === "new" ? "Utwórz" : "Zapisz"}
+        {naming.kind === "new" ? t("Utwórz") : t("Zapisz")}
       </button>
-      <button class="btn" type="button" onclick={() => (naming = null)}>Anuluj</button>
+      <button class="btn" type="button" onclick={() => (naming = null)}>{t("Anuluj")}</button>
     </form>
   {/if}
 {/snippet}
@@ -129,7 +130,7 @@
     </button>
   {/each}
   <button class="chip new" onclick={() => (naming = { kind: "new", value: "" })}>
-    <Icon name="plus" size={12} /> Nowa kategoria
+    <Icon name="plus" size={12} /> {t("Nowa kategoria")}
   </button>
 </div>
 
@@ -144,21 +145,21 @@
       <span class="name">{selected.name}</span>
       {#if selected.builtin}
         {#if selected.changed}
-          <button class="btn small-btn" disabled={saving} onclick={restore}>Przywróć domyślne</button>
+          <button class="btn small-btn" disabled={saving} onclick={restore}>{t("Przywróć domyślne")}</button>
         {/if}
       {:else if confirmRemove}
-        <span class="small muted">Usunąć kategorię? Projekty się nie zmienią.</span>
-        <button class="btn danger small-btn" disabled={saving} onclick={remove}>Usuń</button>
-        <button class="btn small-btn" onclick={() => (confirmRemove = false)}>Anuluj</button>
+        <span class="small muted">{t("Usunąć kategorię? Projekty się nie zmienią.")}</span>
+        <button class="btn danger small-btn" disabled={saving} onclick={remove}>{t("Usuń")}</button>
+        <button class="btn small-btn" onclick={() => (confirmRemove = false)}>{t("Anuluj")}</button>
       {:else}
         <button
           class="icon-btn"
-          title="Zmień nazwę kategorii"
+          title={t("Zmień nazwę kategorii")}
           onclick={() => (naming = { kind: "rename", value: selected.name })}
         >
           <Icon name="pencil" size={13} />
         </button>
-        <button class="icon-btn" title="Usuń kategorię" onclick={() => (confirmRemove = true)}>
+        <button class="icon-btn" title={t("Usuń kategorię")} onclick={() => (confirmRemove = true)}>
           <Icon name="trash" size={13} />
         </button>
       {/if}
@@ -169,23 +170,23 @@
     <div class="row">
       <span class="num faint idx">{i + 1}</span>
       <span class="name">{r}</span>
-      <button class="icon-btn" title="W górę" disabled={i === 0 || saving} onclick={() => move(i, -1)}>
+      <button class="icon-btn" title={t("W górę")} disabled={i === 0 || saving} onclick={() => move(i, -1)}>
         <Icon name="arrowUp" size={13} />
       </button>
       <button
         class="icon-btn"
-        title="W dół"
+        title={t("W dół")}
         disabled={i === selected.regions.length - 1 || saving}
         onclick={() => move(i, 1)}
       >
         <Icon name="arrowDown" size={13} />
       </button>
-      <button class="icon-btn" title="Usuń z listy" disabled={saving} onclick={() => toggle(r)}>
+      <button class="icon-btn" title={t("Usuń z listy")} disabled={saving} onclick={() => toggle(r)}>
         <Icon name="close" size={13} />
       </button>
     </div>
   {:else}
-    <div class="row muted small">Ta kategoria nie ma jeszcze regionów. Wpisz własny albo wybierz z gotowych.</div>
+    <div class="row muted small">{t("Ta kategoria nie ma jeszcze regionów. Wpisz własny albo wybierz z gotowych.")}</div>
   {/each}
 </div>
 
@@ -196,11 +197,11 @@
     add();
   }}
 >
-  <input class="input" bind:value={newRegion} placeholder="Własny region, np. Kadłub" aria-label="Własny region" maxlength="60" />
-  <button class="btn" type="submit" disabled={!newRegion.trim() || saving}><Icon name="plus" size={13} /> Dodaj</button>
+  <input class="input" bind:value={newRegion} placeholder={t("Własny region, np. Kadłub")} aria-label={t("Własny region")} maxlength="60" />
+  <button class="btn" type="submit" disabled={!newRegion.trim() || saving}><Icon name="plus" size={13} /> {t("Dodaj")}</button>
   <button class="btn" type="button" aria-expanded={picking} onclick={() => (picking = !picking)}>
     <Icon name="list" size={13} />
-    {picking ? "Ukryj gotowe" : "Wybierz z gotowych"}
+    {picking ? t("Ukryj gotowe") : t("Wybierz z gotowych")}
   </button>
 </form>
 

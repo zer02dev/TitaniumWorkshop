@@ -2,6 +2,7 @@
 // Pola tekstowe, edytor i zaznaczony tekst mają menu systemowe (kopiuj, wklej, pisownia).
 import type { ObjectData } from "./api";
 import type { IconName } from "./icons";
+import { t } from "./i18n.svelte";
 
 export interface MenuItem {
   label: string;
@@ -78,15 +79,15 @@ export function objectMenu<S extends string>(
 ): MenuEntry[] {
   const { status, remove } = actions;
   const entries: MenuEntry[] = [
-    { label: "Otwórz", icon: "enter", run: actions.open },
+    { label: t("Otwórz"), icon: "enter", run: actions.open },
     ...(actions.extra ?? []),
-    { label: "Kopiuj tytuł", icon: "copy", run: () => copyText(obj.title) },
-    { label: "Kopiuj link do obiektu", icon: "link", run: () => copyText(`[[${obj.slug}]]`) },
+    { label: t("Kopiuj tytuł"), icon: "copy", run: () => copyText(obj.title) },
+    { label: t("Kopiuj link do obiektu"), icon: "link", run: () => copyText(`[[${obj.slug}]]`) },
   ];
   if (status) {
     entries.push(
       "separator",
-      { header: "Status" },
+      { header: t("Status") },
       ...status.list.map((s) => ({
         label: s.label,
         checked: s.key === status.current,
@@ -96,11 +97,11 @@ export function objectMenu<S extends string>(
   }
   if (remove) {
     entries.push("separator", {
-      label: "Przenieś do kosza",
+      label: t("Przenieś do kosza"),
       icon: "trash",
       danger: true,
-      confirm: `Przenieść „${obj.title}” do kosza?`,
-      confirmLabel: "Przenieś",
+      confirm: t("Przenieść „{title}” do kosza?", { title: obj.title }),
+      confirmLabel: t("Przenieś"),
       run: remove,
     });
   }

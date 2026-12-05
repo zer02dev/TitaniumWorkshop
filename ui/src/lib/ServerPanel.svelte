@@ -22,6 +22,7 @@
     type ServerOverview,
   } from "./server";
   import { filesWord, syncLabel, type Role, type ServerVault, type SyncOverview } from "./sync";
+  import { errorText, t } from "./i18n.svelte";
 
   let {
     sync,
@@ -38,12 +39,24 @@
 
   type Tab = "overview" | "devices" | "vaults" | "history" | "disks" | "events";
   const TABS: { key: Tab; label: string; icon: IconName }[] = [
-    { key: "overview", label: "Przegląd", icon: "panel" },
-    { key: "devices", label: "Urządzenia", icon: "link" },
-    { key: "vaults", label: "Vaulty", icon: "folder" },
-    { key: "history", label: "Historia", icon: "restore" },
-    { key: "disks", label: "Dyski i kopie", icon: "server" },
-    { key: "events", label: "Zdarzenia", icon: "list" },
+    { key: "overview", get label() {
+        return t("Przegląd");
+      }, icon: "panel" },
+    { key: "devices", get label() {
+        return t("Urządzenia");
+      }, icon: "link" },
+    { key: "vaults", get label() {
+        return t("Vaulty");
+      }, icon: "folder" },
+    { key: "history", get label() {
+        return t("Historia");
+      }, icon: "restore" },
+    { key: "disks", get label() {
+        return t("Dyski i kopie");
+      }, icon: "server" },
+    { key: "events", get label() {
+        return t("Zdarzenia");
+      }, icon: "list" },
   ];
   /** Stare dane o stanie serwera nie mogą wyglądać na aktualne. */
   const REFRESH = 30_000;
@@ -84,7 +97,7 @@
     } catch (e) {
       if (mine !== asked) return;
       overview = null;
-      failure = String(e);
+      failure = errorText(e);
     } finally {
       if (mine === asked) loading = false;
     }
@@ -97,7 +110,7 @@
     try {
       await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     } finally {
       busy = false;
     }
@@ -162,9 +175,9 @@
       await refresh();
     });
 
-  const space = (d: DiskSpace | null) => (d ? `${size(d.free)} wolne z ${size(d.total)}` : "nieznane");
-  const yesNo = (v: boolean | null | undefined, yes: string, no: string) => (v == null ? "nieznane" : v ? yes : no);
-  const known = (v: number | null | undefined, unit = "") => (v == null ? "nieznane" : `${v}${unit}`);
+  const space = (d: DiskSpace | null) => (d ? t("{free} wolne z {total}", { free: size(d.free), total: size(d.total) }) : t("nieznane"));
+  const yesNo = (v: boolean | null | undefined, yes: string, no: string) => (v == null ? t("nieznane") : v ? yes : no);
+  const known = (v: number | null | undefined, unit = "") => (v == null ? t("nieznane") : `${v}${unit}`);
 
   function uptime(o: ServerOverview): string {
     const minutes = Math.max(0, Math.floor((o.now_ms - o.started_ms) / 60_000));
@@ -193,9 +206,9 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="overlay" onclick={onclose}>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
-  <div class="dialog" role="dialog" aria-label="Serwer" onclick={(e) => e.stopPropagation()}>
+  <div class="dialog" role="dialog" aria-label={t("Serwer")} onclick={(e) => e.stopPropagation()}>
     <nav class="tabs">
-      <div class="title">Serwer</div>
+      <div class="title">{t("Serwer")}</div>
       {#if isAdmin}
         {#each TABS as t (t.key)}
           <button class="tab" class:active={tab === t.key} onclick={() => open(t.key)}>
@@ -208,25 +221,25 @@
 
     <div class="content">
       <div class="row">
-        <span class="title">{isAdmin ? TABS.find((t) => t.key === tab)?.label : "Połączenie"}</span>
+        <span class="title">{isAdmin ? TABS.find((x) => x.key === tab)?.label : t("Połączenie")}</span>
         <span class="spacer"></span>
-        <button class="icon-btn" onclick={onclose} title="Zamknij"><Icon name="close" size={14} /></button>
+        <button class="icon-btn" onclick={onclose} title={t("Zamknij")}><Icon name="close" size={14} /></button>
       </div>
 
       {#if !server}
-        <p class="muted">To urządzenie nie jest połączone z serwerem.</p>
-        <div><button class="btn primary" onclick={onsync}>Połącz z serwerem…</button></div>
+        <p class="muted">{t("To urządzenie nie jest połączone z serwerem.")}</p>
+        <div><button class="btn primary" onclick={onsync}>{t("Połącz z serwerem…")}</button></div>
       {:else if !isAdmin}
-        {@render fact("Serwer", server.address)}
-        {@render fact("To urządzenie", server.me.name)}
-        {@render fact("Synchronizacja", syncLabel(sync))}
-        <p class="small muted">Pełny panel jest dostępny tylko na urządzeniu administratora.</p>
-        <div><button class="btn" onclick={onsync}>Synchronizacja…</button></div>
+        {@render fact(t("Serwer"), server.address)}
+        {@render fact(t("To urządzenie"), server.me.name)}
+        {@render fact(t("Synchronizacja"), syncLabel(sync))}
+        <p class="small muted">{t("Pełny panel jest dostępny tylko na urządzeniu administratora.")}</p>
+        <div><button class="btn" onclick={onsync}>{t("Synchronizacja…")}</button></div>
       {:else}
         {#if failure}
           <p class="warn"><Icon name="warning" size={14} /> {failure}</p>
-          <p class="small muted">Aktualny stan serwera jest nieznany. Listy mogą być nieaktualne.</p>
-          <div><button class="btn" disabled={loading} onclick={refresh}>Spróbuj ponownie</button></div>
+          <p class="small muted">{t("Aktualny stan serwera jest nieznany. Listy mogą być nieaktualne.")}</p>
+          <div><button class="btn" disabled={loading} onclick={refresh}>{t("Spróbuj ponownie")}</button></div>
         {/if}
         {#if error}<p class="warn"><Icon name="warning" size={14} /> {error}</p>{/if}
 
@@ -235,88 +248,87 @@
             {#each warnings as w, i (i)}
               <p class="warn"><Icon name="warning" size={14} /> {w}</p>
             {:else}
-              <p>Serwer odpowiada i nie zgłasza problemów.</p>
+              <p>{t("Serwer odpowiada i nie zgłasza problemów.")}</p>
             {/each}
             {#if !host}
               <p class="small muted">
-                Stan serwera (procesor, pamięć i dyski) jest nieznany, bo nie ma aktualnych danych.
+                {t("Stan serwera (procesor, pamięć i dyski) jest nieznany, bo nie ma aktualnych danych.")}
               </p>
             {/if}
-            {@render fact("Sprawdzono", dateTime(checked))}
-            {@render fact("Adres", server.address)}
-            {@render fact("Wersja", overview.version)}
-            {@render fact("Działa od", uptime(overview))}
-            {@render fact("To urządzenie", server.me.name)}
-            {@render fact("Synchronizacja", syncLabel(sync))}
-            {@render fact("Ostatnia od uruchomienia aplikacji", sync?.status?.synced_ms ? dateTime(sync.status.synced_ms) : "brak")}
-            {@render fact("Miejsce na dane", space(overview.data_disk))}
-            {@render fact("Kopia bazy", dateTime(overview.export_ms))}
+            {@render fact(t("Sprawdzono"), dateTime(checked))}
+            {@render fact(t("Adres"), server.address)}
+            {@render fact(t("Wersja"), overview.version)}
+            {@render fact(t("Działa od"), uptime(overview))}
+            {@render fact(t("To urządzenie"), server.me.name)}
+            {@render fact(t("Synchronizacja"), syncLabel(sync))}
+            {@render fact(t("Ostatnia od uruchomienia aplikacji"), sync?.status?.synced_ms ? dateTime(sync.status.synced_ms) : t("brak"))}
+            {@render fact(t("Miejsce na dane"), space(overview.data_disk))}
+            {@render fact(t("Kopia bazy"), dateTime(overview.export_ms))}
             {#if host}
-              <h3>Serwer</h3>
-              <p class="small muted">Dane z {dateTime(host.time_ms)}, odświeżane co 15 minut</p>
-              {@render fact("Użycie procesora", cpuUse(host.cpu))}
-              {@render fact("Obciążenie (15 min)", cpuLoad(host.cpu))}
-              {@render fact("Zajęta pamięć RAM", memoryUse(host.memory))}
+              <h3>{t("Serwer")}</h3>
+              <p class="small muted">{t("Dane z {time}, odświeżane co 15 minut", { time: dateTime(host.time_ms) })}</p>
+              {@render fact(t("Użycie procesora"), cpuUse(host.cpu))}
+              {@render fact(t("Obciążenie (15 min)"), cpuLoad(host.cpu))}
+              {@render fact(t("Zajęta pamięć RAM"), memoryUse(host.memory))}
             {/if}
           {:else if !failure}
-            <p class="muted">Wczytywanie…</p>
+            <p class="muted">{t("Wczytywanie…")}</p>
           {/if}
-          <div><button class="btn" onclick={onsync}>Synchronizacja…</button></div>
+          <div><button class="btn" onclick={onsync}>{t("Synchronizacja…")}</button></div>
         {:else if tab === "devices"}
           {#each devices ?? [] as d (d.id)}
             <div class="entry">
               <div class="row">
                 <strong>{d.name}</strong>
-                {#if d.id === me}<span class="tag">to urządzenie</span>{/if}
+                {#if d.id === me}<span class="tag">{t("to urządzenie")}</span>{/if}
                 <span class="spacer"></span>
                 {#if d.revoked_ms === null && editing !== d.id && revoking !== d.id}
-                  <button class="btn" disabled={busy} onclick={() => edit(d)}>Zmień…</button>
+                  <button class="btn" disabled={busy} onclick={() => edit(d)}>{t("Zmień…")}</button>
                   {#if d.id !== me}
-                    <button class="btn" disabled={busy} onclick={() => ((editing = null), (revoking = d.id))}>Odłącz…</button>
+                    <button class="btn" disabled={busy} onclick={() => ((editing = null), (revoking = d.id))}>{t("Odłącz…")}</button>
                   {/if}
                 {/if}
               </div>
               <span class="small muted">
                 {#if d.revoked_ms !== null}
-                  Odłączone {dateTime(d.revoked_ms)}
+                  {t("Odłączone {time}", { time: dateTime(d.revoked_ms) })}
                 {:else}
-                  {roleName(d.role)}{d.role === "member" ? `: ${d.vaults.map(vaultName).join(", ") || "brak vaultów"}` : ""}.
-                  Ostatnie połączenie: {dateTime(d.last_seen_ms)}
+                  {roleName(d.role)}{d.role === "member" ? `: ${d.vaults.map(vaultName).join(", ") || t("brak vaultów")}` : ""}.
+                  {t("Ostatnie połączenie: {time}", { time: dateTime(d.last_seen_ms) })}
                 {/if}
               </span>
               {#if editing === d.id}
-                <input class="input" bind:value={name} maxlength="60" aria-label="Nazwa urządzenia" />
+                <input class="input" bind:value={name} maxlength="60" aria-label={t("Nazwa urządzenia")} />
                 {#if d.id !== me}
-                  <label class="row"><input type="radio" value="member" bind:group={role} /> Zwykłe urządzenie</label>
+                  <label class="row"><input type="radio" value="member" bind:group={role} /> {t("Zwykłe urządzenie")}</label>
                   {#if role === "member"}
                     {#each vaults ?? [] as v (v.id)}
                       <label class="row nested"><input type="checkbox" value={v.id} bind:group={allowed} /> {v.name}</label>
                     {/each}
                   {/if}
-                  <label class="row"><input type="radio" value="admin" bind:group={role} /> Administrator</label>
+                  <label class="row"><input type="radio" value="admin" bind:group={role} /> {t("Administrator")}</label>
                 {/if}
                 <div class="row">
-                  <button class="btn primary" disabled={busy || !name.trim()} onclick={() => saveDevice(d)}>Zapisz</button>
-                  <button class="btn" onclick={stopEditing}>Anuluj</button>
+                  <button class="btn primary" disabled={busy || !name.trim()} onclick={() => saveDevice(d)}>{t("Zapisz")}</button>
+                  <button class="btn" onclick={stopEditing}>{t("Anuluj")}</button>
                 </div>
               {:else if revoking === d.id}
                 <p class="small">
-                  Urządzenie od razu straci dostęp do serwera. Pliki, które już pobrało, na nim zostaną. Żeby je przywrócić,
-                  trzeba je sparować od nowa.
+                  {t("Urządzenie od razu straci dostęp do serwera. Pliki, które już pobrało, na nim zostaną. Żeby je przywrócić, trzeba je sparować od nowa.")}
                 </p>
                 <div class="row">
-                  <button class="btn danger" disabled={busy} onclick={() => revoke(d)}>Odłącz</button>
-                  <button class="btn" onclick={stopEditing}>Anuluj</button>
+                  <button class="btn danger" disabled={busy} onclick={() => revoke(d)}>{t("Odłącz")}</button>
+                  <button class="btn" onclick={stopEditing}>{t("Anuluj")}</button>
                 </div>
               {/if}
             </div>
           {:else}
-            {#if !failure}<p class="muted">Wczytywanie…</p>{/if}
+            {#if !failure}<p class="muted">{t("Wczytywanie…")}</p>{/if}
           {/each}
           {#if adding}
             <AddDevice vaults={vaults ?? []} />
           {:else if devices}
-            <div><button class="btn" onclick={() => (adding = true)}><Icon name="plus" size={13} /> Dodaj urządzenie…</button></div>
+            <div><button class="btn" onclick={() => (adding = true)}><Icon name="plus" size={13} /> {t("Dodaj urządzenie…")}</button></div>
           {/if}
         {:else if tab === "vaults"}
           {#each vaults ?? [] as v (v.id)}
@@ -324,73 +336,72 @@
               <div class="row">
                 <strong>{v.name}</strong>
                 {#if v.id === vaultId}
-                  <span class="tag">{sync?.linked ? "otwarty i połączony" : "otwarty, niepołączony"}</span>
+                  <span class="tag">{sync?.linked ? t("otwarty i połączony") : t("otwarty, niepołączony")}</span>
                 {/if}
               </div>
               <span class="small muted">
-                {filesWord(v.files)}, {size(v.bytes)}. Z całą historią: {size(v.history_bytes)}. Utworzono {dateTime(v.created_ms)}.
+                {t("{files}, {size}. Z całą historią: {history}. Utworzono {time}.", { files: filesWord(v.files), size: size(v.bytes), history: size(v.history_bytes), time: dateTime(v.created_ms) })}
               </span>
             </div>
           {:else}
-            <p class="muted">{vaults ? "Na serwerze nie ma jeszcze vaultów." : failure ? "" : "Wczytywanie…"}</p>
+            <p class="muted">{vaults ? t("Na serwerze nie ma jeszcze vaultów.") : failure ? "" : t("Wczytywanie…")}</p>
           {/each}
-          <p class="small muted">Otwarty vault dodasz na serwer w oknie synchronizacji. Tam też pobierzesz vault na to urządzenie.</p>
-          <div><button class="btn" onclick={onsync}>Synchronizacja…</button></div>
+          <p class="small muted">{t("Otwarty vault dodasz na serwer w oknie synchronizacji. Tam też pobierzesz vault na to urządzenie.")}</p>
+          <div><button class="btn" onclick={onsync}>{t("Synchronizacja…")}</button></div>
         {:else if tab === "history"}
           {#if vaults}
             <ServerHistory {vaults} openVault={vaultId} />
           {:else if !failure}
-            <p class="muted">Wczytywanie…</p>
+            <p class="muted">{t("Wczytywanie…")}</p>
           {/if}
         {:else if tab === "disks"}
           {#if overview}
-            <h3>Miejsce</h3>
-            {@render fact("Dysk z danymi", space(overview.data_disk))}
-            {@render fact("Dysk z bazą", space(overview.state_disk))}
-            {@render fact("Rezerwa, której serwer nie zajmie", size(overview.reserve))}
-            <h3>Kopia bazy</h3>
-            {@render fact("Ostatnia udana", dateTime(overview.export_ms))}
+            <h3>{t("Miejsce")}</h3>
+            {@render fact(t("Dysk z danymi"), space(overview.data_disk))}
+            {@render fact(t("Dysk z bazą"), space(overview.state_disk))}
+            {@render fact(t("Rezerwa, której serwer nie zajmie"), size(overview.reserve))}
+            <h3>{t("Kopia bazy")}</h3>
+            {@render fact(t("Ostatnia udana"), dateTime(overview.export_ms))}
             {#if overview.export_error}<p class="warn">{overview.export_error}</p>{/if}
-            <p class="small muted">To kopia samej bazy na dysk z danymi. Nie zastępuje kopii plików na osobnym urządzeniu.</p>
-            <h3>Stan dysków</h3>
+            <p class="small muted">{t("To kopia samej bazy na dysk z danymi. Nie zastępuje kopii plików na osobnym urządzeniu.")}</p>
+            <h3>{t("Stan dysków")}</h3>
             {#if host}
-              <p class="small muted">Dane z {dateTime(host.time_ms)}</p>
+              <p class="small muted">{t("Dane z {time}", { time: dateTime(host.time_ms) })}</p>
               {#each host.disks ?? [] as d (d.name)}
-                {@render fact(`${d.name}: SMART`, yesNo(d.healthy, "bez błędu", "błąd"))}
-                {@render fact(`${d.name}: temperatura`, known(d.temperature_c, "°C"))}
-                {@render fact(`${d.name}: czas pracy`, known(d.power_on_hours, " h"))}
+                {@render fact(`${d.name}: SMART`, yesNo(d.healthy, t("bez błędu"), t("błąd")))}
+                {@render fact(`${d.name}: ${t("temperatura")}`, known(d.temperature_c, "°C"))}
+                {@render fact(`${d.name}: ${t("czas pracy")}`, known(d.power_on_hours, " h"))}
                 {@render fact(
-                  `${d.name}: sektory przeniesione / oczekujące / nienaprawialne`,
+                  `${d.name}: ${t("sektory przeniesione / oczekujące / nienaprawialne")}`,
                   `${known(d.reallocated)} / ${known(d.pending)} / ${known(d.uncorrectable)}`,
                 )}
               {/each}
               {#each host.btrfs ?? [] as b (b.path)}
-                {@render fact(`Btrfs ${b.path}: błędy`, known(b.errors))}
+                {@render fact(`Btrfs ${b.path}: ${t("błędy")}`, known(b.errors))}
                 {@render fact(`Btrfs ${b.path}: scrub`, dateTime(b.scrub_started_ms))}
                 {@render fact(
-                  `Btrfs ${b.path}: wynik scrub`,
-                  b.scrub_finished === false ? "niezakończony" : yesNo(b.scrub_clean, "bez błędów", "błędy"),
+                  `Btrfs ${b.path}: ${t("wynik scrub")}`,
+                  b.scrub_finished === false ? t("niezakończony") : yesNo(b.scrub_clean, t("bez błędów"), t("błędy")),
                 )}
               {/each}
               {#if host.snapshots}
                 {#each Object.entries(host.snapshots) as [id, time] (id)}
-                  {@render fact(`Migawka ${id}`, dateTime(time))}
+                  {@render fact(t("Migawka {id}", { id }), dateTime(time))}
                 {/each}
               {:else}
-                {@render fact("Migawki", "nieznane")}
+                {@render fact(t("Migawki"), t("nieznane"))}
               {/if}
               {#each host.services ?? [] as s (s.name)}
-                {@render fact(`Zadanie ${s.name}`, `${yesNo(s.ok, "udane", "błąd")}, ${dateTime(s.finished_ms)}`)}
+                {@render fact(t("Zadanie {name}", { name: s.name }), `${yesNo(s.ok, t("udane"), t("błąd"))}, ${dateTime(s.finished_ms)}`)}
               {/each}
             {:else}
-              <p>Nieznany</p>
+              <p>{t("Nieznany")}</p>
               <p class="small muted">
-                SMART, Btrfs, migawki i kopię SSD (a w Przeglądzie procesor i pamięć) pokazuje opcjonalny skrypt na
-                serwerze. Nie jest zainstalowany albo jego dane mają ponad 30 minut. Twoje powiadomienia o dyskach działają niezależnie od tego panelu.
+                {t("SMART, Btrfs, migawki i kopię SSD (a w Przeglądzie procesor i pamięć) pokazuje opcjonalny skrypt na serwerze. Nie jest zainstalowany albo jego dane mają ponad 30 minut. Twoje powiadomienia o dyskach działają niezależnie od tego panelu.")}
               </p>
             {/if}
           {:else if !failure}
-            <p class="muted">Wczytywanie…</p>
+            <p class="muted">{t("Wczytywanie…")}</p>
           {/if}
         {:else}
           {#each events as e (e.id)}
@@ -399,10 +410,10 @@
               <span class="small muted">{dateTime(e.time_ms)}{e.device_name ? `, ${e.device_name}` : ""}</span>
             </div>
           {:else}
-            <p class="muted">{busy ? "Wczytywanie…" : "Brak zdarzeń."}</p>
+            <p class="muted">{busy ? t("Wczytywanie…") : t("Brak zdarzeń.")}</p>
           {/each}
           {#if moreEvents}
-            <div><button class="btn" disabled={busy} onclick={() => loadEvents(true)}>Wczytaj starsze</button></div>
+            <div><button class="btn" disabled={busy} onclick={() => loadEvents(true)}>{t("Wczytaj starsze")}</button></div>
           {/if}
         {/if}
       {/if}

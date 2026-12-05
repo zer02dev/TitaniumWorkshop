@@ -3,6 +3,7 @@
 // zapisuje otwarte edytory, bo instalacja kończy program.
 import type { Update } from "@tauri-apps/plugin-updater";
 import { inTauri } from "./api";
+import { errorText } from "./i18n.svelte";
 
 export type UpdateStatus = "idle" | "checking" | "none" | "available" | "downloading" | "installing" | "error";
 
@@ -43,7 +44,7 @@ export async function checkForUpdate(manual = false): Promise<void> {
   } catch (e) {
     // Bez sieci albo bez wydania: przy starcie nie przeszkadzamy.
     updates.status = manual ? "error" : "idle";
-    updates.error = manual ? String(e) : null;
+    updates.error = manual ? errorText(e) : null;
   }
 }
 
@@ -78,6 +79,6 @@ export async function installUpdate(prepare: () => Promise<boolean>): Promise<vo
     await relaunch();
   } catch (e) {
     updates.status = "available";
-    updates.error = String(e);
+    updates.error = errorText(e);
   }
 }

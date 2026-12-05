@@ -12,6 +12,7 @@
   import PdfView from "./PdfView.svelte";
   import PromptDialog from "./PromptDialog.svelte";
   import TextFile from "./TextFile.svelte";
+  import { errorText, t } from "./i18n.svelte";
 
   let {
     entry,
@@ -53,7 +54,7 @@
         data = blob;
         error = null;
       })
-      .catch((e) => !cancelled && (error = String(e)));
+      .catch((e) => !cancelled && (error = errorText(e)));
     return () => {
       cancelled = true;
     };
@@ -64,7 +65,7 @@
     try {
       await fn();
     } catch (e) {
-      error = String(e);
+      error = errorText(e);
     }
   }
 
@@ -125,30 +126,30 @@
     menu(e, m) {
       selected = m.key;
       openMenu(e, [
-        { header: "Kolor" },
+        { header: t("Kolor") },
         ...PRESET_COLORS.map((c) => ({
           label: c.label,
           checked: c.key === m.color,
           run: () => notes.changeMark(m, { color: c.key }),
         })),
         "separator",
-        { label: "Usuń znacznik", icon: "trash", danger: true, run: () => removeMark(m) },
+        { label: t("Usuń znacznik"), icon: "trash", danger: true, run: () => removeMark(m) },
       ]);
     },
   };
 
   async function removeMark(m: Mark) {
     const restore = await notes.remove("marks", m);
-    if (restore) undo = { text: "Usunięto znacznik", run: restore };
+    if (restore) undo = { text: t("Usunięto znacznik"), run: restore };
   }
 
   async function removeBookmark(b: Bookmark) {
     const restore = await notes.remove("bookmarks", b);
-    if (restore) undo = { text: "Usunięto zakładkę", run: restore };
+    if (restore) undo = { text: t("Usunięto zakładkę"), run: restore };
   }
 
   async function addBookmark() {
-    const key = await notes.addBookmark(page, `Strona ${page}`);
+    const key = await notes.addBookmark(page, t("Strona {n}", { n: page }));
     if (key) fresh = key;
   }
 
@@ -166,8 +167,8 @@
     class:primary={adding}
     aria-pressed={adding}
     disabled={!ready}
-    title="Kliknij, a potem wskaż miejsce. Esc kończy dodawanie."
-    onclick={() => (adding = !adding)}><Icon name="close" size={13} /> {adding ? "Wskaż miejsce" : "Dodaj X"}</button
+    title={t("Kliknij, a potem wskaż miejsce. Esc kończy dodawanie.")}
+    onclick={() => (adding = !adding)}><Icon name="close" size={13} /> {adding ? t("Wskaż miejsce") : t("Dodaj X")}</button
   >
   <span class="colors">
     {#each PRESET_COLORS as c (c.key)}
@@ -183,7 +184,7 @@
       ></button>
     {/each}
   </span>
-  <label class="toggle small"><input type="checkbox" bind:checked={labels} /> Podpisy</label>
+  <label class="toggle small"><input type="checkbox" bind:checked={labels} /> {t("Podpisy")}</label>
 {/snippet}
 
 <section class="card viewer">
@@ -192,19 +193,19 @@
       <span class="title">{title}</span>
       {#if title !== entry.name}<span class="small faint">{entry.name}</span>{/if}
     </span>
-    <button class="icon-btn" title="Zmień tytuł" onclick={() => (renaming = true)}><Icon name="pencil" size={13} /></button>
+    <button class="icon-btn" title={t("Zmień tytuł")} onclick={() => (renaming = true)}><Icon name="pencil" size={13} /></button>
     <span class="spacer"></span>
     {#if entry.file}
       <span class="small faint">{formatSize(entry.file.size)}</span>
       {#if canOpen(path)}
-        <button class="btn" onclick={() => run(() => backend.openFile(path))}>Otwórz w programie</button>
+        <button class="btn" onclick={() => run(() => backend.openFile(path))}>{t("Otwórz w programie")}</button>
       {/if}
-      <button class="icon-btn" title="Pokaż w folderze" onclick={() => run(() => backend.revealFile(path))}>
+      <button class="icon-btn" title={t("Pokaż w folderze")} onclick={() => run(() => backend.revealFile(path))}>
         <Icon name="folder" size={14} />
       </button>
     {/if}
-    <button class="icon-btn" title="Usuń" onclick={ondelete}><Icon name="trash" size={14} /></button>
-    <button class="icon-btn" title={wide ? "Pokaż listę plików" : "Plik na całą szerokość"} onclick={() => (wide = !wide)}>
+    <button class="icon-btn" title={t("Usuń")} onclick={ondelete}><Icon name="trash" size={14} /></button>
+    <button class="icon-btn" title={wide ? t("Pokaż listę plików") : t("Plik na całą szerokość")} onclick={() => (wide = !wide)}>
       <Icon name={wide ? "collapse" : "expand"} size={14} />
     </button>
   </header>
@@ -217,18 +218,18 @@
     <div class="content">
       {#if missing}
         <div class="message muted">
-          <p>Brak tego pliku w vaulcie. Mógł się jeszcze nie zsynchronizować albo zmieniono jego nazwę poza aplikacją.</p>
-          <p class="small">Znaczniki i zakładki są zachowane.</p>
+          <p>{t("Brak tego pliku w vaulcie. Mógł się jeszcze nie zsynchronizować albo zmieniono jego nazwę poza aplikacją.")}</p>
+          <p class="small">{t("Znaczniki i zakładki są zachowane.")}</p>
         </div>
       {:else if kind === "text"}
         <TextFile {path} {stamp} />
       {:else if kind === "other"}
         <div class="message muted">
-          <p>Nie ma podglądu dla tego typu pliku.</p>
-          <p class="small">{canOpen(path) ? "Możesz otworzyć go w innym programie." : "Możesz pokazać go w folderze."}</p>
+          <p>{t("Nie ma podglądu dla tego typu pliku.")}</p>
+          <p class="small">{canOpen(path) ? t("Możesz otworzyć go w innym programie.") : t("Możesz pokazać go w folderze.")}</p>
         </div>
       {:else if !data}
-        {#if !error}<p class="message muted">Wczytywanie…</p>{/if}
+        {#if !error}<p class="message muted">{t("Wczytywanie…")}</p>{/if}
       {:else if kind === "image"}
         <ImageView bind:this={view} {path} {data} {tools} {bar} />
       {:else if kind === "pdf"}
@@ -248,45 +249,45 @@
               onclick={() => {
                 undo?.run();
                 undo = null;
-              }}>Cofnij</button
+              }}>{t("Cofnij")}</button
             >
           </div>
         {/if}
 
         {#if kind === "pdf"}
           <div class="side-head">
-            <span>Zakładki</span>
-            <button class="btn" disabled={!ready} title="Dodaj zakładkę do strony {page}" onclick={addBookmark}>
-              <Icon name="bookmark" size={13} /> Dodaj
+            <span>{t("Zakładki")}</span>
+            <button class="btn" disabled={!ready} title={t("Dodaj zakładkę do strony {n}", { n: page })} onclick={addBookmark}>
+              <Icon name="bookmark" size={13} /> {t("Dodaj")}
             </button>
           </div>
           {#each notes.bookmarks as b (b.key)}
             <div class="row" class:here={ready && b.page === page}>
-              <button class="jump small" title="Przejdź do strony {b.page}" disabled={!ready} onclick={() => view?.goTo?.(b.page)}>
+              <button class="jump small" title={t("Przejdź do strony {n}", { n: b.page })} disabled={!ready} onclick={() => view?.goTo?.(b.page)}>
                 s. {b.page}
               </button>
               <LabelInput
                 value={b.title}
-                placeholder="Nazwa zakładki"
+                placeholder={t("Nazwa zakładki")}
                 autofocus={fresh === b.key}
                 onsave={(v) => notes.changeBookmark(b, v)}
                 onfreeze={notes.freeze}
               />
-              <button class="icon-btn" title="Usuń zakładkę" onclick={() => removeBookmark(b)}><Icon name="trash" size={12} /></button>
+              <button class="icon-btn" title={t("Usuń zakładkę")} onclick={() => removeBookmark(b)}><Icon name="trash" size={12} /></button>
             </div>
           {:else}
-            <p class="small muted hint">Zakładka prowadzi do wybranej strony.</p>
+            <p class="small muted hint">{t("Zakładka prowadzi do wybranej strony.")}</p>
           {/each}
         {/if}
 
-        <div class="side-head"><span>Znaczniki</span></div>
+        <div class="side-head"><span>{t("Znaczniki")}</span></div>
         {#each notes.marks as m (m.key)}
           <div class="item" class:selected={selected === m.key} data-row={m.key}>
             <div class="row">
               <button
                 class="x"
                 style:--c={colorValue(m.color) ?? "#b45252"}
-                title="Pokaż znacznik"
+                title={t("Pokaż znacznik")}
                 disabled={!ready}
                 onclick={() => {
                   selected = m.key;
@@ -295,14 +296,14 @@
               >
               <LabelInput
                 value={m.label}
-                placeholder="Podpis"
+                placeholder={t("Podpis")}
                 autofocus={fresh === m.key}
                 onsave={(v) => notes.changeMark(m, { label: v })}
                 onfreeze={notes.freeze}
                 onfocus={() => (selected = m.key)}
               />
               {#if kind === "pdf"}<span class="small faint">s. {m.page}</span>{/if}
-              <button class="icon-btn" title="Usuń znacznik" onclick={() => removeMark(m)}><Icon name="trash" size={12} /></button>
+              <button class="icon-btn" title={t("Usuń znacznik")} onclick={() => removeMark(m)}><Icon name="trash" size={12} /></button>
             </div>
             {#if selected === m.key}
               <div class="colors">
@@ -320,7 +321,7 @@
             {/if}
           </div>
         {:else}
-          <p class="small muted hint">Kliknij „Dodaj X” i wskaż miejsce. Znacznik możesz potem przeciągnąć.</p>
+          <p class="small muted hint">{t("Kliknij „Dodaj X” i wskaż miejsce. Znacznik możesz potem przeciągnąć.")}</p>
         {/each}
       </aside>
     {/if}
@@ -329,9 +330,9 @@
 
 {#if renaming}
   <PromptDialog
-    title="Zmień tytuł"
-    label="Tytuł w aplikacji (nazwa pliku na dysku się nie zmieni)"
-    confirmLabel="Zapisz"
+    title={t("Zmień tytuł")}
+    label={t("Tytuł w aplikacji (nazwa pliku na dysku się nie zmieni)")}
+    confirmLabel={t("Zapisz")}
     initial={title}
     error={renameError}
     busy={renameBusy}

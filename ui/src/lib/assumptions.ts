@@ -9,22 +9,23 @@
 // Treść: uzasadnienie / szczegóły.
 import type { ObjectData } from "./api";
 import { currency } from "./settings.svelte";
+import { compareText, t } from "./i18n.svelte";
 
 export const KINDS = [
-  { key: "cel", label: "Cel" },
-  { key: "ograniczenie", label: "Ograniczenie" },
-  { key: "wymaganie", label: "Wymaganie" },
-  { key: "poza-zakresem", label: "Poza zakresem" },
-  { key: "decyzja", label: "Decyzja" },
+  { key: "cel", get label() { return t("Cel"); } },
+  { key: "ograniczenie", get label() { return t("Ograniczenie"); } },
+  { key: "wymaganie", get label() { return t("Wymaganie"); } },
+  { key: "poza-zakresem", get label() { return t("Poza zakresem"); } },
+  { key: "decyzja", get label() { return t("Decyzja"); } },
 ] as const;
 
 export const STATUSES = [
-  { key: "aktywne", label: "Aktywne" },
-  { key: "zmienione", label: "Zmienione" },
-  { key: "porzucone", label: "Porzucone" },
+  { key: "aktywne", get label() { return t("Aktywne"); } },
+  { key: "zmienione", get label() { return t("Zmienione"); } },
+  { key: "porzucone", get label() { return t("Porzucone"); } },
 ] as const;
 
-export const KIND_LABELS: Record<string, string> = Object.fromEntries(KINDS.map((k) => [k.key, k.label]));
+export const kindLabel = (key: string): string => KINDS.find((k) => k.key === key)?.label ?? key;
 
 export function kindOf(a: ObjectData): string {
   return typeof a.fields.kind === "string" ? a.fields.kind : "cel";
@@ -40,7 +41,7 @@ export function sortAssumptions(list: ObjectData[]): ObjectData[] {
     const i = KINDS.findIndex((k) => k.key === kindOf(a));
     return i < 0 ? KINDS.length : i;
   };
-  return [...list].sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title, "pl"));
+  return [...list].sort((a, b) => order(a) - order(b) || compareText(a.title, b.title));
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
