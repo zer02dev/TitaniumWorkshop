@@ -1,0 +1,23 @@
+name: Feature request
+description: An idea for something new or better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem or the project you are working on, not only the solution.
+      placeholder: When I plan a renovation, I want to ...
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could the app help?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do now instead?
+      description: A workaround, another app, a spreadsheet ...

@@ -1,0 +1,43 @@
+# Testy każdego pull requesta (także od Dependabota). Commity na main
+# testuje się lokalnie, więc tutaj ich nie ma.
+name: Tests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# Nowy commit w tym samym PR przerywa poprzednie testy.
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Type-check the UI
+        run: npm run check
+      # Tauri potrzebuje zbudowanego interfejsu (frontendDist) do kompilacji aplikacji.
+      - name: Build the UI
+        run: npm run build
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Rust tests
+        run: cargo test --locked --workspace
