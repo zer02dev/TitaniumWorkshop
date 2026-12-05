@@ -1,11 +1,16 @@
 #!/bin/sh
-# Opis wydania z CHANGELOG.md: scripts/release-notes.sh <wersja>
+# Opis wydania z CHANGELOG.md: scripts/release-notes.sh [--full] <wersja>
 #
-# Wypisuje sekcję `## <wersja>` (bez nagłówka). Kończy się błędem, gdy sekcji
+# Wypisuje sekcję `## <wersja>` (bez nagłówka). To trafia do latest.json, czyli
+# do okna aktualizacji w aplikacji. Z --full dokleja stałą stopkę z
+# .github/release-footer.md (pliki do pobrania, pierwsze uruchomienie): to jest
+# pełny opis wydania na GitHubie. Kończy się błędem, gdy sekcji
 # brakuje albo wersja w plikach aplikacji jest inna niż podana, bo updater
 # porównuje właśnie wersję z tauri.conf.json.
 set -eu
 cd "$(dirname "$0")/.."
+full=false
+if [ "${1:-}" = "--full" ]; then full=true; shift; fi
 version=${1:?podaj wersję, np. 0.1.1}
 version=${version#v}
 
@@ -32,3 +37,7 @@ notes=$(awk -v v="$version" '
     }' CHANGELOG.md)
 [ -n "$notes" ] || fail "w CHANGELOG.md nie ma sekcji '## $version' albo jest pusta"
 printf '%s\n' "$notes"
+if $full; then
+    printf '\n'
+    cat .github/release-footer.md
+fi

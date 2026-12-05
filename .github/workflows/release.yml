@@ -13,7 +13,9 @@
 #
 # Opis wydania (także w oknie aktualizacji w aplikacji) pochodzi z sekcji
 # CHANGELOG.md dla tej wersji. Bez niej albo przy innej wersji w plikach
-# aplikacji niż w tagu nic się nie buduje.
+# aplikacji niż w tagu nic się nie buduje. tauri-action wpisuje ten sam tekst
+# do latest.json, więc stopkę z .github/release-footer.md (pliki do pobrania,
+# pierwsze uruchomienie) dokleja do szkicu dopiero ostatni job.
 name: Release
 
 on:
@@ -107,3 +109,22 @@ jobs:
           releaseDraft: true
           includeUpdaterJson: true
           args: ${{ matrix.args }} --config app/tauri.updater.conf.json
+
+  # Pełny opis szkicu: notatki z CHANGELOG i stopka. latest.json zostaje
+  # z samymi notatkami.
+  footer:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          scripts/release-notes.sh --full "$GITHUB_REF_NAME" > "$RUNNER_TEMP/body.md"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n 1)
+          [ -n "$id" ] || { echo "Brak szkicu wydania dla $GITHUB_REF_NAME" >&2; exit 1; }
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F "body=@$RUNNER_TEMP/body.md" > /dev/null
+          echo "Opis szkicu $GITHUB_REF_NAME uzupełniony" >> "$GITHUB_STEP_SUMMARY"
