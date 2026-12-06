@@ -3,8 +3,11 @@
 
 use crate::error::{Error, Result};
 use crate::fsutil::write_atomic;
-use crate::vault::{RegionCategory, Vault, AGENTS_MD};
+use crate::model::{ObjectBase, ObjectPatch, ObjectType};
+use crate::store::slugify;
+use crate::vault::{default_task_statuses, RegionCategory, TaskStatus, Vault, AGENTS_MD, DEFAULT_TASK_STATUSES};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use walkdir::WalkDir;
@@ -22,6 +25,8 @@ pub struct VaultSettings {
     pub hidden_modules: Vec<String>,
     /// Kategorie regionów: własne i zmienione wbudowane.
     pub region_categories: Vec<RegionCategory>,
+    /// Kolumny zadań w kolejności tablicy (wbudowane, jeśli vault nie ma własnych).
+    pub task_statuses: Vec<TaskStatus>,
 }
 
 /// Zmiana ustawień: pola `None` zostają bez zmian.
@@ -35,6 +40,12 @@ pub struct SettingsPatch {
     pub save_region_category: Option<RegionCategory>,
     /// Usuwa kategorię o tym `id` (wbudowana wraca do domyślnej listy).
     pub remove_region_category: Option<String>,
+    /// Nowa lista kolumn zadań, w kolejności tablicy. Kolumna bez `key`
+    /// jest nowa: klucz powstaje z nazwy.
+    pub task_statuses: Option<Vec<TaskStatus>>,
+    /// Przenosi zadania z usuniętych kolumn: stary klucz → nowy klucz.
+    #[serde(default)]
+    pub move_tasks: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -53,6 +64,7 @@ impl Vault {
             new_project_regions: c.new_project_regions.clone(),
             hidden_modules: c.hidden_modules.clone(),
             region_categories: c.region_categories.clone(),
+            task_statuses: self.task_statuses(),
         }
     }
 
@@ -91,8 +103,54 @@ impl Vault {
             }
             config.hidden_modules = clean;
         }
+        if let Some(list) = patch.task_statuses {
+            let list = clean_task_statuses(list)?;
+            config.task_statuses = if list == default_task_statuses() { Vec::new() } else { list };
+        }
+        let keys: Vec<String> = match &config.task_statuses {
+            l if l.is_empty() => default_task_statuses(),
+            l => l.clone(),
+        }
+        .into_iter()
+        .map(|s| s.key)
+        .collect();
+        for (from, to) in &patch.move_tasks {
+            if !keys.contains(to) || keys.contains(from) {
+                return Err(Error::InvalidInput(format!("nie można przenieść zadań z „{from}” do „{to}”")));
+            }
+        }
         self.save_config(config)?;
+        for (from, to) in &patch.move_tasks {
+            self.move_tasks(from, to)?;
+        }
         Ok(self.settings())
+    }
+
+    /// Zmienia status wszystkich zadań z `from` na `to`. Zwraca ich liczbę.
+    /// Zadanie, które w międzyczasie zmieniono gdzie indziej, zostaje.
+    fn move_tasks(&self, from: &str, to: &str) -> Result<usize> {
+        let mut moved = 0;
+        for obj in self.scan()?.objects {
+            if obj.meta.object_type != ObjectType::Task || obj.meta.status.as_deref() != Some(from) {
+                continue;
+            }
+            let patch = ObjectPatch {
+                status: Some(to.into()),
+                base: Some(ObjectBase {
+                    id: Some(obj.meta.id.clone()),
+                    status: Some(from.into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            match self.update_object(&obj.path.to_string_lossy().replace('\\', "/"), patch) {
+                Ok(_) => moved += 1,
+                Err(Error::Conflict(_)) => {}
+                Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(moved)
     }
 
     pub fn trash_info(&self) -> Result<TrashInfo> {
@@ -179,6 +237,56 @@ fn save_category(list: &mut Vec<RegionCategory>, new: RegionCategory) -> Result<
         list.push(RegionCategory { name, regions, ..new });
     }
     Ok(())
+}
+
+/// Nazwa kolumny; przy wbudowanej bez własnej nazwy jej nazwa domyślna.
+fn shown_name(s: &TaskStatus) -> &str {
+    match DEFAULT_TASK_STATUSES.iter().find(|(key, ..)| *key == s.key) {
+        Some((_, name, _)) if s.name.is_empty() => name,
+        _ => &s.name,
+    }
+}
+
+/// Sprawdza kolumny zadań i nadaje klucze nowym.
+fn clean_task_statuses(list: Vec<TaskStatus>) -> Result<Vec<TaskStatus>> {
+    if list.is_empty() {
+        return Err(Error::InvalidInput("zostaw co najmniej jedną kolumnę zadań".into()));
+    }
+    if list.len() > 20 {
+        return Err(Error::InvalidInput("za dużo kolumn zadań (maks. 20)".into()));
+    }
+    let builtin = default_task_statuses();
+    let mut out: Vec<TaskStatus> = Vec::new();
+    for mut s in list {
+        s.name = s.name.trim().to_string();
+        s.key = s.key.trim().to_string();
+        if s.name.chars().count() > 60 || s.name.chars().any(char::is_control) {
+            return Err(Error::InvalidInput("nazwa kolumny: do 60 znaków, jeden wiersz".into()));
+        }
+        if s.name.is_empty() && !builtin.iter().any(|b| b.key == s.key) {
+            return Err(Error::InvalidInput("kolumna musi mieć nazwę".into()));
+        }
+        let name = shown_name(&s).to_lowercase();
+        if out.iter().any(|o| shown_name(o).to_lowercase() == name) {
+            return Err(Error::InvalidInput(format!("kolumna „{}” już istnieje", shown_name(&s))));
+        }
+        if s.key.is_empty() {
+            let base = Some(slugify(&s.name)).filter(|k| !k.is_empty()).unwrap_or_else(|| "kolumna".into());
+            let mut key = base.clone();
+            let mut n = 2;
+            while out.iter().any(|o| o.key == key) || builtin.iter().any(|b| b.key == key) {
+                key = format!("{base}-{n}");
+                n += 1;
+            }
+            s.key = key;
+        } else if s.key.chars().count() > 60 || s.key.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            return Err(Error::InvalidInput(format!("niepoprawny klucz kolumny: {}", s.key)));
+        } else if out.iter().any(|o| o.key == s.key) {
+            return Err(Error::InvalidInput(format!("kolumna {} występuje dwa razy", s.key)));
+        }
+        out.push(s);
+    }
+    Ok(out)
 }
 
 fn remove_any(path: &Path) -> Result<()> {
@@ -294,6 +402,65 @@ mod tests {
             .update_settings(SettingsPatch { remove_region_category: Some("a".into()), ..Default::default() })
             .unwrap();
         assert_eq!(s.region_categories.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["b"]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    fn column(key: &str, name: &str, done: bool) -> TaskStatus {
+        TaskStatus { key: key.into(), name: name.into(), done, extra: toml::Table::new() }
+    }
+
+    fn columns(list: Vec<TaskStatus>) -> SettingsPatch {
+        SettingsPatch { task_statuses: Some(list), ..Default::default() }
+    }
+
+    #[test]
+    fn task_columns_default_add_rename_and_remove() {
+        let (dir, mut vault) = temp_vault("cols");
+        let cfg = dir.join(".titanium/vault.toml");
+        let keys = |v: &Vault| v.task_statuses().into_iter().map(|s| s.key).collect::<Vec<_>>();
+        assert_eq!(keys(&vault), ["do-zrobienia", "w-trakcie", "wstrzymane", "zrobione"]);
+        assert!(vault.is_done_status(Some("zrobione")));
+        assert!(!vault.is_done_status(Some("w-trakcie")) && !vault.is_done_status(None));
+
+        // Nowa kolumna dostaje klucz z nazwy; kolejność i flagi są zapisane.
+        let mut list = default_task_statuses();
+        list.insert(1, column("", " Anulowane ", true));
+        list.insert(2, column("", "Zrobione", false));
+        assert!(vault.update_settings(columns(list.clone())).is_err(), "nazwa się powtarza");
+        list.remove(2);
+        let s = vault.update_settings(columns(list)).unwrap();
+        assert_eq!(s.task_statuses[1], column("anulowane", "Anulowane", true));
+        assert!(vault.is_done_status(Some("anulowane")));
+        assert_eq!(vault.first_task_status(), "do-zrobienia");
+        assert!(fs::read_to_string(&cfg).unwrap().contains("anulowane"));
+
+        // Zmiana nazwy nie zmienia klucza.
+        let mut list = vault.task_statuses();
+        list[1].name = "Porzucone".into();
+        vault.update_settings(columns(list)).unwrap();
+        let reopened = Vault::open(&dir).unwrap();
+        assert_eq!(reopened.task_statuses()[1], column("anulowane", "Porzucone", true));
+
+        // Usunięcie kolumny przenosi jej zadania tam, gdzie wskaże użytkownik.
+        let task = vault.create_object("e36", "silnik", ObjectType::Task, "Turbo", Some("anulowane".into()));
+        let task = task.unwrap();
+        let other = vault.create_object("e36", "silnik", ObjectType::Task, "Hamulce", Some("w-trakcie".into())).unwrap();
+        let mut list = vault.task_statuses();
+        list.remove(1);
+        let bad = SettingsPatch { move_tasks: [("anulowane".into(), "nie-ma".into())].into(), ..columns(list.clone()) };
+        assert!(vault.update_settings(bad).is_err());
+        let patch = SettingsPatch { move_tasks: [("anulowane".into(), "zrobione".into())].into(), ..columns(list) };
+        let s = vault.update_settings(patch).unwrap();
+        assert_eq!(s.task_statuses.len(), 4);
+        let rel = |o: &crate::Object| o.path.to_string_lossy().replace('\\', "/");
+        assert_eq!(vault.read_object(&rel(&task)).unwrap().meta.status.as_deref(), Some("zrobione"));
+        assert_eq!(vault.read_object(&rel(&other)).unwrap().meta.status.as_deref(), Some("w-trakcie"));
+        // Lista znów równa wbudowanej nie zostaje w pliku.
+        assert!(!fs::read_to_string(&cfg).unwrap().contains("task_statuses"));
+
+        assert!(vault.update_settings(columns(vec![])).is_err());
+        assert!(vault.update_settings(columns(vec![column("", " ", false)])).is_err());
+        assert!(vault.update_settings(columns(vec![column("a", "A", false), column("a", "B", false)])).is_err());
         let _ = fs::remove_dir_all(dir);
     }
 

@@ -518,6 +518,12 @@ let demoSettings: VaultSettings = {
   new_project_regions: ["Engine", "Drivetrain", "Suspension", "Brakes", "Electrics", "Body", "Interior", "General"],
   hidden_modules: [],
   region_categories: [],
+  task_statuses: [
+    { key: "do-zrobienia", name: "", done: false },
+    { key: "w-trakcie", name: "", done: false },
+    { key: "wstrzymane", name: "", done: false },
+    { key: "zrobione", name: "", done: true },
+  ],
 };
 let demoTrash = { items: 3, bytes: 48_213 };
 let demoMcp = { enabled: false, write: false };
@@ -636,8 +642,26 @@ export const demoBackend: Backend = {
     return clone(demoSettings);
   },
   async updateVaultSettings(patch) {
-    const { save_region_category: saved, remove_region_category: removed, ...rest } = patch;
+    const { save_region_category: saved, remove_region_category: removed, task_statuses: columns, move_tasks, ...rest } = patch;
     const next = clone({ ...demoSettings, ...rest });
+    if (columns) {
+      if (columns.length === 0) throw "niepoprawne dane: zostaw co najmniej jedną kolumnę zadań";
+      const list: typeof columns = [];
+      for (const c of columns) {
+        const name = c.name.trim();
+        if (!name && !c.key) throw "niepoprawne dane: kolumna musi mieć nazwę";
+        let key = c.key;
+        if (!key) {
+          key = slugify(name);
+          for (let n = 2; list.some((o) => o.key === key) || next.task_statuses.some((o) => o.key === key); n++) key = `${slugify(name)}-${n}`;
+        }
+        list.push({ key, name, done: c.done });
+      }
+      next.task_statuses = list;
+    }
+    for (const [from, to] of Object.entries(move_tasks ?? {})) {
+      for (const o of objects) if (o.object_type === "task" && o.status === from) o.status = to;
+    }
     if (saved) {
       const old = next.region_categories.findIndex((c) => c.id === saved.id);
       if (old >= 0) next.region_categories[old] = saved;

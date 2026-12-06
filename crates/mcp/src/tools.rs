@@ -14,7 +14,7 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 use titanium_core::fsutil::{create_vault_lock, lock_vault};
 use titanium_core::links::{extract_links, object_links};
-use titanium_core::vault::AGENTS_MD;
+use titanium_core::vault::{AGENTS_MD, DEFAULT_TASK_STATUSES};
 use titanium_core::{frontmatter, Object, ObjectBase, ObjectPatch, ObjectType, Vault};
 
 /// Błąd trafia do AI, więc mówi też, co zrobić dalej.
@@ -47,7 +47,7 @@ impl Tools {
     pub fn call(&self, name: &str, args: Value) -> Option<ToolResult> {
         Some(match name {
             "vault_overview" => self.read(args, |v, _: NoArgs| overview(v)),
-            "vault_guide" => self.read(args, |_, _: NoArgs| Ok(json!(AGENTS_MD))),
+            "vault_guide" => self.read(args, |v, _: NoArgs| Ok(json!(guide(v)))),
             "list_objects" => self.read(args, list_objects),
             "search" => self.read(args, search),
             "read_object" => self.read(args, |v, a: ReadArgs| read_object(v, &a.path)),
@@ -243,6 +243,23 @@ struct BudgetArgs {
     region: Option<String>,
 }
 
+/// Instrukcja z `AGENTS.md` i kolumny zadań tego vaulta.
+fn guide(vault: &Vault) -> String {
+    let mut out = format!(
+        "{}\n## Kolumny zadań w tym vaulcie\n\nTe statusy zadań obowiązują w tym vaulcie (w kolejności tablicy):\n\n\
+         | status | kolumna | ukończone |\n|---|---|---|\n",
+        AGENTS_MD.trim_end()
+    );
+    for s in vault.task_statuses() {
+        let name = match DEFAULT_TASK_STATUSES.iter().find(|(key, ..)| *key == s.key) {
+            Some((_, name, _)) if s.name.is_empty() => name.to_string(),
+            _ => s.name.clone(),
+        };
+        out += &format!("| `{}` | {} | {} |\n", s.key, name, if s.done { "tak" } else { "nie" });
+    }
+    out
+}
+
 fn overview(vault: &Vault) -> ToolResult {
     let summary = vault.summary().map_err(text)?;
     Ok(json!({
@@ -274,7 +291,7 @@ fn list_objects(vault: &Vault, args: ListArgs) -> ToolResult {
         .iter()
         .map(|o| {
             let path = rel_path(o);
-            json!({
+            let mut item = json!({
                 "type": o.meta.object_type,
                 "title": o.meta.title,
                 "status": o.meta.status,
@@ -282,7 +299,11 @@ fn list_objects(vault: &Vault, args: ListArgs) -> ToolResult {
                 "region": o.region_from_path(),
                 "path": path,
                 "fields": serde_json::to_value(&o.meta.extra).unwrap_or(Value::Null),
-            })
+            });
+            if o.meta.object_type == ObjectType::Task {
+                item["done"] = json!(vault.is_done_status(o.meta.status.as_deref()));
+            }
+            item
         })
         .collect();
     let next = args.offset.saturating_add(page.len());
@@ -408,10 +429,10 @@ struct EditArgs {
 fn create_object(vault: &Vault, args: CreateArgs) -> ToolResult {
     use ObjectType::*;
     let default_status = match args.object_type {
-        Task => Some("do-zrobienia"),
-        Part => Some("planowana"),
-        Plan => Some("pomysl"),
-        Assumption => Some("aktywne"),
+        Task => Some(vault.first_task_status()),
+        Part => Some("planowana".into()),
+        Plan => Some("pomysl".into()),
+        Assumption => Some("aktywne".into()),
         Note | Spec | Log | Expense => None,
         Project | Region | Contact | Canvas | File => return Err("AI nie może tworzyć obiektów tego typu".into()),
     };
@@ -428,8 +449,8 @@ fn create_object(vault: &Vault, args: CreateArgs) -> ToolResult {
     no_links(vault, &format!("{container}/{}", args.object_type.folder().unwrap_or_default()))?;
 
     let title = check_title(&args.title)?;
-    let status = args.status.filter(|s| !s.is_empty()).or_else(|| default_status.map(Into::into));
-    check_status(args.object_type, status.as_deref())?;
+    let status = args.status.filter(|s| !s.is_empty()).or(default_status);
+    check_status(vault, args.object_type, status.as_deref())?;
     let fields = check_fields(args.fields)?;
     // Data na początku nazwy pliku układa dziennik po kolei, tak jak w aplikacji.
     let name = match (args.object_type, fields.get("date").and_then(|d| d.as_str())) {
@@ -451,7 +472,7 @@ fn update_object(vault: &Vault, args: UpdateArgs) -> ToolResult {
         return Err("Podaj, co zmienić: title, status, body lub fields".into());
     }
     if let Some(status) = &args.status {
-        check_status(obj.meta.object_type, Some(status.as_str()).filter(|s| !s.is_empty()))?;
+        check_status(vault, obj.meta.object_type, Some(status.as_str()).filter(|s| !s.is_empty()))?;
     }
     let mut fields = check_fields(args.fields)?;
     // AI nie widzi ukrytych kroków, więc jej zmiana nie może ich skasować.
@@ -543,10 +564,12 @@ fn check_body(body: &str) -> Result<String, String> {
 }
 
 /// Aplikacja nie pokazałaby poprawnie obiektu z nieznanym statusem.
-fn check_status(object_type: ObjectType, status: Option<&str>) -> Result<(), String> {
+fn check_status(vault: &Vault, object_type: ObjectType, status: Option<&str>) -> Result<(), String> {
+    let tasks: Vec<String> = vault.task_statuses().into_iter().map(|s| s.key).collect();
+    let tasks: Vec<&str> = tasks.iter().map(String::as_str).collect();
     let allowed: &[&str] = match object_type {
         ObjectType::Plan => &["pomysl", "research", "decyzja", "zaplanowane", "odrzucone"],
-        ObjectType::Task => &["do-zrobienia", "w-trakcie", "zrobione", "wstrzymane"],
+        ObjectType::Task => &tasks,
         ObjectType::Part => &["planowana", "zamowiona", "dostarczona", "zamontowana", "zwrot", "do-sprzedazy"],
         ObjectType::Assumption => &["aktywne", "zmienione", "porzucone"],
         _ => return Ok(()),
@@ -634,7 +657,7 @@ pub fn list() -> Value {
             "Opisuje typy obiektów, pola, statusy i linki. Wywołaj przed pierwszym zapisem.",
             json!({}), &[]),
         tool("list_objects", "Lista obiektów", true,
-            "Wyświetla obiekty z polami, ale bez treści. Filtry można łączyć. Przydaje się np. do szukania zadań bez części \
+            "Wyświetla obiekty z polami, ale bez treści. Zadania mają też pole done (status z kolumny „ukończone”). Filtry można łączyć. Przydaje się np. do szukania zadań bez części \
              (brak pola parts). Jeśli next_offset nie jest null, podaj go jako offset, aby pobrać dalszą część.",
             json!({
                 "project": project, "region": region,
@@ -667,7 +690,7 @@ pub fn list() -> Value {
                 "project": project, "region": region,
                 "type": { "type": "string", "enum": types },
                 "title": string("Krótki tytuł w jednym wierszu"),
-                "status": string("Status z vault_guide. Domyślnie: do-zrobienia, planowana, pomysl lub aktywne, zależnie od typu"),
+                "status": string("Status z vault_guide. Domyślnie: pierwsza kolumna zadań, planowana, pomysl lub aktywne, zależnie od typu"),
                 "body": string("Treść Markdown bez frontmattera. Punkt checklisty: - [ ] tekst"),
                 "fields": fields
             }), &["project", "type", "title"]),

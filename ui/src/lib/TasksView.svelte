@@ -7,16 +7,20 @@
   import TaskDetail from "./TaskDetail.svelte";
   import { follow, replaceSaved, upsert } from "./text";
   import {
-    TASK_STATUSES,
+    dotClass,
     dueDate,
+    firstTaskStatus,
     formatDue,
+    isDone,
     isOverdue,
     progress,
     statusLabel,
+    taskColumns,
     taskStatus,
     type TaskStatus,
   } from "./tasks";
   import { compareText, errorText, t, tn } from "./i18n.svelte";
+  import { settingsRequest } from "./settings.svelte";
 
   let {
     project,
@@ -63,7 +67,8 @@
   let dropTarget = $state<TaskStatus | null>(null);
 
   const selected = $derived(tasks.find((t) => t.path === selectedPath) ?? null);
-  const order = (s: TaskStatus) => TASK_STATUSES.findIndex((x) => x.key === s);
+  const columns = $derived(taskColumns());
+  const order = (s: TaskStatus) => columns.findIndex((x) => x.key === s);
   const sorted = $derived(
     [...tasks].sort(
       (a, b) => order(taskStatus(a)) - order(taskStatus(b)) || compareText(a.title, b.title),
@@ -118,7 +123,7 @@
     }
   }
 
-  async function create(status: TaskStatus = "do-zrobienia") {
+  async function create(status: TaskStatus = firstTaskStatus()) {
     const task = await run(() => backend.create(project, region, "task", t("Nowe zadanie"), status));
     if (!task) return;
     tasks = upsert(tasks, task);
@@ -164,7 +169,7 @@
     objectMenu(t, {
       open: () => open(t),
       remove: () => remove(t.path, t.id),
-      status: { list: TASK_STATUSES, current: taskStatus(t), set: (s) => setStatus(t, s) },
+      status: { list: columns, current: taskStatus(t), set: (s) => setStatus(t, s) },
     });
 </script>
 
@@ -207,6 +212,11 @@
         </button>
       </div>
       <span class="muted small num">{tn(tasks.length, "{n} zadanie|{n} zadania|{n} zadań")}</span>
+      {#if view === "kanban"}
+        <button class="btn columns-btn" title={t("Dodaj, zmień lub usuń kolumny tablicy")} onclick={() => (settingsRequest.section = "taskColumns")}>
+          <Icon name="settings" size={14} /> {t("Kolumny")}
+        </button>
+      {/if}
       <button class="btn primary new" onclick={() => create()}>
         <Icon name="plus" size={14} /> {t("Nowe zadanie")}
       </button>
@@ -219,8 +229,8 @@
     {#if !loaded}
       <div class="empty muted">{t("Wczytywanie…")}</div>
     {:else if view === "kanban"}
-      <div class="board">
-        {#each TASK_STATUSES as s (s.key)}
+      <div class="board" style:--cols={columns.length}>
+        {#each columns as s (s.key)}
           {@const col = sorted.filter((t) => taskStatus(t) === s.key)}
           <section
             class="column"
@@ -240,7 +250,7 @@
             }}
           >
             <header class="col-head">
-              <span class="status-dot {s.key}"></span>
+              <span class="status-dot {dotClass(s.key)}"></span>
               <span class="col-title">{s.label}</span>
               <span class="num faint">{col.length}</span>
               <button class="col-add" title={t("Dodaj zadanie")} onclick={() => create(s.key)}>
@@ -265,7 +275,7 @@
                   }}
                 >
                   <button class="card-btn" onclick={() => open(t)} oncontextmenu={(e) => openMenu(e, menuFor(t))}>
-                    <span class="task-title" class:done={s.key === "zrobione"}>{t.title}</span>
+                    <span class="task-title" class:done={s.done}>{t.title}</span>
                     <span class="task-meta">{@render meta(t)}</span>
                   </button>
                 </div>
@@ -284,8 +294,8 @@
             onclick={() => open(t)}
             oncontextmenu={(e) => openMenu(e, menuFor(t))}
           >
-            <span class="status-dot {st}"></span>
-            <span class="task-title" class:done={st === "zrobione"}>{t.title}</span>
+            <span class="status-dot {dotClass(st)}"></span>
+            <span class="task-title" class:done={isDone(t)}>{t.title}</span>
             <span class="task-meta">{@render meta(t)}</span>
             <span class="tag">{statusLabel(st)}</span>
           </button>
@@ -324,7 +334,7 @@
   }
 
   .tasks.with-detail .board {
-    grid-template-columns: repeat(4, minmax(140px, 1fr));
+    grid-template-columns: repeat(var(--cols, 4), minmax(140px, 1fr));
   }
 
   /* Szeroki panel: zajmuje całą szerokość, tablica chowa się na ten czas. */
@@ -360,8 +370,13 @@
     gap: 12px;
   }
 
-  .toolbar .new {
+  .toolbar .new,
+  .toolbar .columns-btn {
     margin-left: auto;
+  }
+
+  .toolbar .columns-btn + .new {
+    margin-left: 0;
   }
 
   .segmented {
@@ -397,7 +412,7 @@
 
   .board {
     display: grid;
-    grid-template-columns: repeat(4, minmax(190px, 1fr));
+    grid-template-columns: repeat(var(--cols, 4), minmax(190px, 1fr));
     gap: 10px;
     overflow-x: auto;
     padding-bottom: 4px;

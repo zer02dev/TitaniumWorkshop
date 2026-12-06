@@ -4,6 +4,10 @@ What changed in each release. The section for a version is also shown in the app
 
 Format: one `## <version>` heading per release, newest first. The release workflow refuses to build a version without a section here. Collect changes under `## Unreleased` and rename it to the version when you release.
 
+## Unreleased
+
+- Tasks: you can now add your own Kanban columns, such as "Cancelled", and rename, reorder or delete any column in Settings → Modules → Task columns (or with the Columns button on the board). Mark one or more columns as done: their tasks are never overdue and count towards plan progress. When you delete a column, you choose where its tasks go. Existing vaults keep the four default columns.
+
 ## 0.1.1 - 2026-12-05
 
 - The interface is now in English and Polish. It follows your system language, and you can change it in Settings → Appearance and language.

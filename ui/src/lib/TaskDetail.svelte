@@ -6,12 +6,13 @@
   import RichText from "./RichText.svelte";
   import { createEdit } from "./saves.svelte";
   import {
-    TASK_STATUSES,
     addChecklistItem,
+    dotClass,
     dueDate,
     editChecklistItem,
     parseChecklist,
     removeChecklistItem,
+    taskColumns,
     taskNote,
     taskStatus,
     toggleChecklistLine,
@@ -179,13 +180,13 @@
   <div class="field">
     <span class="label">{t("Status")}</span>
     <div class="status-group">
-      {#each TASK_STATUSES as s (s.key)}
+      {#each taskColumns() as s (s.key)}
         <button
           class="status-opt"
           class:active={status === s.key}
           onclick={() => status !== s.key && edit.save({ status: s.key })}
         >
-          <span class="status-dot {s.key}"></span>
+          <span class="status-dot {dotClass(s.key)}"></span>
           {s.label}
         </button>
       {/each}

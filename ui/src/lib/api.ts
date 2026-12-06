@@ -179,6 +179,16 @@ export interface RegionCategory {
   regions: string[];
 }
 
+/** Kolumna tablicy zadań (`task_statuses` w vault.toml). */
+export interface TaskStatusDef {
+  /** Klucz w polu `status`. Pusty przy nowej kolumnie: powstaje z nazwy. */
+  key: string;
+  /** Pusta przy wbudowanej kolumnie z nazwą domyślną. */
+  name: string;
+  /** Zadania w tej kolumnie są ukończone. */
+  done: boolean;
+}
+
 export interface VaultSettings {
   /** Kod waluty, np. "PLN". */
   currency: string;
@@ -188,6 +198,8 @@ export interface VaultSettings {
   hidden_modules: string[];
   /** Kategorie regionów: własne i zmienione wbudowane. */
   region_categories: RegionCategory[];
+  /** Kolumny zadań w kolejności tablicy. */
+  task_statuses: TaskStatusDef[];
 }
 
 export interface SettingsPatch {
@@ -198,6 +210,10 @@ export interface SettingsPatch {
   save_region_category?: RegionCategory;
   /** Usuwa kategorię o tym `id`. */
   remove_region_category?: string;
+  /** Nowa lista kolumn zadań. */
+  task_statuses?: TaskStatusDef[];
+  /** Przenosi zadania z usuniętych kolumn: stary klucz → nowy klucz. */
+  move_tasks?: Record<string, string>;
 }
 
 export interface TrashInfo {
