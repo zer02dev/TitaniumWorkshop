@@ -38,7 +38,7 @@
   import { needsAttention, syncLabel, type Conflict, type SyncOverview } from "./lib/sync";
   import { currentDrafts, setVaultRoot, settle, unsaved } from "./lib/saves.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
-  import { applyVaultSettings, settings, zoomFor, type TextSize } from "./lib/settings.svelte";
+  import { applyVaultSettings, settings, settingsRequest, zoomFor, type TextSize } from "./lib/settings.svelte";
   import { inICloud, prettyPath, setICloudDirs, vaultError } from "./lib/vaults";
   import { setLinkContext } from "./lib/links";
   import { canLink, fileTargets, findFile, type FileTarget } from "./lib/fileLinks";
@@ -82,6 +82,10 @@
   /** Moduły bez tych, które użytkownik ukrył w ustawieniach. */
   const visibleModules = $derived(MODULES.filter((m) => !settings.hiddenModules.includes(m.key)));
   let settingsOpen = $state(false);
+  // Inny widok (np. tablica zadań) prosi o ustawienia.
+  $effect(() => {
+    if (settingsRequest.section) settingsOpen = true;
+  });
   let unsavedOpen = $state(false);
   const drafts = $derived(currentDrafts());
 

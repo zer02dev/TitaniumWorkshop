@@ -263,7 +263,8 @@ code {
   background: #c08a2e;
 }
 
-.status-dot.zrobione {
+.status-dot.zrobione,
+.status-dot.done {
   background: #4c8a5f;
 }
 

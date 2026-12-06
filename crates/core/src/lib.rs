@@ -27,6 +27,6 @@ pub use search::SearchHit;
 pub use settings::{SettingsPatch, TrashInfo, VaultSettings, MODULE_KEYS};
 pub use store::slugify;
 pub use vault::{
-    ProjectSummary, RegionSummary, ScanError, ScanReport, Vault, VaultConfig, VaultSummary,
-    DEFAULT_REGIONS,
+    ProjectSummary, RegionSummary, ScanError, ScanReport, TaskStatus, Vault, VaultConfig, VaultSummary,
+    DEFAULT_REGIONS, DEFAULT_TASK_STATUSES,
 };

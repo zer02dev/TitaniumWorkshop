@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use titanium_core::{new_id, ObjectPatch, ObjectType, Vault};
+use titanium_core::{new_id, ObjectPatch, ObjectType, SettingsPatch, TaskStatus, Vault};
 use titanium_mcp::{Access, AccessFile, Server};
 
 const READ: Access = Access { enabled: true, write: false };
@@ -462,4 +462,31 @@ fn example_vault_is_readable() {
         let r = talk(&mut server, &[modern("tools/call", json!({ "name": name, "arguments": args }))]).remove(0);
         assert_eq!(r["result"]["isError"], false, "{name}: {r}");
     }
+}
+
+#[test]
+fn custom_task_columns() {
+    let t = Test::new(WRITE);
+    let mut vault = Vault::open(t.vault.root()).unwrap();
+    let mut list = vault.task_statuses();
+    list.insert(0, TaskStatus { key: String::new(), name: "Pomysły".into(), done: false, extra: Default::default() });
+    list.push(TaskStatus { key: String::new(), name: "Anulowane".into(), done: true, extra: Default::default() });
+    vault.update_settings(SettingsPatch { task_statuses: Some(list), ..Default::default() }).unwrap();
+
+    let guide = t.call("vault_guide", json!({})).unwrap();
+    assert!(guide.as_str().unwrap().contains("| `anulowane` | Anulowane | tak |"));
+
+    // Nowe zadanie trafia do pierwszej kolumny, a status z własnej kolumny jest dozwolony.
+    let (path, version) = t.task("");
+    assert_eq!(t.vault.read_object(&path).unwrap().meta.status.as_deref(), Some("pomysly"));
+    let update = json!({ "path": path, "version": version, "status": "anulowane" });
+    t.call("update_object", update).unwrap();
+    let (path, version) = t.task("");
+    let bad = json!({ "path": path, "version": version, "status": "nie-ma" });
+    assert!(t.call("update_object", bad).unwrap_err().contains("anulowane"));
+
+    let listed = t.call("list_objects", json!({ "type": "task" })).unwrap();
+    let done: Vec<_> = listed["objects"].as_array().unwrap().iter().map(|o| (o["status"].clone(), o["done"].clone())).collect();
+    assert!(done.contains(&(json!("anulowane"), json!(true))));
+    assert!(done.contains(&(json!("pomysly"), json!(false))));
 }

@@ -74,6 +74,10 @@ pub struct VaultConfig {
     /// jest w `new_project_regions`, więc znają ją też starsze wersje aplikacji.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub region_categories: Vec<RegionCategory>,
+    /// Kolumny zadań (statusy) w kolejności tablicy. Pusta lista = wbudowane
+    /// [`DEFAULT_TASK_STATUSES`], więc stare vaulty działają bez zmian.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub task_statuses: Vec<TaskStatus>,
     /// Pola, których ta wersja aplikacji nie zna: zostają przy zapisie.
     #[serde(flatten)]
     pub extra: toml::Table,
@@ -90,6 +94,38 @@ pub struct RegionCategory {
     /// Pola z nowszej wersji aplikacji: zostają przy zapisie.
     #[serde(flatten)]
     pub extra: toml::Table,
+}
+
+/// Kolumna tablicy zadań. W pliku zadania zapisujemy `status: <key>`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaskStatus {
+    /// Stały klucz w polu `status`. Zmiana nazwy kolumny go nie zmienia.
+    pub key: String,
+    /// Nazwa kolumny. Pusta przy wbudowanej, której nazwy nie zmieniono:
+    /// aplikacja pokazuje wtedy nazwę w bieżącym języku.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Zadania w tej kolumnie są ukończone.
+    #[serde(default)]
+    pub done: bool,
+    /// Pola z nowszej wersji aplikacji: zostają przy zapisie.
+    #[serde(flatten)]
+    pub extra: toml::Table,
+}
+
+/// Wbudowane kolumny zadań: klucz, nazwa, czy ukończone.
+pub const DEFAULT_TASK_STATUSES: &[(&str, &str, bool)] = &[
+    ("do-zrobienia", "Do zrobienia", false),
+    ("w-trakcie", "W trakcie", false),
+    ("wstrzymane", "Wstrzymane", false),
+    ("zrobione", "Zrobione", true),
+];
+
+pub fn default_task_statuses() -> Vec<TaskStatus> {
+    DEFAULT_TASK_STATUSES
+        .iter()
+        .map(|(key, _, done)| TaskStatus { key: key.to_string(), name: String::new(), done: *done, extra: toml::Table::new() })
+        .collect()
 }
 
 fn default_regions() -> Vec<String> {
@@ -187,6 +223,7 @@ impl Vault {
             new_project_regions: default_new_project_regions(),
             hidden_modules: Vec::new(),
             region_categories: Vec::new(),
+            task_statuses: Vec::new(),
             extra: toml::Table::new(),
         };
         write_atomic(&cfg_path, toml::to_string(&config)?.as_bytes())?;
@@ -203,6 +240,25 @@ impl Vault {
 
     pub fn config(&self) -> &VaultConfig {
         &self.config
+    }
+
+    /// Kolumny zadań w kolejności tablicy (wbudowane, jeśli vault nie ma własnych).
+    pub fn task_statuses(&self) -> Vec<TaskStatus> {
+        if self.config.task_statuses.is_empty() {
+            default_task_statuses()
+        } else {
+            self.config.task_statuses.clone()
+        }
+    }
+
+    /// Status nowego zadania: pierwsza kolumna.
+    pub fn first_task_status(&self) -> String {
+        self.task_statuses().first().map(|s| s.key.clone()).unwrap_or_else(|| "do-zrobienia".into())
+    }
+
+    /// Czy zadanie z tym statusem jest ukończone (status w kolumnie „ukończone”).
+    pub fn is_done_status(&self, status: Option<&str>) -> bool {
+        status.is_some_and(|s| self.task_statuses().iter().any(|c| c.done && c.key == s))
     }
 
     /// Wczytuje konfigurację ponownie z dysku (np. po zmianie na innym urządzeniu).

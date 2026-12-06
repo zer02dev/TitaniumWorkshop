@@ -1,25 +1,65 @@
 // Logika zadań: statusy, checklisty w treści Markdown, terminy.
-import type { ObjectData } from "./api";
+import type { ObjectData, TaskStatusDef } from "./api";
 import { i18n, t } from "./i18n.svelte";
+import { settings } from "./settings.svelte";
 
-export const TASK_STATUSES = [
-  { key: "do-zrobienia", get label() { return t("Do zrobienia"); } },
-  { key: "w-trakcie", get label() { return t("W trakcie"); } },
-  { key: "wstrzymane", get label() { return t("Wstrzymane"); } },
-  { key: "zrobione", get label() { return t("Zrobione"); } },
-] as const;
+/** Wbudowane kolumny: nazwy w bieżącym języku. Klucze są w plikach i się nie zmieniają. */
+const BUILTIN: Record<string, () => string> = {
+  "do-zrobienia": () => t("Do zrobienia"),
+  "w-trakcie": () => t("W trakcie"),
+  wstrzymane: () => t("Wstrzymane"),
+  zrobione: () => t("Zrobione"),
+};
 
-export type TaskStatus = (typeof TASK_STATUSES)[number]["key"];
+export const isBuiltinColumn = (key: string) => key in BUILTIN;
 
-const KNOWN = new Set<string>(TASK_STATUSES.map((s) => s.key));
+/** Klucz statusu zadania (wbudowany albo z własnej kolumny). */
+export type TaskStatus = string;
 
-/** Status do wyświetlenia; brak lub nieznany → "do-zrobienia". */
+export interface TaskColumn {
+  key: TaskStatus;
+  /** Nazwa do wyświetlenia. */
+  label: string;
+  /** Zadania w tej kolumnie są ukończone. */
+  done: boolean;
+}
+
+/** Nazwa kolumny: własna albo, przy wbudowanej, domyślna w bieżącym języku. */
+export function columnLabel(c: TaskStatusDef): string {
+  return c.name || BUILTIN[c.key]?.() || c.key;
+}
+
+/** Kolumny tablicy zadań z ustawień vaulta, w kolejności. */
+export function taskColumns(): TaskColumn[] {
+  return settings.taskStatuses.map((c) => ({ key: c.key, label: columnLabel(c), done: c.done }));
+}
+
+/** Status do wyświetlenia; brak lub nieznany → pierwsza kolumna. */
 export function taskStatus(t: ObjectData): TaskStatus {
-  return t.status && KNOWN.has(t.status) ? (t.status as TaskStatus) : "do-zrobienia";
+  const cols = settings.taskStatuses;
+  return t.status && cols.some((c) => c.key === t.status) ? t.status : (cols[0]?.key ?? "do-zrobienia");
+}
+
+/** Status nowego zadania: pierwsza kolumna. */
+export function firstTaskStatus(): TaskStatus {
+  return settings.taskStatuses[0]?.key ?? "do-zrobienia";
+}
+
+/** Czy zadanie jest w kolumnie oznaczonej jako „ukończone”. */
+export function isDone(t: ObjectData): boolean {
+  const st = taskStatus(t);
+  return settings.taskStatuses.some((c) => c.key === st && c.done);
 }
 
 export function statusLabel(key: string | null): string {
-  return TASK_STATUSES.find((s) => s.key === key)?.label ?? key ?? t("Do zrobienia");
+  const c = settings.taskStatuses.find((s) => s.key === key);
+  return c ? columnLabel(c) : (key ?? columnLabel(settings.taskStatuses[0] ?? { key: "do-zrobienia", name: "", done: false }));
+}
+
+/** Klasa kropki statusu: kolor wbudowanej kolumny, zielony dla ukończonych. */
+export function dotClass(key: string): string {
+  if (isBuiltinColumn(key)) return key;
+  return settings.taskStatuses.some((c) => c.key === key && c.done) ? "done" : "";
 }
 
 // Checklisty: linie "- [ ] tekst" / "- [x] tekst" (także "*").
@@ -123,6 +163,6 @@ export function formatDue(iso: string): string {
 
 export function isOverdue(t: ObjectData): boolean {
   const due = dueDate(t);
-  if (!due || taskStatus(t) === "zrobione") return false;
+  if (!due || isDone(t)) return false;
   return due < new Date().toISOString().slice(0, 10);
 }

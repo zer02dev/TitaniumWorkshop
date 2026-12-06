@@ -20,7 +20,7 @@
     type PlanStatus,
     type Step,
   } from "./plans";
-  import { taskStatus } from "./tasks";
+  import { firstTaskStatus, isDone } from "./tasks";
   import { follow, replaceSaved, upsert } from "./text";
   import { compareText, errorText, t, tn } from "./i18n.svelte";
 
@@ -160,7 +160,7 @@
           next.push(s);
           continue;
         }
-        const t = await backend.create(project, region, "task", s.title, "do-zrobienia");
+        const t = await backend.create(project, region, "task", s.title, firstTaskStatus());
         const linked = await backend.update(t.path, { fields: { plan: `[[${plan.slug}]]` } });
         created.push(linked);
         next.push({ ...s, task: `[[${t.slug}]]` });
@@ -233,7 +233,7 @@
     const linked = steps(p).filter((s) => s.task && !isTaskGone(s, slugs));
     const done = linked.filter((s) => {
       const t = taskBySlug.get(linkSlug(s.task)?.toLowerCase() ?? "");
-      return t && taskStatus(t) === "zrobione";
+      return t && isDone(t);
     }).length;
     return { done, total: linked.length };
   }

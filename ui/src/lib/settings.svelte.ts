@@ -1,6 +1,6 @@
 // Ustawienia: vaulta (w .titanium/vault.toml, synchronizują się z danymi)
 // i lokalne dla tego komputera (localStorage).
-import type { RegionCategory, VaultSettings } from "./api";
+import type { RegionCategory, TaskStatusDef, VaultSettings } from "./api";
 import type { IconName } from "./icons";
 import { i18n, locale, t, type Lang } from "./i18n.svelte";
 
@@ -131,19 +131,33 @@ export const TEXT_SIZES: { key: TextSize; label: string; zoom: number }[] = [
   { key: "large", get label() { return t("Duży"); }, zoom: 1.12 },
 ];
 
+/** Wbudowane kolumny zadań, jak `DEFAULT_TASK_STATUSES` w Ruście. */
+export const DEFAULT_TASK_STATUSES: TaskStatusDef[] = [
+  { key: "do-zrobienia", name: "", done: false },
+  { key: "w-trakcie", name: "", done: false },
+  { key: "wstrzymane", name: "", done: false },
+  { key: "zrobione", name: "", done: true },
+];
+
 export const settings = $state({
   currency: "PLN",
   newProjectRegions: [...DEFAULT_REGIONS],
   hiddenModules: [] as string[],
   regionCategories: [] as RegionCategory[],
+  taskStatuses: DEFAULT_TASK_STATUSES.map((c) => ({ ...c })),
   textSize: (localStorage.getItem("ui.textSize") as TextSize | null) ?? "normal",
 });
+
+/** Prośba z innego widoku o otwarcie ustawień, np. kolumn zadań z tablicy. */
+export const settingsRequest = $state<{ section: "taskColumns" | null }>({ section: null });
 
 export function applyVaultSettings(s: VaultSettings) {
   settings.currency = s.currency;
   settings.newProjectRegions = s.new_project_regions;
   settings.hiddenModules = s.hidden_modules;
   settings.regionCategories = s.region_categories;
+  // Starszy backend (np. demo) może nie mieć tego pola.
+  settings.taskStatuses = s.task_statuses?.length ? s.task_statuses : DEFAULT_TASK_STATUSES.map((c) => ({ ...c }));
 }
 
 export function currency(): Currency {

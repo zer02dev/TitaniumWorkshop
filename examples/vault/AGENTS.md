@@ -170,6 +170,25 @@ bezpośrednio w pliku, nie zmieniaj jego nazwy: można to potem poprawić w usta
 | Typ | Statusy |
 |---|---|
 | plan | `pomysl`, `research`, `decyzja`, `zaplanowane`, `odrzucone` |
-| task | `do-zrobienia`, `w-trakcie`, `zrobione`, `wstrzymane` |
+| task | kolumny tablicy zadań, domyślnie `do-zrobienia`, `w-trakcie`, `wstrzymane`, `zrobione` (zob. niżej) |
 | part | `planowana`, `zamowiona`, `dostarczona`, `zamontowana`, `zwrot`, `do-sprzedazy` |
 | assumption | `aktywne`, `zmienione`, `porzucone`; pole `kind`: `cel`, `ograniczenie`, `wymaganie`, `poza-zakresem`, `decyzja` |
+
+### Kolumny zadań
+
+Status zadania to klucz kolumny tablicy Kanban. Użytkownik może dodawać własne kolumny (np. `anulowane`),
+zmieniać ich nazwy i kolejność oraz oznaczać kilka z nich jako ukończone. Lista jest w `.titanium/vault.toml`
+w polu `task_statuses`. Wolno ją czytać, ale nie zmieniaj jej:
+
+```toml
+[[task_statuses]]
+key = "do-zrobienia"   # wartość pola `status` w pliku zadania; stała, nie zmienia się z nazwą
+[[task_statuses]]
+key = "anulowane"
+name = "Anulowane"     # nazwa kolumny; brak = nazwa domyślna wbudowanej kolumny
+done = true            # zadania w tej kolumnie są ukończone
+```
+
+Bez pola `task_statuses` obowiązują wbudowane kolumny z tabeli wyżej, a ukończona jest tylko `zrobione`.
+Przez MCP `vault_guide` podaje kolumny tego vaulta, a `list_objects` dodaje przy zadaniach pole `done`.
+Zadanie ze statusem spoza listy aplikacja pokazuje w pierwszej kolumnie. Nowe zadanie dostaje status pierwszej kolumny.

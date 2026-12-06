@@ -23,7 +23,7 @@
     type Step,
     type Variant,
   } from "./plans";
-  import { statusLabel, taskStatus } from "./tasks";
+  import { dotClass, isDone, statusLabel, taskStatus } from "./tasks";
   import { t } from "./i18n.svelte";
 
   let {
@@ -114,7 +114,7 @@
   const doneSteps = $derived(
     st.filter((s) => {
       const t = taskBySlug.get(linkSlug(s.task)?.toLowerCase() ?? "");
-      return t && taskStatus(t) === "zrobione";
+      return t && isDone(t);
     }).length,
   );
 
@@ -292,8 +292,8 @@
               <div class="step">
                 {#if s.task}
                   <button class="step-link" onclick={() => openTask(s.task)} title={t("Otwórz zadanie")}>
-                    <span class="status-dot {linked ? taskStatus(linked) : ''}"></span>
-                    <span class="step-title" class:done={linked && taskStatus(linked) === "zrobione"}>{s.title}</span>
+                    <span class="status-dot {linked ? dotClass(taskStatus(linked)) : ''}"></span>
+                    <span class="step-title" class:done={linked && isDone(linked)}>{s.title}</span>
                     <span class="small muted">{linked ? statusLabel(taskStatus(linked)) : t("zadanie")}</span>
                   </button>
                 {:else}

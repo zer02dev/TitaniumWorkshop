@@ -6,6 +6,7 @@
   import { backend, inTauri, type AppInfo, type McpAccess, type McpInfo, type Misnamed, type ObjectType, type SettingsPatch, type TrashInfo, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
   import RegionCategories from "./RegionCategories.svelte";
+  import TaskColumns from "./TaskColumns.svelte";
   import type { IconName } from "./icons";
   import {
     CURRENCIES,
@@ -13,6 +14,7 @@
     applyVaultSettings,
     formatAmount,
     settings,
+    settingsRequest,
     type TextSize,
   } from "./settings.svelte";
   import { currentDrafts, settle } from "./saves.svelte";
@@ -83,7 +85,11 @@
     },
   };
 
-  let tab = $state<Tab>("vault");
+  // Prośba z tablicy zadań: od razu zakładka z kolumnami.
+  const requested = settingsRequest.section;
+  settingsRequest.section = null;
+  let tab = $state<Tab>(requested === "taskColumns" ? "modules" : "vault");
+  let columnsSection = $state<HTMLElement | null>(null);
   let error = $state<string | null>(null);
   let saving = $state(false);
   let trash = $state<TrashInfo | null>(null);
@@ -111,6 +117,7 @@
     backend.mcpInfo(vault.root).then((v) => (mcp = v)).catch((e) => (mcpError = errorText(e)));
     backend.appInfo().then((v) => (info = v)).catch(() => {});
     if (!CURRENCIES.some((c) => c.code === settings.currency)) customCurrency = settings.currency;
+    if (requested === "taskColumns") columnsSection?.scrollIntoView({ block: "start" });
   });
 
   async function loadTrash() {
@@ -416,6 +423,14 @@
                 </label>
               {/each}
             </div>
+          </section>
+
+          <section bind:this={columnsSection}>
+            <h3>{t("Kolumny zadań")}</h3>
+            <p class="small muted">
+              {t("Kolumny tablicy zadań w każdym projekcie. Zadania w kolumnach oznaczonych jako ukończone nie mają przekroczonego terminu i liczą się do postępu planów. Zmiana nazwy nie zmienia plików.")}
+            </p>
+            <TaskColumns {saving} onsave={save} onerror={(message) => (error = message)} />
           </section>
         {:else if tab === "budget"}
           <section>
