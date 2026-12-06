@@ -188,6 +188,7 @@
 
   .row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     min-height: 38px;
@@ -209,13 +210,14 @@
   }
 
   .name {
-    flex: 1;
+    flex: 1 1 120px;
     min-width: 0;
     overflow-wrap: anywhere;
   }
 
   .done-toggle {
     display: inline-flex;
+    white-space: nowrap;
     align-items: center;
     gap: 5px;
     margin-right: 4px;
@@ -229,6 +231,7 @@
 
   .icon-btn {
     display: inline-flex;
+    flex-shrink: 0;
     padding: 4px;
     border: 1px solid transparent;
     border-radius: 6px;
