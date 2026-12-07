@@ -4,6 +4,13 @@ What changed in each release. The section for a version is also shown in the app
 
 Format: one `## <version>` heading per release, newest first. The release workflow refuses to build a version without a section here. Collect changes under `## Unreleased` and rename it to the version when you release.
 
+## Unreleased
+
+- New Storage module: keep track of where things are, such as parts from an engine teardown. Add shelf units, shelves, boxes and drawers, put one inside another, and describe the contents with text and photos. Each place gets a short code (for example `K7M`) to write on the box with a marker. Codes skip characters that are easy to mix up (O/0, I/1, S/5, B/8, Z/2) and are unique in the whole vault.
+- Find a box by its code in the Storage tab or in the search window (⌘K). A slightly misread code, such as `K1M` or `R0-3`, still finds the closest box.
+- Parts: a new "Stored in" field links a part to its place in storage, and the parts table shows the box code. New status "Removed" for parts taken off the car and kept; like returned parts, they don't count towards the build cost.
+- AI (MCP): assistants can create and read storage places and find them by code with the new `find_code` tool.
+
 ## 0.1.2 - 2026-12-06
 
 - Tasks: you can now add your own Kanban columns, such as "Cancelled", and rename, reorder or delete any column in Settings → Modules → Task columns (or with the Columns button on the board). Mark one or more columns as done: their tasks are never overdue and count towards plan progress. When you delete a column, you choose where its tasks go. Existing vaults keep the four default columns.

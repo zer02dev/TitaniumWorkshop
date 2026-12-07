@@ -8,13 +8,13 @@ Ten folder to dane aplikacji TitaniumWorkshop. Każdy obiekt to plik Markdown z 
 - `projects/<projekt>/assumptions/`: założenia całego projektu
 - `projects/<projekt>/regions/<region>/region.md`: region (np. silnik)
 - `projects/<projekt>/regions/<region>/<folder>/`: obiekty regionu:
-  `assumptions`, `plans`, `tasks`, `notes`, `parts`, `specs`, `log`, `expenses`, `file-notes`
+  `assumptions`, `plans`, `tasks`, `notes`, `parts`, `specs`, `log`, `expenses`, `storage`, `file-notes`
 - `inbox/`: szybkie, nieprzypisane zapiski
 
 ## Zasady
 
 - Każdy obiekt ma pola `id` (ULID, **nigdy nie zmieniaj**), `type` i `title`.
-- `type`: `project`, `region`, `assumption`, `plan`, `task`, `note`, `part`, `spec`, `log`, `expense`, `contact`, `file`.
+- `type`: `project`, `region`, `assumption`, `plan`, `task`, `note`, `part`, `spec`, `log`, `expense`, `storage`, `contact`, `file`.
 - Projekt może mieć pole `icon` (bez niego ma ikonę domyślną). Dozwolone nazwy:
   `car`, `truck`, `bike`, `boat`, `plane`, `compass`, `mountain`, `tent`, `home`, `hammer`,
   `wrench`, `ruler`, `zap`, `chip`, `monitor`, `camera`, `music`, `book`, `briefcase`, `calendar`,
@@ -64,9 +64,30 @@ link: https://...             # strona produktu
 price: 9000                   # cena za sztukę w zł
 quantity: 1                   # ilość (domyślnie 1)
 ordered: 2026-11-20           # data zamówienia
+location: '[[pudlo-tloki]]'   # gdzie leży: link do miejsca w magazynie
 ```
 
-Kwota części = `price × quantity`. Części ze statusem `zwrot` i `do-sprzedazy` nie wliczają się do kosztów budowy.
+Kwota części = `price × quantity`. Części ze statusem `zwrot`, `do-sprzedazy` i `zdemontowana` nie wliczają się
+do kosztów budowy. `zdemontowana` to część zdjęta z auta i odłożona (np. przy rozbiórce silnika).
+
+## Magazyn (`storage/`)
+
+Miejsce, w którym leżą rzeczy: regał, półka, pudło. Treść opisuje zawartość; zdjęcia wstawia się jak w notatkach.
+
+```yaml
+code: K7M                     # kod napisany markerem na pudełku
+kind: pudlo                   # regal | polka | pudlo | szuflada | inne
+in: '[[regal-w-garazu]]'      # miejsce, w którym to stoi (opcjonalnie)
+```
+
+- `code` ma 3–4 znaki z alfabetu `ACDEFHJKLMNPRTUWXY3479` (bez znaków łatwych do pomylenia: O/0, I/1, S/5, B/8,
+  Z/2, G/6, Q, V), zapisane wielkimi literami. Kod jest **unikalny w całym vaulcie**. Nie zmieniaj kodu
+  istniejącego miejsca: jest napisany na pudełku.
+- Przez MCP `create_object` bez `code` losuje wolny kod, a `find_code` szuka miejsca po kodzie (toleruje
+  pomyłki odczytu, np. `0` zamiast `D`).
+- `in` może wskazywać miejsce z innego regionu tego samego projektu (np. wspólny regał w regionie „Ogólne”).
+- Co leży w miejscu: części z polem `location` na to miejsce, miejsca z `in` na nie i obiekty, które
+  linkują do niego `[[...]]`.
 
 ## Specyfikacje (`specs/`)
 
@@ -171,7 +192,7 @@ bezpośrednio w pliku, nie zmieniaj jego nazwy: można to potem poprawić w usta
 |---|---|
 | plan | `pomysl`, `research`, `decyzja`, `zaplanowane`, `odrzucone` |
 | task | kolumny tablicy zadań, domyślnie `do-zrobienia`, `w-trakcie`, `wstrzymane`, `zrobione` (zob. niżej) |
-| part | `planowana`, `zamowiona`, `dostarczona`, `zamontowana`, `zwrot`, `do-sprzedazy` |
+| part | `planowana`, `zamowiona`, `dostarczona`, `zamontowana`, `zdemontowana`, `zwrot`, `do-sprzedazy` |
 | assumption | `aktywne`, `zmienione`, `porzucone`; pole `kind`: `cel`, `ograniczenie`, `wymaganie`, `poza-zakresem`, `decyzja` |
 
 ### Kolumny zadań

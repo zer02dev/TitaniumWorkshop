@@ -9,6 +9,7 @@ const paths = {
   part: '<path d="M12 3 19.8 7.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="3.2"/>',
   log: '<path d="M5 19.5V5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2 2 2 0 0 0 2 2h12v-3"/><path d="M9 7.5h6"/>',
   spec: '<path d="M4.6 17a8 8 0 1 1 14.8 0"/><path d="m12 14 3.5-4.5"/><circle cx="12" cy="14.5" r="1.2"/>',
+  storage: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M5 9 7 4.5h10L19 9"/><path d="M9.5 13.5h5"/>',
   expense: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><path d="M15.5 14.5h2.5"/>',
   assumption: '<path d="M5.5 21V4"/><path d="M5.5 4.5h12l-2.5 4 2.5 4h-12"/>',
   project: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',

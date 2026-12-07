@@ -112,9 +112,16 @@ impl Vault {
         region: Option<&str>,
         object_type: ObjectType,
         name: Option<&str>,
-        new: ObjectPatch,
+        mut new: ObjectPatch,
     ) -> Result<Object> {
         check_fields(&new)?;
+        if object_type == ObjectType::Storage {
+            // Miejsce zawsze ma kod: bez podanego dostaje wolny, losowy.
+            if new.fields.get("code").is_none_or(Value::is_null) {
+                new.fields.insert("code".into(), Value::String(self.suggest_code()?));
+            }
+            self.check_storage_code(&mut new, None)?;
+        }
         let dir = self.type_dir(project, region, object_type)?;
         let full_dir = self.root().join(&dir);
         fs::create_dir_all(&full_dir)?;
@@ -154,12 +161,18 @@ impl Vault {
     /// Nowy tytuł zmienia też nazwę pliku, więc wynik może mieć inną ścieżkę.
     /// Gdy `patch.base` nie zgadza się z plikiem, zwraca [`Error::Conflict`]
     /// i niczego nie zmienia.
-    pub fn update_object(&self, rel: &str, patch: ObjectPatch) -> Result<Object> {
+    pub fn update_object(&self, rel: &str, mut patch: ObjectPatch) -> Result<Object> {
         if patch.title.as_deref().is_some_and(|t| t.trim().is_empty()) {
             return Err(Error::InvalidInput("tytuł nie może być pusty".into()));
         }
         check_fields(&patch)?;
         let rel = self.locate(rel, patch.base.as_ref().and_then(|b| b.id.as_deref()))?;
+        if patch.fields.get("code").is_some_and(|v| !v.is_null()) {
+            let current = self.read_object(&rel)?;
+            if current.meta.object_type == ObjectType::Storage {
+                self.check_storage_code(&mut patch, Some(&current.meta.id))?;
+            }
+        }
         let old_name = RefCell::new(String::new());
         let mut saved = self.modify_object(&rel, |obj| {
             check_base(obj, &patch)?;
@@ -190,6 +203,22 @@ impl Vault {
             }
         }
         Ok(saved)
+    }
+
+    /// Kod miejsca w magazynie: poprawny i wolny w całym vaulcie. Zapisujemy
+    /// go w postaci znormalizowanej (wielkie litery, bez myślników).
+    fn check_storage_code(&self, patch: &mut ObjectPatch, except_id: Option<&str>) -> Result<()> {
+        let Some(value) = patch.fields.get("code").filter(|v| !v.is_null()) else {
+            return Ok(());
+        };
+        let raw = match value {
+            Value::String(s) => s.clone(),
+            Value::Number(n) => n.to_string(),
+            _ => return Err(Error::InvalidInput("kod musi być tekstem".into())),
+        };
+        let code = self.check_free_code(&raw, except_id)?;
+        patch.fields.insert("code".into(), Value::String(code));
+        Ok(())
     }
 
     /// Wczytuje obiekt, zmienia go i zapisuje z nowym `updated`. Jeśli plik

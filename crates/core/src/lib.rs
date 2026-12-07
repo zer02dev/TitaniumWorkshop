@@ -15,6 +15,7 @@ pub mod naming;
 pub mod projects;
 pub mod search;
 pub mod settings;
+pub mod storage;
 pub mod store;
 pub mod vault;
 
@@ -25,6 +26,7 @@ pub use model::{new_id, Meta, Object, ObjectBase, ObjectData, ObjectPatch, Objec
 pub use naming::Misnamed;
 pub use search::SearchHit;
 pub use settings::{SettingsPatch, TrashInfo, VaultSettings, MODULE_KEYS};
+pub use storage::{CodeMatch, CODE_ALPHABET};
 pub use store::slugify;
 pub use vault::{
     ProjectSummary, RegionSummary, ScanError, ScanReport, TaskStatus, Vault, VaultConfig, VaultSummary,

@@ -6,6 +6,7 @@
   import { baseOf, saveObject, trash } from "./saves.svelte";
   import PartDetail from "./PartDetail.svelte";
   import {
+    OUT,
     PART_STATUSES,
     fieldStr,
     partStatus,
@@ -18,6 +19,7 @@
   } from "./parts";
   import { formatMoney } from "./plans";
   import { follow, replaceSaved, upsert } from "./text";
+  import { linkSlug, placeCode } from "./storage";
   import { compareText, errorText, t, tn } from "./i18n.svelte";
 
   let {
@@ -45,6 +47,8 @@
   let dragging = $state<string | null>(null);
   let dropTarget = $state<PartStatus | null>(null);
   let pendingFocus: string | null = null;
+  /** Kody miejsc z magazynu (slug → kod), do kolumny „gdzie leży”. */
+  let placeCodes = $state<Map<string, string>>(new Map());
 
   const selected = $derived(parts.find((p) => p.path === selectedPath) ?? null);
   const order = (s: PartStatus) => PART_STATUSES.findIndex((x) => x.key === s);
@@ -102,8 +106,12 @@
 
   async function load(p: string, r: string) {
     try {
-      const list = await backend.list(p, r, "part");
+      const [list, places] = await Promise.all([
+        backend.list(p, r, "part"),
+        backend.storagePlaces(p).catch(() => [] as ObjectData[]),
+      ]);
       if (p !== project || r !== region) return;
+      placeCodes = new Map(places.map((x) => [x.slug.toLowerCase(), placeCode(x)]));
       selectedPath = follow(parts, list, selectedPath);
       parts = list;
       loaded = true;
@@ -274,10 +282,11 @@
           {@const sum = total(p)}
           {@const sub = subtitle(p)}
           {@const url = linkOf(p)}
+          {@const where = placeCodes.get(linkSlug(p.fields.location) ?? "")}
           <div
             class="row"
             class:selected={p.path === selectedPath}
-            class:out={st === "zwrot" || st === "do-sprzedazy"}
+            class:out={OUT.has(st)}
             role="button"
             tabindex="0"
             onclick={() => open(p)}
@@ -286,7 +295,12 @@
           >
             <span class="name">
               <span class="name-title">{p.title}</span>
-              {#if sub}<span class="name-sub">{sub}</span>{/if}
+              {#if sub || where}
+                <span class="name-sub">
+                  {#if where}<span class="where" title={t("Gdzie leży")}><Icon name="storage" size={11} /> {where}</span>{/if}
+                  {sub}
+                </span>
+              {/if}
             </span>
             <span class="status" title={partStatusLabel(st)}>
               <span class="status-dot {st}"></span><span class="status-label">{partStatusLabel(st)}</span>
@@ -418,6 +432,16 @@
     .parts.with-detail .main-col {
       display: none;
     }
+  }
+
+  .where {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-right: 6px;
+    font-family: var(--mono, ui-monospace, monospace);
+    font-weight: 700;
+    letter-spacing: 0.06em;
   }
 
   .main-col {

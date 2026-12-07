@@ -37,6 +37,7 @@
   import { checkForUpdate, updates } from "./lib/updates.svelte";
   import { needsAttention, syncLabel, type Conflict, type SyncOverview } from "./lib/sync";
   import { currentDrafts, setVaultRoot, settle, unsaved } from "./lib/saves.svelte";
+  import StorageView from "./lib/StorageView.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import { applyVaultSettings, settings, settingsRequest, zoomFor, type TextSize } from "./lib/settings.svelte";
   import { inICloud, prettyPath, setICloudDirs, vaultError } from "./lib/vaults";
@@ -57,6 +58,7 @@
     { key: "log", get label() { return t("Dziennik"); }, icon: "log" },
     { key: "spec", get label() { return t("Specyfikacje"); }, icon: "spec" },
     { key: "expense", get label() { return t("Budżet"); }, icon: "expense" },
+    { key: "storage", get label() { return t("Magazyn"); }, icon: "storage" },
     { key: "canvas", get label() { return t("Canvas"); }, icon: "panel" },
     { key: "file", get label() { return t("Pliki"); }, icon: "file" },
   ];
@@ -596,7 +598,7 @@
   function openRef(ref: ObjectRef) {
     if (ref.region) {
       selectedRegion = ref.region;
-      const withView: ObjectType[] = ["task", "note", "plan", "part", "log", "spec", "expense", "file"];
+      const withView: ObjectType[] = ["task", "note", "plan", "part", "log", "spec", "expense", "storage", "file"];
       activeModule = withView.includes(ref.object_type) ? ref.object_type : "panel";
     } else {
       selectRegion(null);
@@ -1152,6 +1154,8 @@
           <CanvasView project={project.slug} region={region.slug} {version} />
         {:else if region && activeModule === "file"}
           <FilesView project={project.slug} region={region.slug} {version} {focus} />
+        {:else if region && activeModule === "storage"}
+          <StorageView project={project.slug} region={region.slug} {version} {focus} {regionTitle} />
         {:else if region && activeModule === "expense"}
           <BudgetView project={project.slug} region={region.slug} regionTitle={region.title} {version} {focus} />
         {:else if region && activeModule !== "panel"}

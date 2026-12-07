@@ -1,7 +1,9 @@
 <script lang="ts">
   import { currencySymbol } from "./settings.svelte";
   import { tick } from "svelte";
-  import type { ObjectBase, ObjectData, ObjectPatch } from "./api";
+  import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
+  import { getLinkContext } from "./links";
+  import { linkSlug, placeCode, placePath } from "./storage";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
@@ -104,6 +106,41 @@
   });
 
   const status = $derived(partStatus(part));
+
+  // Gdzie leży: miejsce z modułu Magazyn (pole `location`).
+  const links = getLinkContext();
+  let places = $state<ObjectData[]>([]);
+  $effect(() => {
+    const project = part.project;
+    void links?.version();
+    if (!project) return;
+    backend.storagePlaces(project).then(
+      (list) => (places = list),
+      () => (places = []),
+    );
+  });
+  const location = $derived(linkSlug(part.fields.location));
+  const locationPlace = $derived(places.find((p) => p.slug.toLowerCase() === location) ?? null);
+  const placeOptions = $derived(
+    places
+      .map((p) => ({ p, label: placePath(p, places).map((x) => x.title).join(" › ") }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pl", { numeric: true })),
+  );
+
+  function openLocation() {
+    const p = locationPlace;
+    if (!p) return;
+    links?.openRef({
+      id: p.id,
+      object_type: "storage",
+      title: p.title,
+      status: p.status,
+      kind: typeof p.fields.kind === "string" ? p.fields.kind : null,
+      region: p.region,
+      slug: p.slug,
+      path: p.path,
+    });
+  }
   const sum = $derived(total(part));
 
   function saveTitle() {
@@ -230,6 +267,32 @@
                 <a class="icon-btn" href={link} target="_blank" rel="noreferrer" title={t("Otwórz w przeglądarce")}>
                   <Icon name="link" size={14} />
                 </a>
+              {/if}
+            </span>
+          </label>
+          <label class="prop">
+            <span class="small muted">{t("Gdzie leży")}</span>
+            <span class="link-row">
+              <select
+                class="input"
+                value={location ?? ""}
+                onchange={(e) => {
+                  const v = (e.currentTarget as HTMLSelectElement).value;
+                  saveField("location", v ? `[[${v}]]` : "");
+                }}
+              >
+                <option value="">{t("— nie wiadomo —")}</option>
+                {#if location && !locationPlace}
+                  <option value={location}>{location} ({t("brak takiego miejsca")})</option>
+                {/if}
+                {#each placeOptions as { p, label } (p.id)}
+                  <option value={p.slug.toLowerCase()}>{placeCode(p) ? `${placeCode(p)} · ` : ""}{label}</option>
+                {/each}
+              </select>
+              {#if locationPlace}
+                <button class="icon-btn" onclick={openLocation} title={t("Otwórz miejsce w magazynie")}>
+                  <Icon name="storage" size={14} />
+                </button>
               {/if}
             </span>
           </label>

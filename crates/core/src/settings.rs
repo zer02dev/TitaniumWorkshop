@@ -13,7 +13,7 @@ use std::path::Path;
 use walkdir::WalkDir;
 
 /// Moduły, które można ukryć w ustawieniach.
-pub const MODULE_KEYS: &[&str] = &["task", "note", "plan", "part", "log", "spec", "expense", "canvas", "file"];
+pub const MODULE_KEYS: &[&str] = &["task", "note", "plan", "part", "log", "spec", "expense", "storage", "canvas", "file"];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct VaultSettings {

@@ -22,6 +22,7 @@ export type ObjectType =
   | "spec"
   | "log"
   | "expense"
+  | "storage"
   | "contact"
   | "canvas"
   | "file";
@@ -112,6 +113,17 @@ export interface SearchHit extends ObjectRef {
   snippet: string;
 }
 
+/** Miejsce w magazynie znalezione po kodzie (`CodeMatch` w storage.rs). */
+export interface CodeMatch {
+  code: string;
+  /** Kod pasuje dokładnie. */
+  exact: boolean;
+  /** 0 = to samo, 1 = jedna zwykła pomyłka; podobne znaki kosztują mniej. */
+  distance: number;
+  project: string;
+  object: ObjectRef;
+}
+
 /** Plik z modułu Pliki (`documents/`) albo z załączników (`files/`). */
 export interface FileInfo {
   /** Nazwa pliku (z podfolderem, jeśli w nim leży). */
@@ -194,7 +206,7 @@ export interface VaultSettings {
   currency: string;
   /** Regiony zakładane w nowym projekcie. */
   new_project_regions: string[];
-  /** Ukryte moduły (task, note, plan, part, log, spec, expense, canvas, file). */
+  /** Ukryte moduły (task, note, plan, part, log, spec, expense, storage, canvas, file). */
   hidden_modules: string[];
   /** Kategorie regionów: własne i zmienione wbudowane. */
   region_categories: RegionCategory[];
@@ -323,6 +335,12 @@ export interface Backend {
   projectObjects(project: string): Promise<ObjectRef[]>;
   /** Obiekty linkujące do `slug`. */
   backlinks(project: string, slug: string): Promise<ObjectRef[]>;
+  /** Miejsca magazynu z całego projektu (wszystkie regiony). */
+  storagePlaces(project: string): Promise<ObjectData[]>;
+  /** Miejsca o kodzie najbliższym podanemu, z tolerancją pomyłek odczytu (cały vault). */
+  findCode(query: string, limit?: number): Promise<CodeMatch[]>;
+  /** Losowy wolny kod dla nowego miejsca. */
+  suggestCode(): Promise<string>;
   /** Zapisuje plik (np. zdjęcie) w `files/` regionu; zwraca ścieżkę względem vaulta. */
   saveAttachment(project: string, region: string, file: File): Promise<string>;
   /** Czyta plik z vaulta. */
@@ -414,6 +432,9 @@ const tauriBackend: Backend = {
   createProject: (project, objectType, title, status) =>
     invoke("create_project_level", { project, objectType, title, status: status ?? null }),
   backlinks: (project, slug) => invoke("backlinks", { project, slug }),
+  storagePlaces: (project) => invoke("storage_places", { project }),
+  findCode: (query, limit) => invoke("find_storage_code", { query, limit: limit ?? null }),
+  suggestCode: () => invoke("suggest_storage_code"),
   saveAttachment: async (project, region, file) =>
     invoke<string>("save_attachment", new Uint8Array(await file.arrayBuffer()), {
       headers: {

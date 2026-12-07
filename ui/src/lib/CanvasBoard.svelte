@@ -99,6 +99,7 @@
     log: "log",
     spec: "spec",
     expense: "expense",
+    storage: "storage",
     assumption: "assumption",
     file: "file",
   };

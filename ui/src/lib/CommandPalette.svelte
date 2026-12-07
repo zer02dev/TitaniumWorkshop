@@ -1,7 +1,8 @@
 <script lang="ts">
   // Okno ⌘K: szukanie w całym vaulcie, skok do projektu / regionu, polecenia.
   import { tick } from "svelte";
-  import { backend, type ObjectType, type SearchHit, type VaultSummary } from "./api";
+  import { backend, type CodeMatch, type ObjectType, type SearchHit, type VaultSummary } from "./api";
+  import { kindLabel, looksLikeCode } from "./storage";
   import Icon from "./Icon.svelte";
   import { projectIcon, type IconName } from "./icons";
   import { TYPE_LABELS, fold } from "./wikilink";
@@ -27,7 +28,8 @@
     | { kind: "command"; key: "new-project" | "new-region"; label: string; icon: IconName }
     | { kind: "project"; slug: string; title: string; icon: string | null }
     | { kind: "region"; project: string; slug: string; title: string; projectTitle: string }
-    | { kind: "hit"; hit: SearchHit };
+    | { kind: "hit"; hit: SearchHit }
+    | { kind: "code"; match: CodeMatch };
 
   const TYPE_ICONS: Partial<Record<ObjectType, IconName>> = {
     task: "task",
@@ -37,12 +39,15 @@
     log: "log",
     spec: "spec",
     expense: "expense",
+    storage: "storage",
     file: "file",
     assumption: "assumption",
   };
 
   let query = $state("");
   let hits = $state<SearchHit[]>([]);
+  /** Miejsca w magazynie o kodzie podobnym do wpisanego tekstu. */
+  let codes = $state<CodeMatch[]>([]);
   let index = $state(0);
   let input: HTMLInputElement | undefined = $state();
   let list: HTMLDivElement | undefined = $state();
@@ -67,16 +72,18 @@
     clearTimeout(timer);
     if (!q) {
       hits = [];
+      codes = [];
       return;
     }
     const my = ++seq;
     timer = setTimeout(async () => {
-      try {
-        const res = await backend.search(q, 30);
-        if (my === seq) hits = res;
-      } catch {
-        if (my === seq) hits = [];
-      }
+      const [res, found] = await Promise.all([
+        backend.search(q, 30).catch(() => [] as SearchHit[]),
+        looksLikeCode(q) ? backend.findCode(q, 5).catch(() => [] as CodeMatch[]) : Promise.resolve([]),
+      ]);
+      if (my !== seq) return;
+      hits = res;
+      codes = found;
     }, 120);
   });
 
@@ -114,12 +121,15 @@
       out.push(...commands);
       return out;
     }
+    // Kod z pudełka: dokładne trafienie na samej górze, podobne kody za nim.
+    out.push(...codes.map((match) => ({ kind: "code" as const, match })));
+    const coded = new Set(codes.map((c) => c.object.path));
     out.push(
       ...places
         .filter((i) => (i.kind === "project" || i.kind === "region") && fold(i.title).includes(q))
         .slice(0, 6),
     );
-    out.push(...hits.map((hit) => ({ kind: "hit" as const, hit })));
+    out.push(...hits.filter((hit) => !coded.has(hit.path)).map((hit) => ({ kind: "hit" as const, hit })));
     out.push(...commands.filter((c) => c.kind === "command" && fold(c.label).includes(q)));
     return out;
   });
@@ -132,6 +142,7 @@
   function choose(item: Item | undefined) {
     if (!item) return;
     if (item.kind === "hit") onopenhit(item.hit);
+    else if (item.kind === "code") onopenhit({ ...item.match.object, project: item.match.project, snippet: "" });
     else if (item.kind === "project") onnavigate(item.slug, null);
     else if (item.kind === "region") onnavigate(item.project, item.slug);
     else oncommand(item.key);
@@ -195,6 +206,18 @@
               </span>
               {#if h.snippet}<span class="snippet">{h.snippet}</span>{/if}
             </span>
+          {:else if item.kind === "code"}
+            {@const m = item.match}
+            <span class="ic"><Icon name="storage" size={15} /></span>
+            <span class="main">
+              <span class="t"><span class="code" class:exact={m.exact}>{m.code}</span> {m.object.title}</span>
+              <span class="meta">
+                {t("Magazyn")} · {kindLabel(m.object.kind)}
+                {#if regionTitle(m.project, m.object.region)}· {regionTitle(m.project, m.object.region)}{/if}
+                {#if m.project !== currentProject}· {projectTitle(m.project)}{/if}
+                {#if !m.exact}· {t("podobny kod")}{/if}
+              </span>
+            </span>
           {:else if item.kind === "project"}
             <span class="ic"><Icon name={projectIcon(item.icon)} size={15} /></span>
             <span class="main"><span class="t">{item.title}</span><span class="meta">{t("Projekt")}</span></span>
@@ -224,6 +247,21 @@
 </div>
 
 <style>
+  .code {
+    margin-right: 4px;
+    padding: 0 5px;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 4px;
+    font-family: var(--mono, ui-monospace, monospace);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+
+  .code.exact {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
   .overlay {
     position: fixed;
     inset: 0;

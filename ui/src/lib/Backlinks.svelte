@@ -6,10 +6,18 @@
   import { TYPE_LABELS } from "./wikilink";
   import { t } from "./i18n.svelte";
 
-  let { slug }: { slug: string } = $props();
+  let {
+    slug,
+    hide,
+  }: {
+    slug: string;
+    /** Pomija obiekty pokazane już w innym miejscu (np. zawartość pudła). */
+    hide?: (ref: ObjectRef) => boolean;
+  } = $props();
 
   const links = getLinkContext();
-  let refs = $state<ObjectRef[]>([]);
+  let all = $state<ObjectRef[]>([]);
+  const refs = $derived(hide ? all.filter((r) => !hide(r)) : all);
 
   $effect(() => {
     const project = links?.project();
@@ -18,10 +26,10 @@
     if (!project) return;
     backend.backlinks(project, s).then(
       (r) => {
-        if (s === slug) refs = r;
+        if (s === slug) all = r;
       },
       () => {
-        refs = [];
+        all = [];
       },
     );
   });

@@ -104,7 +104,7 @@ fn modern_clients_need_no_handshake() {
         assert_eq!(reply["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "titanium-workshop");
     }
     let tools = r[1]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 13);
+    assert_eq!(tools.len(), 14);
     assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object"));
     let writing: Vec<_> = tools.iter().filter(|t| t["annotations"]["readOnlyHint"] == false).map(|t| &t["name"]).collect();
     assert_eq!(writing, ["create_object", "update_object", "edit_text", "create_canvas", "update_canvas"]);
@@ -134,7 +134,7 @@ fn older_clients_start_with_initialize() {
     assert_eq!(r.len(), 5, "powiadomienie nie ma odpowiedzi");
     assert_eq!(r[0]["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(r[1]["result"], json!({}));
-    assert_eq!(r[2]["result"]["tools"].as_array().unwrap().len(), 13);
+    assert_eq!(r[2]["result"]["tools"].as_array().unwrap().len(), 14);
     assert!(r[2]["result"].get("resultType").is_none());
     assert_eq!(r[3]["result"]["isError"], false);
     assert_eq!(r[4]["error"]["code"], -32601);
@@ -489,4 +489,33 @@ fn custom_task_columns() {
     let done: Vec<_> = listed["objects"].as_array().unwrap().iter().map(|o| (o["status"].clone(), o["done"].clone())).collect();
     assert!(done.contains(&(json!("anulowane"), json!(true))));
     assert!(done.contains(&(json!("pomysly"), json!(false))));
+}
+
+#[test]
+fn storage_places_have_unique_codes() {
+    let t = Test::new(WRITE);
+    let place = |code: Value| {
+        let mut fields = json!({ "kind": "pudlo" });
+        if !code.is_null() {
+            fields["code"] = code;
+        }
+        t.call("create_object", json!({ "project": "e36", "region": "silnik", "type": "storage", "title": "Pudło: tłoki", "fields": fields }))
+    };
+    let first = place(json!("k7-m")).unwrap();
+    let read = t.call("read_object", json!({ "path": first["path"] })).unwrap();
+    assert_eq!(read["object"]["fields"]["code"], "K7M");
+    assert!(place(json!("K7M")).unwrap_err().contains("K7M"));
+    assert!(place(json!("K0M")).is_err());
+    // Bez kodu miejsce dostaje wolny kod.
+    let auto = place(Value::Null).unwrap();
+    let auto = t.call("read_object", json!({ "path": auto["path"] })).unwrap();
+    assert_ne!(auto["object"]["fields"]["code"], "K7M");
+
+    let found = t.call("find_code", json!({ "code": "k1m" })).unwrap();
+    assert_eq!(found["results"][0]["code"], "K7M");
+    assert_eq!(found["results"][0]["exact"], false);
+    let listed = t.call("list_objects", json!({ "type": "storage" })).unwrap();
+    assert_eq!(listed["total"], 2);
+    let part = json!({ "project": "e36", "region": "silnik", "type": "part", "title": "Stary kolektor", "status": "zdemontowana" });
+    t.call("create_object", part).unwrap();
 }
