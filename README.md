@@ -46,7 +46,7 @@ The app checks for a new version at startup and asks before installing it. Updat
 
 To sync between computers, [install the server](deploy/README.md#quick-install) on an always-on Linux machine.
 
-**Android** (early preview, not in releases yet): the phone app syncs with your server like a laptop does, over your home network or your own VPN. On a phone, vaults live in the app's private storage, so a vault that isn't linked to a server is deleted when you uninstall the app and no backup includes it.
+**Android** (early preview, Android 10 or newer, arm64): download `TitaniumWorkshop_<version>_android.apk` from the release and open it; Android asks once to allow installs from your browser or file manager. To get updates, add the app in [Obtainium](https://obtainium.imranr.dev/) with the source `github.com/zer02dev/TitaniumWorkshop` and the APK filter `\.apk$`. Otherwise, install each new APK over the old one. The phone app syncs with your server like a laptop does, over your home network or your own VPN. On a phone, vaults live in the app's private storage, so a vault that isn't linked to a server is deleted when you uninstall the app and no backup includes it.
 
 ## Why
 
@@ -179,6 +179,27 @@ Update *Android System WebView* in the Play Store first: the app's interface run
 
 A debug build and a release build are signed with different keys, so Android won't install one over the other. Switching between them means uninstalling the app, which deletes its local data, including vaults that haven't synced to the server yet. The Android project lives in `app/gen/android` (app ID `app.titaniumworkshop`, version code `major×10000 + minor×100 + patch`).
 
+### Signing the Android app
+
+Release APKs are signed with the project's own key. Android installs an update only if it is signed with the same key as the installed app, so **if the keystore or its passwords are lost, nobody can update the app any more**: every user would have to uninstall it (losing unsynced local data) and install a new one. Keep a copy of the `.jks` file and both passwords in your password manager and another one offline (for example on a USB stick in a drawer).
+
+Create the key once, on your own computer (it asks for the passwords; use a long one):
+
+```bash
+keytool -genkeypair -v -keystore titaniumworkshop-release.jks -storetype PKCS12 -alias titaniumworkshop -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=TitaniumWorkshop"
+```
+
+Then add four secrets in the repository's *Settings → Secrets and variables → Actions*:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE` | the file in base64: `base64 -i titaniumworkshop-release.jks \| pbcopy` on macOS, `base64 -w0 titaniumworkshop-release.jks` on Linux |
+| `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
+| `ANDROID_KEY_ALIAS` | `titaniumworkshop` (the `-alias` above) |
+| `ANDROID_KEY_PASSWORD` | the key password (with PKCS12, the same as the keystore password) |
+
+To build a signed release APK locally, set `ANDROID_KEYSTORE_PATH` (the path to the `.jks` file) and the three other variables with the same names as the secrets, then run `npm run tauri android build -- --apk --target aarch64`. Without them the release APK is unsigned and won't install.
+
 ### Other commands
 
 | Command | Purpose |
@@ -195,7 +216,7 @@ A debug build and a release build are signed with different keys, so Android won
 1. Set the new version in `app/tauri.conf.json`, `package.json` and `Cargo.toml` (`[workspace.package]`), then run `cargo check` and `npm install` so the lock files follow.
 2. Rename `## Unreleased` in [CHANGELOG.md](CHANGELOG.md) to `## <version>` (or add that section). It becomes the text in the app's update window and the start of the release description; the rest of the description (download table, first launch) comes from [.github/release-footer.md](.github/release-footer.md). Check it with `scripts/release-notes.sh <version>`.
 3. Commit, then push a tag: `git tag v<version> && git push origin main v<version>`.
-4. GitHub Actions builds the installers into a draft release, and a new server image if the server changed. Publish the draft when it looks right; only then do apps see the update.
+4. GitHub Actions builds the installers and the signed Android APK into a draft release, and a new server image if the server changed. Publish the draft when it looks right; only then do apps see the update. If the Android build fails, the desktop release is still finished, and the run's last job fails with a "missing APK" error: re-run the `android` job and then `finish`, or remove the Android line from the description before publishing.
 
 ## Vault format
 

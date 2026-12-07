@@ -17,6 +17,13 @@
 # do latest.json, więc stopkę z .github/release-footer.md (pliki do pobrania,
 # pierwsze uruchomienie) dokleja do szkicu dopiero ostatni job. On też
 # sprawdza, czy latest.json ma wszystkie platformy.
+#
+# Android: job `android` buduje APK (arm64) podpisany kluczem z sekretów
+# ANDROID_KEYSTORE (plik .jks w base64), ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS i ANDROID_KEY_PASSWORD (README: „Signing the Android
+# app”). APK nie trafia do latest.json: telefon aktualizuje się przez
+# Obtainium albo ręcznie. Błąd Androida nie blokuje wydania na komputery:
+# `finish` i tak uzupełnia opis i wyraźnie zgłasza brak APK.
 name: Release
 
 on:
@@ -131,10 +138,80 @@ jobs:
           includeUpdaterJson: true
           args: ${{ matrix.args }} --config app/tauri.updater.conf.json
 
+  android:
+    needs: notes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - run: npm ci
+
+      # Plik klucza tylko w katalogu tymczasowym runnera; Gradle czyta go
+      # ze zmiennych środowiska (app/gen/android/app/build.gradle.kts).
+      - name: Android signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [ -n "${!name}" ] || { echo "::error::Brak sekretu dla $name (README: Signing the Android app)"; exit 1; }
+          done
+          printf '%s' "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android build --apk --target aarch64
+
+      # Niepodpisany albo źle podpisany APK nie trafia do wydania.
+      - name: Upload APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ID: ${{ needs.notes.outputs.release_id }}
+        run: |
+          apk=app/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+          [ -f "$apk" ] || { echo "::error::Brak podpisanego APK ($apk)"; ls -R app/gen/android/app/build/outputs/apk || true; exit 1; }
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$apksigner" verify --print-certs "$apk"
+          version=$(jq -r .version app/tauri.conf.json)
+          name="TitaniumWorkshop_${version}_android.apk"
+          # Ponowne uruchomienie joba zastępuje plik z poprzedniej próby.
+          old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --paginate \
+            --jq ".[] | select(.name == \"$name\") | .id")
+          [ -z "$old" ] || gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"
+          gh api -X POST -H "Content-Type: application/vnd.android.package-archive" \
+            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$ID/assets?name=$name" \
+            --input "$apk" --jq .browser_download_url
+          echo "APK w szkicu: $name" >> "$GITHUB_STEP_SUMMARY"
+
   # Sprawdza latest.json i dopisuje stopkę do opisu szkicu. latest.json zostaje
-  # z samymi notatkami z CHANGELOG.
+  # z samymi notatkami z CHANGELOG. Działa też, gdy `android` się nie udał
+  # (wydanie na komputery nie czeka na telefon), i wtedy zgłasza brak APK.
   finish:
-    needs: [notes, build]
+    needs: [notes, build, android]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -143,6 +220,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ID: ${{ needs.notes.outputs.release_id }}
+          ANDROID_RESULT: ${{ needs.android.result }}
         run: |
           # Joby dopisują swoje platformy do jednego latest.json; gdy dwa skończą
           # naraz, jeden może nadpisać drugi. Wtedy w przebiegu uruchom ponownie
@@ -159,3 +237,14 @@ jobs:
           scripts/release-notes.sh --full "$GITHUB_REF_NAME" > "$RUNNER_TEMP/body.md"
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F "body=@$RUNNER_TEMP/body.md" > /dev/null
           echo "Szkic $GITHUB_REF_NAME gotowy: latest.json ma wszystkie platformy, opis uzupełniony." >> "$GITHUB_STEP_SUMMARY"
+
+          # Na końcu, żeby brak APK nie zatrzymał opisu wydania na komputery.
+          apk=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --paginate \
+            --jq '.[] | select(.name | endswith("_android.apk")) | .name')
+          if [ "$ANDROID_RESULT" != success ] || [ -z "$apk" ]; then
+            msg="BRAK APK na Androida w szkicu (job android: $ANDROID_RESULT). Opis wspomina APK: uruchom ponownie job android, a po nim finish, albo usuń wiersz o Androidzie z opisu przed publikacją."
+            echo "::error title=Brak APK::$msg"
+            printf '\n> [!WARNING]\n> %s\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "APK: $apk" >> "$GITHUB_STEP_SUMMARY"
