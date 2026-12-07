@@ -7,7 +7,8 @@
   import { copyText, objectMenu, openMenu } from "./menu.svelte";
   import { saveObject, trash } from "./saves.svelte";
   import StorageDetail from "./StorageDetail.svelte";
-  import { kindLabel, normalizeCode, parentSlug, placeCode, placeTree } from "./storage";
+  import Thumb from "./Thumb.svelte";
+  import { kindLabel, normalizeCode, parentSlug, placeCode, placePhoto, placeTree } from "./storage";
   import { follow, replaceSaved } from "./text";
   import { errorText, t, tn } from "./i18n.svelte";
 
@@ -56,6 +57,9 @@
     }
     return placeTree(all).filter((r) => keep.has(r.place.id));
   });
+
+  /** Miejsce na miniaturę rezerwujemy, gdy choć jedno miejsce na liście ma zdjęcie. */
+  const anyPhoto = $derived(rows.some((r) => placePhoto(r.place)));
 
   /** Kody, które w projekcie się powtarzają (np. po edycji pliku poza aplikacją). */
   const duplicates = $derived.by(() => {
@@ -289,6 +293,11 @@
             <span class="code" class:dup={duplicates.has(code)} title={duplicates.has(code) ? t("Ten kod ma kilka miejsc") : ""}>
               {code || "—"}
             </span>
+            {#if placePhoto(p)}
+              <Thumb path={placePhoto(p)!} size={36} />
+            {:else if anyPhoto}
+              <span class="no-photo"><Icon name="storage" size={14} /></span>
+            {/if}
             <span class="name">
               <span class="name-title">{p.title}</span>
               <span class="name-sub">
@@ -488,6 +497,18 @@
 
   .code.dup {
     border-color: #c08a2e;
+  }
+
+  .no-photo {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 1px dashed var(--line);
+    border-radius: 6px;
+    color: var(--faint);
   }
 
   .name {

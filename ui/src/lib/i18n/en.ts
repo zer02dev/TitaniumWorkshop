@@ -1025,4 +1025,11 @@ export const en = {
   "Zapisuj, gdzie leżą rzeczy: regały, półki i pudła. Każde miejsce dostaje krótki kod do napisania markerem.": "Keep track of where things are: shelves, racks and boxes. Each place gets a short code to write on it with a marker.",
   "Miejsce w magazynie": "Storage place",
   "Ukryj zdemontowane": "Hide removed",
+  "To nie jest zdjęcie.": "This isn’t a photo.",
+  "Zdjęcie główne": "Main photo",
+  "Brak pliku zdjęcia": "Photo file missing",
+  "Zmień": "Change",
+  "Usuń zdjęcie z miejsca": "Remove the photo from this place",
+  "Dodaj zdjęcie główne": "Add a main photo",
+  "albo upuść je tutaj": "or drop it here",
 } as const satisfies Record<string, string>;

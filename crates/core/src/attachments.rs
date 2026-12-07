@@ -131,9 +131,11 @@ impl Vault {
     }
 }
 
-/// Ścieżki osadzone w tekście: `![[ścieżka]]` albo `![[ścieżka|300]]`.
+/// Ścieżki osadzone albo podlinkowane w tekście: `![[ścieżka]]`, `![[ścieżka|300]]`
+/// i `[[ścieżka]]` (np. zdjęcie główne miejsca w polu `photo`). Linki do obiektów
+/// odpadają później, bo nie leżą w `files/`.
 fn embedded(text: &str) -> Vec<String> {
-    text.split("![[")
+    text.split("[[")
         .skip(1)
         .filter_map(|rest| rest.split_once("]]"))
         .filter_map(|(inner, _)| inner.split('|').next())

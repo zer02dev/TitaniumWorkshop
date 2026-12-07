@@ -248,10 +248,10 @@ let objects: ObjectData[] = [
     manufacturer: "BMW",
     location: "[[box-engine-ancillaries]]",
   }),
-  obj("storage", "engine", "garage-shelf", "Garage shelf", null, { code: "AH4", kind: "regal" }, "\nMetal shelf on the left wall of the garage, four levels.\n"),
+  obj("storage", "engine", "garage-shelf", "Garage shelf", null, { code: "AH4", kind: "regal", photo: "[[projects/e36/regions/engine/files/garage-shelf.svg]]" }, "\nMetal shelf on the left wall of the garage, four levels.\n"),
   obj("storage", "engine", "shelf-2", "Shelf 2 (middle)", null, { code: "NE3", kind: "polka", in: "[[garage-shelf]]" }),
-  obj("storage", "engine", "box-pistons-and-rods", "Box: pistons and rods", null, { code: "K7M", kind: "pudlo", in: "[[shelf-2]]" }, "\nStock M52 pistons and rods from the teardown, numbered 1–6. Bearing shells in zip bags.\n\n- Pistons with rings\n- Rods with bolts\n- Main and rod bearing shells\n"),
-  obj("storage", "engine", "box-engine-ancillaries", "Box: engine ancillaries", null, { code: "RD3", kind: "pudlo", in: "[[shelf-2]]" }, "\nStock exhaust and intake manifolds, heat shields and the old manifold bolts (worn, replace).\n"),
+  obj("storage", "engine", "box-pistons-and-rods", "Box: pistons and rods", null, { code: "K7M", kind: "pudlo", in: "[[shelf-2]]", photo: "[[projects/e36/regions/engine/files/box-k7m.svg]]" }, "\nStock M52 pistons and rods from the teardown, numbered 1–6. Bearing shells in zip bags.\n\n- Pistons with rings\n- Rods with bolts\n- Main and rod bearing shells\n"),
+  obj("storage", "engine", "box-engine-ancillaries", "Box: engine ancillaries", null, { code: "RD3", kind: "pudlo", in: "[[shelf-2]]", photo: "[[projects/e36/regions/engine/files/box-rd3.svg]]" }, "\nStock exhaust and intake manifolds, heat shields and the old manifold bolts (worn, replace).\n"),
   obj("storage", "engine", "bolt-drawer", "Bolt drawer", null, { code: "J9P", kind: "szuflada", in: "[[garage-shelf]]" }, "\nLabelled zip bags with bolts from the teardown, one bag per part.\n"),
   obj("storage", "suspension", "box-stock-shocks", "Box: stock shocks", null, { code: "WX9", kind: "pudlo", in: "[[garage-shelf]]" }, "\nStock shocks and springs. To sell once the coilovers are in.\n"),
   obj("spec", "engine", "oil", "Engine oil", null, { category: "plyny", value: "6.5 l 5W-40" }),
@@ -422,6 +422,9 @@ const FILES_DIR = "projects/e36/regions/engine/files";
 files.set(`${FILES_DIR}/manifold-removed.svg`, demoPhoto("Manifold removed", 210));
 files.set(`${FILES_DIR}/turbo-test-fit.svg`, demoPhoto("Turbo test fit", 30));
 files.set(`${FILES_DIR}/turbo-test-fit-2.svg`, demoPhoto("Turbo test fit: from below", 190));
+files.set(`${FILES_DIR}/garage-shelf.svg`, demoPhoto("Garage shelf AH4", 120));
+files.set(`${FILES_DIR}/box-k7m.svg`, demoPhoto("Box K7M: pistons", 25));
+files.set(`${FILES_DIR}/box-rd3.svg`, demoPhoto("Box RD3: ancillaries", 260));
 const DOCS_DIR = "projects/e36/regions/engine/documents";
 files.set(`${DOCS_DIR}/engine-bay.svg`, demoPhoto("Engine bay", 30));
 files.set(`${DOCS_DIR}/Lists/shopping-list.txt`, new Blob(["Manifold gasket\nM8 x 30 bolts, 12 pcs\n5W-40 oil, 6 l\n"]));
@@ -829,7 +832,8 @@ export const demoBackend: Backend = {
   async remove(path, id, _root, drafts) {
     const gone = locate(path, id);
     objects = objects.filter((o) => o !== gone);
-    trashUnused(gone.body, gone.path, drafts);
+    // Zdjęcie główne miejsca (pole `photo`) idzie do kosza razem z nim.
+    trashUnused(`${gone.body}\n${JSON.stringify(gone.fields)}`, gone.path, drafts);
     changed();
   },
   async listProject(project, objectType) {

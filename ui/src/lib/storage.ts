@@ -4,6 +4,7 @@
 //   code: K7M                    # unikalny w całym vaulcie
 //   kind: pudlo                  # regal | polka | pudlo | szuflada | inne
 //   in: '[[regal-w-garazu]]'     # miejsce, w którym to stoi
+//   photo: '[[projects/e36/regions/silnik/files/pudlo-k7m.jpg]]'   # zdjęcie główne
 // Treść pliku opisuje zawartość (ze zdjęciami).
 //
 // Kody i dopasowanie odpowiadają crates/core/src/storage.rs: tę samą logikę
@@ -79,6 +80,15 @@ export function linkSlug(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const m = /\[\[([^\]|#]+)/.exec(v);
   return m ? m[1].trim().toLowerCase() : null;
+}
+
+/** Zdjęcie główne miejsca: ścieżka z pola `photo: '[[projects/…/files/x.jpg]]'`. */
+export function placePhoto(o: { fields: Record<string, unknown> }): string | null {
+  const v = o.fields.photo;
+  if (typeof v !== "string") return null;
+  const m = /\[\[([^\]|]+)/.exec(v);
+  const path = (m ? m[1] : v).trim();
+  return path || null;
 }
 
 /** Miejsce, w którym coś stoi (pole `in`). */

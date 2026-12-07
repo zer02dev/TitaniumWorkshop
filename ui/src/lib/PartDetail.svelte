@@ -3,7 +3,8 @@
   import { tick } from "svelte";
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import { getLinkContext } from "./links";
-  import { linkSlug, placeCode, placePath } from "./storage";
+  import { linkSlug, placeCode, placePath, placePhoto } from "./storage";
+  import Thumb from "./Thumb.svelte";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
   import RichText from "./RichText.svelte";
@@ -289,6 +290,9 @@
                   <option value={p.slug.toLowerCase()}>{placeCode(p) ? `${placeCode(p)} · ` : ""}{label}</option>
                 {/each}
               </select>
+              {#if locationPlace && placePhoto(locationPlace)}
+                <Thumb path={placePhoto(locationPlace)!} size={30} />
+              {/if}
               {#if locationPlace}
                 <button class="icon-btn" onclick={openLocation} title={t("Otwórz miejsce w magazynie")}>
                   <Icon name="storage" size={14} />

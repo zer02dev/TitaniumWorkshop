@@ -3,11 +3,22 @@
   import { backend, type ObjectBase, type ObjectData, type ObjectPatch, type ObjectRef } from "./api";
   import Backlinks from "./Backlinks.svelte";
   import Icon from "./Icon.svelte";
+  import PlacePhoto from "./PlacePhoto.svelte";
+  import Thumb from "./Thumb.svelte";
   import RichText from "./RichText.svelte";
   import { getLinkContext } from "./links";
   import { createEdit } from "./saves.svelte";
   import { partStatusLabel } from "./parts";
-  import { STORAGE_KINDS, codeError, kindLabel, normalizeCode, parentSlug, placeCode, placePath } from "./storage";
+  import {
+    STORAGE_KINDS,
+    codeError,
+    kindLabel,
+    normalizeCode,
+    parentSlug,
+    placeCode,
+    placePath,
+    placePhoto,
+  } from "./storage";
   import { errorText, t } from "./i18n.svelte";
 
   let {
@@ -161,6 +172,13 @@
   }
 
   const openRef = (r: ObjectRef) => links?.openRef(r);
+
+  // Zdjęcie trafia do `files/` regionu, w którym leży plik miejsca.
+  const [, projectSlug = "", , regionSlug = ""] = $derived(place.path.split("/"));
+
+  function savePhoto(path: string | null) {
+    edit.save({ fields: { photo: path ? `[[${path}]]` : null } });
+  }
 </script>
 
 <div use:edit.track class="detail" class:expanded>
@@ -199,6 +217,10 @@
 
   <div class="body-area">
     <div class="meta-col">
+      <div class="field">
+        <PlacePhoto path={placePhoto(place)} project={projectSlug} region={regionSlug} onchange={savePhoto} />
+      </div>
+
       <div class="field">
         <span class="label">{t("Kod na pudełku")}</span>
         <div class="code-row">
@@ -274,6 +296,7 @@
             {#each children as c (c.id)}
               <li>
                 <button class="content-row" onclick={() => onopen(c)}>
+                  {#if placePhoto(c)}<Thumb path={placePhoto(c)!} size={28} />{/if}
                   <span class="code-chip">{placeCode(c) || "—"}</span>
                   <span class="content-title">{c.title}</span>
                   <span class="faint small">{kindLabel(c.fields.kind)}</span>

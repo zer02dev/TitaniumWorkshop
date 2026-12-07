@@ -78,6 +78,7 @@ Miejsce, w którym leżą rzeczy: regał, półka, pudło. Treść opisuje zawar
 code: K7M                     # kod napisany markerem na pudełku
 kind: pudlo                   # regal | polka | pudlo | szuflada | inne
 in: '[[regal-w-garazu]]'      # miejsce, w którym to stoi (opcjonalnie)
+photo: '[[projects/e36/regions/silnik/files/pudlo-k7m.jpg]]'   # zdjęcie główne (opcjonalnie)
 ```
 
 - `code` ma 3–4 znaki z alfabetu `ACDEFHJKLMNPRTUWXY3479` (bez znaków łatwych do pomylenia: O/0, I/1, S/5, B/8,
@@ -85,6 +86,8 @@ in: '[[regal-w-garazu]]'      # miejsce, w którym to stoi (opcjonalnie)
   istniejącego miejsca: jest napisany na pudełku.
 - Przez MCP `create_object` bez `code` losuje wolny kod, a `find_code` szuka miejsca po kodzie (toleruje
   pomyłki odczytu, np. `0` zamiast `D`).
+- `photo` to zdjęcie główne miejsca (np. pudła z kodem), pokazywane na liście i w szczegółach. Plik leży w `files/`
+  regionu miejsca. Kolejne zdjęcia zawartości wstawia się do treści.
 - `in` może wskazywać miejsce z innego regionu tego samego projektu (np. wspólny regał w regionie „Ogólne”).
 - Co leży w miejscu: części z polem `location` na to miejsce, miejsca z `in` na nie i obiekty, które
   linkują do niego `[[...]]`.

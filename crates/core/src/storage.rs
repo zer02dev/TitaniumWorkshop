@@ -268,4 +268,28 @@ mod tests {
         assert!(check_code(&code).is_ok() && code != "K7M");
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn main_photo_goes_to_trash_with_the_place() {
+        let dir = std::env::temp_dir().join(format!("tw-storage-{}", crate::new_id()));
+        let vault = Vault::init(&dir).unwrap();
+        vault.create_project("Auto").unwrap();
+        vault.create_region("auto", "Silnik").unwrap();
+        let photo = vault.save_attachment("auto", "silnik", "pudlo.jpg", b"jpg").unwrap();
+        let kept = vault.save_attachment("auto", "silnik", "regal.jpg", b"jpg").unwrap();
+        let place = |title: &str, path: &str| {
+            let mut fields = std::collections::BTreeMap::new();
+            fields.insert("photo".to_string(), serde_yaml::Value::String(format!("[[{path}]]")));
+            let new = ObjectPatch { title: Some(title.into()), fields, ..Default::default() };
+            vault.create_with("auto", Some("silnik"), ObjectType::Storage, None, new).unwrap()
+        };
+        let box_ = place("Pudło", &photo);
+        place("Regał", &kept);
+        let shelf2 = place("Półka", &kept);
+        vault.delete_with_attachments(&box_.path.to_string_lossy(), "").unwrap();
+        assert!(!dir.join(&photo).exists(), "zdjęcie tylko tego miejsca trafia do kosza");
+        vault.delete_with_attachments(&shelf2.path.to_string_lossy(), "").unwrap();
+        assert!(dir.join(&kept).exists(), "zdjęcie używane przez inne miejsce zostaje");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
