@@ -9,6 +9,7 @@ Format: one `## <version>` heading per release, newest first. The release workfl
 - First Android build (early preview, not in releases yet): the same app on your phone, with full sync to your own server. Pair the phone by scanning the QR code shown on your computer in Server → Add device. You can still paste the code by hand. The phone reaches the server over your home network or your own VPN, the same way a laptop does.
 - On a phone, vaults live in the app's private storage. A vault that isn't linked to a server is deleted when you uninstall the app, and no backup includes it.
 - Server → Add device now also shows the pairing code as a QR code. It is shown only on screen and is valid once, for 10 minutes.
+- Android: a phone layout. The five main modules (Tasks, Parts, Log, Notes, Storage) are in a bar at the bottom, and the rest (overview, planning, specs, budget, Canvas, files, search, sync, settings) is under "More". Projects, regions and vaults are in the menu at the top left. An item's details open full screen, and the phone's back button closes them, then goes back to the region and the project. Settings and the server panel fill the screen, with tabs in a row at the top.
 
 ## 0.1.3 - 2026-12-07
 

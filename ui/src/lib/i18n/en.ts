@@ -1044,4 +1044,11 @@ export const en = {
   "Zanim zaczniesz, zaktualizuj w Sklepie Play aplikację Android System WebView. Od niej zależy, jak działa i wygląda TitaniumWorkshop.": "Before you start, update Android System WebView in the Play Store. TitaniumWorkshop depends on it for how it works and looks.",
   "Program AI łączy się z vaultem przez MCP tylko na komputerze. Zmiany zrobione przez AI trafią na telefon przez synchronizację.": "An AI program connects to the vault over MCP only on a computer. Changes made by AI reach the phone through sync.",
   "Na telefonie aktualizacje instaluje aplikacja Obtainium z wydań na GitHubie.": "On the phone, the Obtainium app installs updates from GitHub releases.",
+  "Wstecz": "Back",
+  "Menu": "Menu",
+  "{module}: wybierz region": "{module}: choose a region",
+  "Ten projekt nie ma jeszcze regionów.": "This project has no regions yet.",
+  "Przegląd regionu": "Region overview",
+  "Przegląd projektu": "Project overview",
+  "Więcej": "More",
 } as const satisfies Record<string, string>;

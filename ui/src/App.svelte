@@ -47,6 +47,7 @@
   import { fold, TYPE_LABELS, type LinkItem } from "./lib/wikilink";
   import type { KnownVault, ObjectRef, SearchHit } from "./lib/api";
   import { errorText, t, tn } from "./lib/i18n.svelte";
+  import { layout, onBack } from "./lib/layout.svelte";
 
   type ModuleKey = "panel" | ObjectType;
 
@@ -84,6 +85,32 @@
 
   /** Moduły bez tych, które użytkownik ukrył w ustawieniach. */
   const visibleModules = $derived(MODULES.filter((m) => !settings.hiddenModules.includes(m.key)));
+
+  // --- Telefon (wąskie okno) ---
+
+  /** Moduły w dolnym pasku; reszta jest w „Więcej”. */
+  const BOTTOM: ObjectType[] = ["task", "part", "log", "note", "storage"];
+  const bottomModules = $derived(BOTTOM.flatMap((k) => visibleModules.filter((m) => m.key === k)));
+  const moreModules = $derived(visibleModules.filter((m) => !BOTTOM.includes(m.key)));
+  /** Wysuwane menu z projektami, regionami i vaultem (panel boczny). */
+  let drawerOpen = $state(false);
+  let moreOpen = $state(false);
+
+  $effect(() => {
+    if (!layout.narrow) drawerOpen = moreOpen = false;
+  });
+
+  function openModule(key: ModuleKey) {
+    moreOpen = false;
+    activeModule = key;
+  }
+
+  /** Systemowe „wstecz” zamyka to, co jest otwarte (zob. layout.svelte.ts). */
+  function backFor(open: () => boolean, close: () => void) {
+    $effect(() => {
+      if (layout.narrow && open()) return onBack(close);
+    });
+  }
   let settingsOpen = $state(false);
   // Inny widok (np. tablica zadań) prosi o ustawienia.
   $effect(() => {
@@ -102,12 +129,14 @@
   });
 
   /** Zwinięty panel boczny: same ikony. Ustawienie tego komputera. */
-  let compact = $state(localStorage.getItem("ui.sidebar") === "compact");
+  let compactPref = $state(localStorage.getItem("ui.sidebar") === "compact");
+  /** Na telefonie panel boczny jest wysuwanym menu, zawsze pełnym. */
+  const compact = $derived(compactPref && !layout.narrow);
   const modKey = navigator.userAgent.includes("Mac OS") ? "⌘" : "Ctrl+";
   const compactLabel = $derived(compact ? t("Rozwiń panel boczny") : t("Zwiń panel boczny"));
 
   function setCompact(value: boolean) {
-    compact = value;
+    compactPref = value;
     switcherOpen = false;
     localStorage.setItem("ui.sidebar", value ? "compact" : "full");
   }
@@ -655,6 +684,16 @@
       selectedProject && selectedRegion ? { project: selectedProject, region: selectedRegion } : null,
   });
 
+  backFor(() => selectedRegion !== null, () => selectRegion(null));
+  backFor(() => activeModule !== "panel", () => (activeModule = "panel"));
+  backFor(() => drawerOpen, () => (drawerOpen = false));
+  backFor(() => moreOpen, () => (moreOpen = false));
+  backFor(() => settingsOpen, () => (settingsOpen = false));
+  backFor(() => paletteOpen, () => (paletteOpen = false));
+  backFor(() => syncOpen, () => (syncOpen = false));
+  backFor(() => serverOpen, () => (serverOpen = false));
+  backFor(() => conflictsOpen, () => (conflictsOpen = false));
+
   onMount(() => {
     let unlisten: (() => void) | undefined;
     let unlistenClose: (() => void) | undefined;
@@ -847,7 +886,11 @@
 {#if setup === "add"}
   <VaultSetup mode="add" onopen={entered} oncancel={() => (setup = null)} />
 {/if}
-<div class="shell" class:compact>
+<div class="shell" class:compact class:narrow={layout.narrow} class:drawer-open={drawerOpen}>
+  {#if layout.narrow && drawerOpen}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="drawer-backdrop" onclick={() => (drawerOpen = false)}></div>
+  {/if}
   <!-- Pasek boczny -->
   <aside class="sidebar">
     <div class="brand">
@@ -877,7 +920,9 @@
         </button>
       {/if}
     </div>
-    <nav class="tree">
+    <!-- Na telefonie wybór projektu albo regionu zamyka menu. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+    <nav class="tree" onclick={(e) => (e.target as Element).closest("button") && (drawerOpen = false)}>
       {#if vault}
         {#each activeProjects as p (p.slug)}
           {@const open = selectedProject === p.slug}
@@ -1064,7 +1109,30 @@
   <!-- Główny obszar -->
   <main class="main">
     <header class="topbar">
-      {#if project}
+      {#if layout.narrow}
+        <button class="gear m-btn" title={t("Menu")} onclick={() => (drawerOpen = true)}>
+          <Icon name="menu" size={19} />
+        </button>
+        <button class="m-title" onclick={() => (drawerOpen = true)}>
+          {#if project}<Icon name={projectIcon(project.icon)} size={16} />{/if}
+          <span class="m-title-text">{region?.title ?? project?.title ?? vaultName}</span>
+        </button>
+        {#if vault}
+          <button class="gear m-btn" title={t("Szukaj")} onclick={() => (paletteOpen = true)}>
+            <Icon name="search" size={18} />
+          </button>
+        {/if}
+        {#if syncReady}
+          <button
+            class="gear m-btn"
+            class:attention={syncWarning}
+            title={`${t("Synchronizacja")}: ${syncText}`}
+            onclick={() => (conflicts.length > 0 && !needsAttention(sync) ? (conflictsOpen = true) : (syncOpen = true))}
+          >
+            <Icon name={syncWarning ? "warning" : "sync"} size={18} />
+          </button>
+        {/if}
+      {:else if project}
         <div class="crumbs">
           <button
             class="gear"
@@ -1106,7 +1174,7 @@
       {/if}
       {#if notice}
         <span class="notice small">{notice}</span>
-      {:else if demo}
+      {:else if demo && !layout.narrow}
         <span class="tag">{t("Podgląd w przeglądarce · dane demo")}</span>
       {/if}
     </header>
@@ -1120,7 +1188,7 @@
       {/if}
 
       {#if project}
-        {#if region}
+        {#if region && !layout.narrow}
           <div class="segmented" role="tablist">
             <button
               class="seg"
@@ -1146,7 +1214,25 @@
           </div>
         {/if}
 
-        {#if region && activeModule === "task"}
+        {#if layout.narrow && !region && activeModule !== "panel"}
+          {@const m = MODULES.find((x) => x.key === activeModule)}
+          <section class="pick-region">
+            <div class="section-head">
+              <Icon name={m?.icon ?? "panel"} size={14} />
+              {t("{module}: wybierz region", { module: m?.label ?? "" })}
+            </div>
+            {#each project.regions.filter((r) => !r.archived) as r (r.slug)}
+              {@const n = r.counts[activeModule as ObjectType] ?? 0}
+              <button class="card pick-row" onclick={() => (selectedRegion = r.slug)}>
+                <span class="region-title">{r.title}</span>
+                <span class="num muted">{n}</span>
+                <span class="faint"><Icon name="chevron" size={14} /></span>
+              </button>
+            {:else}
+              <p class="muted small">{t("Ten projekt nie ma jeszcze regionów.")}</p>
+            {/each}
+          </section>
+        {:else if region && activeModule === "task"}
           <TasksView project={project.slug} region={region.slug} {version} {focus} />
         {:else if region && activeModule === "note"}
           <NotesView project={project.slug} region={region.slug} {version} {focus} />
@@ -1292,6 +1378,58 @@
         <div class="empty muted">{t("Otwórz vault, żeby zobaczyć projekty.")}</div>
       {/if}
     </div>
+
+    {#if layout.narrow && project}
+      {#if moreOpen}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="more-backdrop" onclick={() => (moreOpen = false)}></div>
+        <div class="more-sheet card" role="menu">
+          <button class="more-item" class:active={activeModule === "panel"} role="menuitem" onclick={() => openModule("panel")}>
+            <Icon name="panel" size={18} /> {region ? t("Przegląd regionu") : t("Przegląd projektu")}
+          </button>
+          {#each moreModules as m (m.key)}
+            <button class="more-item" class:active={activeModule === m.key} role="menuitem" onclick={() => openModule(m.key)}>
+              <Icon name={m.icon} size={18} /> {m.label}
+            </button>
+          {/each}
+          <div class="more-sep"></div>
+          <button class="more-item" role="menuitem" onclick={() => ((moreOpen = false), (paletteOpen = true))}>
+            <Icon name="search" size={18} /> {t("Szukaj")}
+          </button>
+          <button class="more-item" role="menuitem" onclick={() => ((moreOpen = false), (syncOpen = true))}>
+            <Icon name="sync" size={18} /> {t("Synchronizacja")}
+          </button>
+          <button class="more-item" role="menuitem" onclick={() => ((moreOpen = false), (serverOpen = true))}>
+            <Icon name="server" size={18} /> {t("Serwer")}
+          </button>
+          <button class="more-item" role="menuitem" onclick={() => ((moreOpen = false), (settingsOpen = true))}>
+            <Icon name="settings" size={18} /> {t("Ustawienia")}
+          </button>
+        </div>
+      {/if}
+      <nav class="bottom-nav" aria-label={t("Moduły")}>
+        {#each bottomModules as m (m.key)}
+          <button
+            class="bottom-item"
+            class:active={activeModule === m.key && !moreOpen}
+            aria-current={activeModule === m.key ? "page" : undefined}
+            onclick={() => openModule(m.key)}
+          >
+            <Icon name={m.icon} size={20} />
+            <span>{m.label}</span>
+          </button>
+        {/each}
+        <button
+          class="bottom-item"
+          class:active={moreOpen || (activeModule !== "panel" && !BOTTOM.includes(activeModule as ObjectType))}
+          aria-expanded={moreOpen}
+          onclick={() => (moreOpen = !moreOpen)}
+        >
+          <Icon name="more" size={20} />
+          <span>{t("Więcej")}</span>
+        </button>
+      </nav>
+    {/if}
   </main>
 </div>
 {/if}
@@ -1960,6 +2098,12 @@
     }
   }
 
+  @media (max-width: 720px) {
+    .modules {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
   .module {
     display: flex;
     flex-direction: column;
@@ -2171,5 +2315,184 @@
   .empty {
     padding: 80px 0;
     text-align: center;
+  }
+  /* --- Telefon (wąskie okno): ten sam próg co w layout.svelte.ts --- */
+
+  .drawer-backdrop,
+  .more-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(30, 37, 43, 0.32);
+  }
+
+  .shell.narrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shell.narrow .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 45;
+    width: min(300px, 86vw);
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 0.18s ease;
+    box-shadow: 0 0 32px rgba(20, 30, 40, 0.25);
+  }
+
+  .shell.narrow.drawer-open .sidebar {
+    transform: none;
+  }
+
+  /* W menu na telefonie nie ma zwijania panelu ani skrótów klawiszowych. */
+  .shell.narrow .brand .gear,
+  .shell.narrow .search kbd {
+    display: none;
+  }
+
+  .shell.narrow .topbar {
+    justify-content: flex-start;
+    gap: 2px;
+    height: 52px;
+    padding: 0 6px;
+  }
+
+  .m-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    flex: none;
+  }
+
+  .m-btn.attention {
+    color: var(--danger);
+  }
+
+  .m-title {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    height: 42px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 650;
+    text-align: left;
+  }
+
+  .m-title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shell.narrow .content {
+    padding: 12px 12px 20px;
+    gap: 12px;
+  }
+
+  .pick-region {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pick-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 10px 14px;
+    color: var(--text);
+    text-align: left;
+  }
+
+  .pick-row .region-title {
+    flex: 1;
+  }
+
+  .bottom-nav {
+    display: flex;
+    flex-shrink: 0;
+    /* Odstęp od paska systemu daje już body (app.css). */
+    padding: 2px;
+    border-top: 1px solid var(--line-strong);
+    background: var(--surface);
+  }
+
+  .bottom-item {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 7px 2px 6px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .bottom-item span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bottom-item.active {
+    color: var(--accent);
+    font-weight: 650;
+  }
+
+  .more-sheet {
+    position: fixed;
+    right: 8px;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    left: 8px;
+    z-index: 41;
+    display: flex;
+    flex-direction: column;
+    max-height: 70vh;
+    padding: 6px;
+    overflow-y: auto;
+    box-shadow: 0 12px 40px rgba(20, 30, 40, 0.25);
+  }
+
+  .more-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 46px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--text);
+    font-size: 15px;
+    text-align: left;
+  }
+
+  .more-item.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .more-sep {
+    height: 1px;
+    margin: 4px 8px;
+    background: var(--line);
   }
 </style>

@@ -21,6 +21,8 @@
   import { follow, replaceSaved, upsert } from "./text";
   import { linkSlug, placeCode } from "./storage";
   import { compareText, errorText, t, tn } from "./i18n.svelte";
+  import BackBar from "./BackBar.svelte";
+  import { layout, onBack } from "./layout.svelte";
 
   let {
     project,
@@ -44,6 +46,10 @@
   /** Ukrywa części zdjęte z auta i odłożone (status `zdemontowana`). Ustawienie tego komputera. */
   let hideRemoved = $state(localStorage.getItem("parts.hideRemoved") === "1");
   let selectedPath = $state<string | null>(null);
+  // Na telefonie szczegóły zajmują cały ekran, a „wstecz” je zamyka.
+  $effect(() => {
+    if (layout.narrow && selectedPath) return onBack(() => (selectedPath = null));
+  });
   let focusNew = $state(false);
   let expanded = $state(localStorage.getItem("parts.expanded") === "1");
   let dragging = $state<string | null>(null);
@@ -405,6 +411,7 @@
 
   {#if selected}
     <aside class="card side">
+      {#if layout.narrow}<BackBar label={t("Części")} onback={() => (selectedPath = null)} />{/if}
       <PartDetail
         part={selected}
         autofocus={focusNew}

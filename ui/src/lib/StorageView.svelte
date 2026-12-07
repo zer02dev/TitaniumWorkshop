@@ -11,6 +11,8 @@
   import { kindLabel, normalizeCode, parentSlug, placeCode, placePhoto, placeTree } from "./storage";
   import { follow, replaceSaved } from "./text";
   import { errorText, t, tn } from "./i18n.svelte";
+  import BackBar from "./BackBar.svelte";
+  import { layout, onBack } from "./layout.svelte";
 
   let {
     project,
@@ -33,6 +35,10 @@
   let loaded = $state(false);
   let error = $state<string | null>(null);
   let selectedPath = $state<string | null>(null);
+  // Na telefonie szczegóły zajmują cały ekran, a „wstecz” je zamyka.
+  $effect(() => {
+    if (layout.narrow && selectedPath) return onBack(() => (selectedPath = null));
+  });
   let focusNew = $state(false);
   let expanded = $state(localStorage.getItem("storage.expanded") === "1");
   let query = $state("");
@@ -321,6 +327,7 @@
 
   {#if selected}
     <aside class="card side">
+      {#if layout.narrow}<BackBar label={t("Magazyn")} onback={() => (selectedPath = null)} />{/if}
       <StorageDetail
         place={selected}
         places={all}

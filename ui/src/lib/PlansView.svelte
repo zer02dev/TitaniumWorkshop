@@ -23,6 +23,8 @@
   import { firstTaskStatus, isDone } from "./tasks";
   import { follow, replaceSaved, upsert } from "./text";
   import { compareText, errorText, t, tn } from "./i18n.svelte";
+  import BackBar from "./BackBar.svelte";
+  import { layout, onBack } from "./layout.svelte";
 
   let {
     project,
@@ -44,6 +46,10 @@
   let error = $state<string | null>(null);
   let busy = $state(false);
   let selectedPath = $state<string | null>(null);
+  // Na telefonie szczegóły zajmują cały ekran, a „wstecz” je zamyka.
+  $effect(() => {
+    if (layout.narrow && selectedPath) return onBack(() => (selectedPath = null));
+  });
   let focusNew = $state(false);
   // Plan ma dużo treści, więc domyślnie otwiera się szeroko.
   let expanded = $state(localStorage.getItem("plans.expanded") !== "0");
@@ -349,6 +355,7 @@
 
   {#if selected}
     <aside class="card side">
+      {#if layout.narrow}<BackBar label={t("Planowanie")} onback={() => (selectedPath = null)} />{/if}
       <PlanDetail
         plan={selected}
         {tasks}

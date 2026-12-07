@@ -1036,4 +1036,47 @@
   .path-block {
     overflow-wrap: anywhere;
   }
+
+  /* Telefon: okno na cały ekran, zakładki w przewijanym pasku u góry. */
+  @media (max-width: 720px) {
+    .overlay {
+      padding: 0;
+    }
+
+    .dialog {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      width: 100%;
+      height: 100%;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      border: 0;
+      border-radius: 0;
+    }
+
+    .tabs {
+      flex-direction: row;
+      padding: 8px;
+      overflow-x: auto;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .tabs-title {
+      display: none;
+    }
+
+    .tab {
+      flex: none;
+      white-space: nowrap;
+    }
+
+    .body-head {
+      padding: 10px 12px 6px 16px;
+    }
+
+    .scroll {
+      padding: 4px 16px 20px;
+    }
+  }
 </style>

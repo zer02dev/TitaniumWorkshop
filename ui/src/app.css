@@ -783,3 +783,34 @@ code {
   color: var(--faint);
   font-size: 11.5px;
 }
+
+/* Telefon (wąskie okno): szczegóły obiektu na pełnym ekranie, z paskiem
+   „wstecz” zamiast przycisków panelu (rozszerz, zamknij). */
+@media (max-width: 720px) {
+  aside.card.side {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 70 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: env(safe-area-inset-top) 14px calc(14px + env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+    box-shadow: none !important;
+  }
+
+  aside.card.side .head-actions {
+    display: none;
+  }
+}
+
+/* Telefon: paski narzędzi modułów łamią się do kolejnej linii. */
+@media (max-width: 720px) {
+  .toolbar {
+    flex-wrap: wrap !important;
+    row-gap: 8px !important;
+  }
+}

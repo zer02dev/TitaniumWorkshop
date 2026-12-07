@@ -13,6 +13,8 @@
   import { today } from "./log";
   import { follow, replaceSaved, upsert } from "./text";
   import { errorText, t, tn } from "./i18n.svelte";
+  import BackBar from "./BackBar.svelte";
+  import { layout, onBack } from "./layout.svelte";
 
   let {
     project,
@@ -36,6 +38,10 @@
   let loaded = $state(false);
   let error = $state<string | null>(null);
   let selectedPath = $state<string | null>(null);
+  // Na telefonie szczegóły zajmują cały ekran, a „wstecz” je zamyka.
+  $effect(() => {
+    if (layout.narrow && selectedPath) return onBack(() => (selectedPath = null));
+  });
   let focusNew = $state(false);
   let pendingFocus: string | null = null;
 
@@ -311,6 +317,7 @@
 
   {#if selected}
     <aside class="card side">
+      {#if layout.narrow}<BackBar label={t("Budżet")} onback={() => (selectedPath = null)} />{/if}
       <ExpenseDetail
         expense={selected}
         autofocus={focusNew}
