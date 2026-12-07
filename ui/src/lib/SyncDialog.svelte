@@ -1,6 +1,6 @@
 <script lang="ts">
   // Synchronizacja: parowanie, otwarty vault, pytania i pobieranie vaultów.
-  import { backend, type VaultSummary } from "./api";
+  import { backend, isMobile, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
   import { settle } from "./saves.svelte";
   import { size } from "./server";
@@ -57,8 +57,20 @@
   // --- Parowanie ---
 
   let code = $state("");
-  let deviceName = $state(t("Mój komputer"));
+  let deviceName = $state(isMobile ? t("Mój telefon") : t("Mój komputer"));
   let pairing = $state(false);
+
+  /** Kod z ekranu komputera (okno Serwer → Dodaj urządzenie). */
+  const scan = () =>
+    run(t("Skanowanie kodu…"), async () => {
+      const scanner = await import("@tauri-apps/plugin-barcode-scanner");
+      let allowed = await scanner.checkPermissions();
+      if (allowed !== "granted") allowed = await scanner.requestPermissions();
+      if (allowed !== "granted") throw new Error(t("Bez dostępu do aparatu nie da się zeskanować kodu. Możesz go też wkleić."));
+      const found = await scanner.scan({ formats: [scanner.Format.QRCode] });
+      if (!found.content.startsWith("titanium://")) throw new Error(t("To nie jest kod parowania TitaniumWorkshop."));
+      code = found.content;
+    });
 
   const pair = () =>
     run(t("Łączenie z serwerem…"), async () => {
@@ -93,9 +105,11 @@
     if (downloading) run(t("Wczytywanie vaultów…"), async () => void (vaults = await backend.sync.vaults()));
   }
 
-  function pick(v: ServerVault) {
+  async function pick(v: ServerVault) {
     picked = v.id;
     folder = v.name;
+    // Na telefonie vaulty są tylko w prywatnej pamięci aplikacji.
+    if (isMobile) parent = await backend.defaultVaultLocation();
   }
 
   async function chooseParent() {
@@ -343,6 +357,11 @@
                 <span class="small muted">{t("Kod parowania")}</span>
                 <input class="input" type="password" autocomplete="off" bind:value={code} placeholder="titanium://…" />
               </label>
+              {#if isMobile}
+                <button type="button" class="btn" disabled={!!busy} onclick={scan}>
+                  <Icon name="camera" size={14} /> {t("Zeskanuj kod QR")}
+                </button>
+              {/if}
               <label>
                 <span class="small muted">{t("Nazwa tego urządzenia")}</span>
                 <input class="input" bind:value={deviceName} maxlength="60" />
@@ -387,10 +406,12 @@
                   <span class="small muted">{t("Nazwa folderu")}</span>
                   <input class="input" bind:value={folder} maxlength="120" disabled={!!busy} />
                 </label>
-                <div class="row">
-                  <button class="btn" disabled={!!busy} onclick={chooseParent}>{t("Wybierz lokalizację…")}</button>
-                  {#if target}<code class="small">{prettyPath(target)}</code>{/if}
-                </div>
+                {#if !isMobile}
+                  <div class="row">
+                    <button class="btn" disabled={!!busy} onclick={chooseParent}>{t("Wybierz lokalizację…")}</button>
+                    {#if target}<code class="small">{prettyPath(target)}</code>{/if}
+                  </div>
+                {/if}
                 {#if parent && inICloud(parent)}
                   <p class="warn"><Icon name="warning" size={14} /> {t("To miejsce synchronizuje iCloud. Wybierz folder poza iCloud.")}</p>
                 {/if}

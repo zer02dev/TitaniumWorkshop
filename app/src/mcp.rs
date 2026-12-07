@@ -20,6 +20,13 @@ pub struct McpInfo {
     temporary: bool,
 }
 
+/// Program AI uruchamia aplikację jako serwer tylko na komputerze.
+#[cfg(mobile)]
+fn info(_: &AccessFile, _: &Vault) -> titanium_core::Result<McpInfo> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "dostęp AI (MCP) działa tylko na komputerze").into())
+}
+
+#[cfg(desktop)]
 fn info(file: &AccessFile, vault: &Vault) -> titanium_core::Result<McpInfo> {
     // AppImage działa z tymczasowego folderu. Stałą ścieżkę podaje w `APPIMAGE`.
     let command = match std::env::var_os("APPIMAGE") {
@@ -55,6 +62,8 @@ pub fn mcp_info(state: State<'_, AppState>, root: String) -> CmdResult<McpInfo> 
 #[tauri::command]
 pub fn set_mcp_access(state: State<'_, AppState>, root: String, access: Access) -> CmdResult<McpInfo> {
     with_vault_at(&state, Some(&root), |v| {
+        // Na telefonie `info` zwraca błąd, więc niczego nie zapisujemy.
+        info(&state.mcp, v)?;
         state.mcp.set(v, access)?;
         info(&state.mcp, v)
     })

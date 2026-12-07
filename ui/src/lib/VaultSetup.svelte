@@ -3,7 +3,7 @@
   // mode "first": cały ekran przy pierwszym uruchomieniu (brak vaulta),
   // mode "add": okno nad aplikacją (z przełącznika vaultów).
   import { onMount, tick } from "svelte";
-  import { backend, type KnownVault, type VaultSummary } from "./api";
+  import { backend, isMobile, type KnownVault, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
   import { settle } from "./saves.svelte";
   import { inICloud, joinPath, prettyPath, vaultError } from "./vaults";
@@ -107,21 +107,28 @@
       <input class="input" bind:this={nameInput} bind:value={name} placeholder={t("np. Warsztat")} maxlength="120" />
     </label>
 
-    <div class="field">
-      <span class="small muted">{t("Lokalizacja")}</span>
-      <div class="location">
-        <span class="loc-path" title={parent ?? ""}>
-          {#if parent && inICloud(parent)}<Icon name="cloud" size={14} />{:else}<Icon name="folder" size={14} />{/if}
-          <span class="loc-text">{parent ? prettyPath(parent) : t("Wybierz folder")}</span>
-        </span>
-        <button type="button" class="btn" onclick={chooseLocation} disabled={busy}>{t("Zmień…")}</button>
+    {#if isMobile}
+      <div class="notice small">
+        <Icon name="warning" size={13} />
+        {t("Vault bez serwera leży tylko w prywatnej pamięci aplikacji na tym telefonie. Odinstalowanie aplikacji usunie go, a żadna kopia zapasowa go nie obejmuje. Żeby dane były bezpieczne, połącz vault z serwerem.")}
       </div>
-      {#if parent && inICloud(parent)}
-        <span class="small faint">{t("iCloud Drive: vault będzie dostępny na Twoich innych urządzeniach.")}</span>
-      {/if}
-    </div>
+    {:else}
+      <div class="field">
+        <span class="small muted">{t("Lokalizacja")}</span>
+        <div class="location">
+          <span class="loc-path" title={parent ?? ""}>
+            {#if parent && inICloud(parent)}<Icon name="cloud" size={14} />{:else}<Icon name="folder" size={14} />{/if}
+            <span class="loc-text">{parent ? prettyPath(parent) : t("Wybierz folder")}</span>
+          </span>
+          <button type="button" class="btn" onclick={chooseLocation} disabled={busy}>{t("Zmień…")}</button>
+        </div>
+        {#if parent && inICloud(parent)}
+          <span class="small faint">{t("iCloud Drive: vault będzie dostępny na Twoich innych urządzeniach.")}</span>
+        {/if}
+      </div>
+    {/if}
 
-    {#if target}
+    {#if target && !isMobile}
       <div class="target small">
         <span class="muted">{t("Zostanie utworzony folder")}</span>
         <code title={target}>{prettyPath(target)}</code>
@@ -133,9 +140,11 @@
     {/if}
 
     <div class="actions">
-      <button type="button" class="btn ghost" onclick={openExisting} disabled={busy}>
-        <Icon name="folder" size={14} /> {t("Otwórz istniejący vault…")}
-      </button>
+      {#if !isMobile}
+        <button type="button" class="btn ghost" onclick={openExisting} disabled={busy}>
+          <Icon name="folder" size={14} /> {t("Otwórz istniejący vault…")}
+        </button>
+      {/if}
       <span class="spacer"></span>
       {#if oncancel}
         <button type="button" class="btn" onclick={oncancel}>{t("Anuluj")}</button>
@@ -151,12 +160,20 @@
       <img class="logo" src="/logo.svg" alt="" width="56" height="56" />
       <h1>{t("Witaj w TitaniumWorkshop")}</h1>
       <p class="lead muted">
-        {t("Zacznij od vaulta: to folder na Twoim dysku. Możesz go otworzyć w Obsidianie, zsynchronizować przez iCloud i dać dostęp swojemu AI.")}
+        {isMobile
+          ? t("Pobierz vault ze swojego serwera albo utwórz nowy na tym telefonie.")
+          : t("Zacznij od vaulta: to folder na Twoim dysku. Możesz go otworzyć w Obsidianie, zsynchronizować przez iCloud i dać dostęp swojemu AI.")}
       </p>
     </div>
 
     {#if notice}
       <div class="notice small"><Icon name="warning" size={13} /> {notice}</div>
+    {/if}
+
+    {#if isMobile}
+      <p class="small muted">
+        {t("Zanim zaczniesz, zaktualizuj w Sklepie Play aplikację Android System WebView. Od niej zależy, jak działa i wygląda TitaniumWorkshop.")}
+      </p>
     {/if}
 
     {@render form()}
@@ -174,7 +191,7 @@
               <Icon name={inICloud(v.path) ? "cloud" : "folder"} size={14} />
               <span class="known-name">{v.name}</span>
               <span class="known-path small faint" title={v.path}>
-                {v.available ? prettyPath(v.path) : t("Folder niedostępny")}
+                {v.available ? (isMobile ? "" : prettyPath(v.path)) : t("Folder niedostępny")}
               </span>
             </button>
             {#if onforget}

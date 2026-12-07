@@ -3,7 +3,7 @@
   // Ustawienia vaulta zapisują się od razu do .titanium/vault.toml.
   import { onMount } from "svelte";
   import { checkForUpdate, updates } from "./updates.svelte";
-  import { backend, inTauri, type AppInfo, type McpAccess, type McpInfo, type Misnamed, type ObjectType, type SettingsPatch, type TrashInfo, type VaultSummary } from "./api";
+  import { backend, inTauri, isMobile, type AppInfo, type McpAccess, type McpInfo, type Misnamed, type ObjectType, type SettingsPatch, type TrashInfo, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
   import RegionCategories from "./RegionCategories.svelte";
   import TaskColumns from "./TaskColumns.svelte";
@@ -117,7 +117,7 @@
     loadTrash();
     loadMisnamed();
     backend.agentsMdCurrent().then((v) => (agentsCurrent = v)).catch(() => (agentsCurrent = null));
-    backend.mcpInfo(vault.root).then((v) => (mcp = v)).catch((e) => (mcpError = errorText(e)));
+    if (!isMobile) backend.mcpInfo(vault.root).then((v) => (mcp = v)).catch((e) => (mcpError = errorText(e)));
     backend.appInfo().then((v) => (info = v)).catch(() => {});
     if (!CURRENCIES.some((c) => c.code === settings.currency)) customCurrency = settings.currency;
     if (requested === "taskColumns") columnsSection?.scrollIntoView({ block: "start" });
@@ -321,7 +321,9 @@
                   <div class="small muted path" title={vault.root}>{prettyPath(vault.root)}</div>
                 </div>
               </div>
-              <button class="btn" onclick={() => act(() => backend.reveal("vault"))}>{finder}</button>
+              {#if !isMobile}
+                <button class="btn" onclick={() => act(() => backend.reveal("vault"))}>{finder}</button>
+              {/if}
             </div>
             <p class="small faint">
               {t("Ustawienia z zakładek Vault, Moduły i Budżet zapisują się w vaulcie, więc obowiązują na każdym urządzeniu. Vaulty przełączasz na dole paska bocznego.")}
@@ -381,7 +383,9 @@
                 {/if}
               </span>
               <span class="buttons">
-                <button class="btn" onclick={() => act(() => backend.reveal("trash"))}>{isMac ? t("Pokaż w Finderze") : t("Pokaż kosz")}</button>
+                {#if !isMobile}
+                  <button class="btn" onclick={() => act(() => backend.reveal("trash"))}>{isMac ? t("Pokaż w Finderze") : t("Pokaż kosz")}</button>
+                {/if}
                 <button class="btn danger" disabled={!trash || trash.items === 0} onclick={() => (confirmEmpty = true)}>
                   {t("Opróżnij kosz")}
                 </button>
@@ -513,6 +517,12 @@
             <p class="small muted">{t("Jasny, tytanowy. Ciemny motyw pojawi się w jednej z kolejnych wersji.")}</p>
           </section>
         {:else if tab === "ai"}
+          {#if isMobile}
+            <section>
+              <h3>{t("Dostęp AI (MCP)")}</h3>
+              <p class="small muted">{t("Program AI łączy się z vaultem przez MCP tylko na komputerze. Zmiany zrobione przez AI trafią na telefon przez synchronizację.")}</p>
+            </section>
+          {:else}
           <section>
             <h3>{t("Dostęp AI do vaulta „{name}”", { name: vaultName })}</h3>
             <p class="small muted">
@@ -589,6 +599,7 @@
               {/if}
             </section>
           {/if}
+          {/if}
           <section>
             <h3>{t("Instrukcja dla AI (AGENTS.md)")}</h3>
             <p class="small muted">
@@ -624,7 +635,12 @@
               <div class="small muted">github.com/zer02dev/TitaniumWorkshop</div>
             </div>
           </section>
-          {#if inTauri()}
+          {#if isMobile}
+            <section>
+              <h3>{t("Aktualizacje")}</h3>
+              <p class="small muted">{t("Na telefonie aktualizacje instaluje aplikacja Obtainium z wydań na GitHubie.")}</p>
+            </section>
+          {:else if inTauri()}
             <section>
               <h3>{t("Aktualizacje")}</h3>
               <div class="row-between">

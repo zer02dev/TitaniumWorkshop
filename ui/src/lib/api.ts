@@ -488,4 +488,13 @@ export function inTauri(): boolean {
   return "__TAURI_INTERNALS__" in window;
 }
 
+/**
+ * Aplikacja na telefonie: vaulty tylko w prywatnej pamięci aplikacji, bez
+ * aktualizacji przez updater, bez MCP i bez otwierania folderów. W trybie
+ * demo włącza ją adres z `?mobile`.
+ */
+export const isMobile: boolean = inTauri()
+  ? /Android|iPhone|iPad/i.test(navigator.userAgent)
+  : new URLSearchParams(location.search).has("mobile");
+
 export const backend: Backend = inTauri() ? tauriBackend : demoBackend;

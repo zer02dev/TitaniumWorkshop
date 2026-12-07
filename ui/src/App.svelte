@@ -3,6 +3,7 @@
   import {
     backend,
     isConflict,
+    isMobile,
     type ObjectPatch,
     type ObjectType,
     type ProjectSummary,
@@ -682,12 +683,19 @@
         booting = false;
       }
       // Po starcie, żeby nie spowalniać otwierania vaulta.
-      setTimeout(() => checkForUpdate(), 5_000);
+      if (!isMobile) setTimeout(() => checkForUpdate(), 5_000);
     })();
+    // Telefon nie pyta aplikacji przed zamknięciem: system może ją zakończyć
+    // w tle. Dlatego zapisujemy otwarte edytory, gdy tylko zniknie z ekranu.
+    const hidden = () => {
+      if (document.visibilityState === "hidden") settle().catch(() => {});
+    };
+    if (isMobile) document.addEventListener("visibilitychange", hidden);
     return () => {
       unlisten?.();
       unlistenClose?.();
       unlistenSync?.();
+      document.removeEventListener("visibilitychange", hidden);
     };
   });
 </script>

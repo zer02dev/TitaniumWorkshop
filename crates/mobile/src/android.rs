@@ -1,0 +1,49 @@
+use serde::{Deserialize, Serialize};
+use tauri::plugin::PluginHandle;
+use tauri::Runtime;
+
+/// Tokeny zaszyfrowane kluczem z Android Keystore. Klucz nie opuszcza
+/// magazynu systemu, a zaszyfrowane dane leżą w prywatnej pamięci aplikacji.
+pub struct Tokens<R: Runtime>(PluginHandle<R>);
+
+#[derive(Serialize)]
+struct Key<'a> {
+    key: &'a str,
+}
+
+#[derive(Serialize)]
+struct Save<'a> {
+    key: &'a str,
+    value: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Loaded {
+    value: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Done {}
+
+impl<R: Runtime> Tokens<R> {
+    pub(crate) fn new(handle: PluginHandle<R>) -> Self {
+        Self(handle)
+    }
+
+    /// Czeka na odpowiedź Androida, więc nie wolno wołać z głównego wątku.
+    pub fn save(&self, key: &str, value: &str) -> Result<(), String> {
+        self.0.run_mobile_plugin::<Done>("save", Save { key, value }).map(drop).map_err(unavailable)
+    }
+
+    pub fn load(&self, key: &str) -> Result<Option<String>, String> {
+        self.0.run_mobile_plugin::<Loaded>("load", Key { key }).map(|l| l.value).map_err(unavailable)
+    }
+
+    pub fn delete(&self, key: &str) -> Result<(), String> {
+        self.0.run_mobile_plugin::<Done>("delete", Key { key }).map(drop).map_err(unavailable)
+    }
+}
+
+fn unavailable(e: impl std::fmt::Display) -> String {
+    format!("Magazyn kluczy telefonu jest niedostępny: {e}. Token nie zostanie zapisany w zwykłym pliku.")
+}

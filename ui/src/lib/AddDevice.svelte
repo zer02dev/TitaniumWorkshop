@@ -9,7 +9,7 @@
 
   let role = $state<Role>("member");
   let allowed = $state<string[]>([]);
-  let code = $state.raw<{ code: string; expires_ms: number } | null>(null);
+  let code = $state.raw<{ code: string; expires_ms: number; qr: string } | null>(null);
   let copied = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
@@ -62,6 +62,13 @@
   </div>
   {#if error}<p class="small error">{error}</p>{/if}
   {#if code}
+    <div class="qr-row">
+      <!-- SVG z Rusta (crate qrcode), bez treści od użytkownika. -->
+      <div class="qr" aria-label={t("Kod QR z kodem parowania")}>{@html code.qr}</div>
+      <p class="small muted">
+        {t("Na telefonie otwórz Synchronizacja → Zeskanuj kod QR i skieruj aparat na ten ekran. Kod pokazuje się tylko tutaj: nie drukuj go i nie rób mu zdjęcia.")}
+      </p>
+    </div>
     <code>{code.code}</code>
     <div class="option">
       <button class="btn" onclick={copy}><Icon name="copy" size={13} /> {copied ? t("Skopiowano") : t("Kopiuj kod")}</button>
@@ -93,6 +100,34 @@
 
   .error {
     color: var(--danger);
+  }
+
+  .qr-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .qr {
+    flex: none;
+    width: 200px;
+    height: 200px;
+    padding: 6px;
+    border-radius: 8px;
+    /* Kod QR czyta się tylko jako ciemne na jasnym, także w ciemnym motywie. */
+    background: #fff;
+  }
+
+  .qr :global(svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .qr-row p {
+    flex: 1;
+    min-width: 180px;
   }
 
   code {
