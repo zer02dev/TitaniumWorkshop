@@ -526,6 +526,42 @@ fn save_attachment(state: State<'_, AppState>, request: tauri::ipc::Request<'_>)
     with_vault(&state, |v| v.save_attachment(&project, &region, &name, &bytes))
 }
 
+/// Wynik skanowania kodu pudełka: odczytany tekst i najbliższe miejsca.
+#[derive(serde::Serialize)]
+struct CodeScan {
+    lines: Vec<String>,
+    matches: Vec<titanium_core::CodeMatch>,
+}
+
+/// Kod pudełka ze zdjęcia (surowe bajty w treści żądania). Tekst odczytuje
+/// ML Kit na telefonie, a dopasowanie do kodów robi `find_code_in_text`.
+#[tauri::command]
+async fn scan_storage_code(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    request: tauri::ipc::Request<'_>,
+) -> CmdResult<CodeScan> {
+    let lines = read_text(&app, &body_bytes(request.body())?)?;
+    let matches = with_vault(&state, |v| v.find_code_in_text(&lines, 8))?;
+    Ok(CodeScan { lines, matches })
+}
+
+#[cfg(target_os = "android")]
+fn read_text(app: &tauri::AppHandle, bytes: &[u8]) -> CmdResult<Vec<String>> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = dir.join(format!("scan-{}.jpg", titanium_core::new_id()));
+    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    let lines = app.state::<tauri_plugin_titanium::TextReader<tauri::Wry>>().read(&file.to_string_lossy());
+    let _ = std::fs::remove_file(&file);
+    lines
+}
+
+#[cfg(not(target_os = "android"))]
+fn read_text(_app: &tauri::AppHandle, _bytes: &[u8]) -> CmdResult<Vec<String>> {
+    Err("Skanowanie kodów działa tylko w aplikacji na telefon".into())
+}
+
 /// Jak `save_attachment`, ale do folderu modułu Pliki (`x-folder`)
 /// i tylko w vaulcie, w którym zaczęto dodawanie (`x-root`).
 #[tauri::command]
@@ -830,6 +866,7 @@ pub fn run() {
             backlinks,
             storage_places,
             find_storage_code,
+            scan_storage_code,
             suggest_storage_code,
             save_attachment,
             read_file

@@ -124,6 +124,12 @@ export interface CodeMatch {
   object: ObjectRef;
 }
 
+/** Wynik skanowania kodu pudełka: tekst odczytany ze zdjęcia i najbliższe miejsca. */
+export interface CodeScan {
+  lines: string[];
+  matches: CodeMatch[];
+}
+
 /** Plik z modułu Pliki (`documents/`) albo z załączników (`files/`). */
 export interface FileInfo {
   /** Nazwa pliku (z podfolderem, jeśli w nim leży). */
@@ -339,6 +345,8 @@ export interface Backend {
   storagePlaces(project: string): Promise<ObjectData[]>;
   /** Miejsca o kodzie najbliższym podanemu, z tolerancją pomyłek odczytu (cały vault). */
   findCode(query: string, limit?: number): Promise<CodeMatch[]>;
+  /** Kod pudełka ze zdjęcia (OCR na telefonie). */
+  scanCode(photo: File): Promise<CodeScan>;
   /** Losowy wolny kod dla nowego miejsca. */
   suggestCode(): Promise<string>;
   /** Zapisuje plik (np. zdjęcie) w `files/` regionu; zwraca ścieżkę względem vaulta. */
@@ -434,6 +442,7 @@ const tauriBackend: Backend = {
   backlinks: (project, slug) => invoke("backlinks", { project, slug }),
   storagePlaces: (project) => invoke("storage_places", { project }),
   findCode: (query, limit) => invoke("find_storage_code", { query, limit: limit ?? null }),
+  scanCode: async (photo) => invoke("scan_storage_code", new Uint8Array(await photo.arrayBuffer())),
   suggestCode: () => invoke("suggest_storage_code"),
   saveAttachment: async (project, region, file) =>
     invoke<string>("save_attachment", new Uint8Array(await file.arrayBuffer()), {

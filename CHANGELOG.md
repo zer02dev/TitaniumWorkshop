@@ -10,6 +10,8 @@ Format: one `## <version>` heading per release, newest first. The release workfl
 - On a phone, vaults live in the app's private storage. A vault that isn't linked to a server is deleted when you uninstall the app, and no backup includes it.
 - Server → Add device now also shows the pairing code as a QR code. It is shown only on screen and is valid once, for 10 minutes.
 - Android: a phone layout. The five main modules (Tasks, Parts, Log, Notes, Storage) are in a bar at the bottom, and the rest (overview, planning, specs, budget, Canvas, files, search, sync, settings) is under "More". Projects, regions and vaults are in the menu at the top left. An item's details open full screen, and the phone's back button closes them, then goes back to the region and the project. Settings and the server panel fill the screen, with tabs in a row at the top.
+- Android: photos straight from the camera. Text fields (log, parts, expenses, storage places) have a camera button next to "Add photo", and a storage place's main photo can be taken with the camera or picked from the gallery. Photos are saved in the region's files, as before.
+- Android: scan a box code. The camera button next to the code search in Storage opens a live camera view with a frame. Point it at a handwritten code: it scans on its own every second and opens the box as soon as the code matches exactly, or tap Scan to see the closest matching places. The text is read on the phone, without the internet, and nothing is saved; reading mistakes between similar characters (1/7, 0/D) are tolerated.
 
 ## 0.1.3 - 2026-12-07
 

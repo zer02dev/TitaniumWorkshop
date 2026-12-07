@@ -28,4 +28,6 @@ kotlin {
 
 dependencies {
     implementation(project(":tauri-android"))
+    // Rozpoznawanie tekstu z modelem w aplikacji (offline, bez Usług Google Play).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }

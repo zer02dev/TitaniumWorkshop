@@ -47,3 +47,30 @@ impl<R: Runtime> Tokens<R> {
 fn unavailable(e: impl std::fmt::Display) -> String {
     format!("Magazyn kluczy telefonu jest niedostępny: {e}. Token nie zostanie zapisany w zwykłym pliku.")
 }
+
+/// Odczyt tekstu ze zdjęcia na telefonie (ML Kit z modelem w aplikacji).
+pub struct TextReader<R: Runtime>(PluginHandle<R>);
+
+#[derive(Serialize)]
+struct Image<'a> {
+    path: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Lines {
+    lines: Vec<String>,
+}
+
+impl<R: Runtime> TextReader<R> {
+    pub(crate) fn new(handle: PluginHandle<R>) -> Self {
+        Self(handle)
+    }
+
+    /// Linie tekstu ze zdjęcia w pliku `path`. Nie wołać z głównego wątku.
+    pub fn read(&self, path: &str) -> Result<Vec<String>, String> {
+        self.0
+            .run_mobile_plugin::<Lines>("recognizeText", Image { path })
+            .map(|l| l.lines)
+            .map_err(|e| e.to_string())
+    }
+}
