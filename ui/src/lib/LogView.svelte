@@ -19,6 +19,8 @@
   } from "./log";
   import { follow, replaceSaved, upsert } from "./text";
   import { errorText, t, tn } from "./i18n.svelte";
+  import BackBar from "./BackBar.svelte";
+  import { layout, onBack } from "./layout.svelte";
 
   let {
     project,
@@ -36,6 +38,10 @@
   let loaded = $state(false);
   let error = $state<string | null>(null);
   let selectedPath = $state<string | null>(null);
+  // Na telefonie szczegóły zajmują cały ekran, a „wstecz” je zamyka.
+  $effect(() => {
+    if (layout.narrow && selectedPath) return onBack(() => (selectedPath = null));
+  });
   let focusNew = $state(false);
   // Wpis to głównie tekst i zdjęcia: domyślnie otwieramy szeroko.
   let expanded = $state(localStorage.getItem("log.expanded") !== "0");
@@ -261,6 +267,7 @@
 
   {#if selected}
     <aside class="card side">
+      {#if layout.narrow}<BackBar label={t("Dziennik")} onback={() => (selectedPath = null)} />{/if}
       <LogDetail
         entry={selected}
         autofocus={focusNew}
@@ -324,6 +331,25 @@
   .title-in {
     flex: 1;
     min-width: 0;
+  }
+
+  /* Telefon: tytuł w pierwszej linii, data i przycisk pod nim. */
+  @media (max-width: 720px) {
+    .composer {
+      flex-wrap: wrap;
+    }
+
+    .composer .metal-badge {
+      display: none;
+    }
+
+    .title-in {
+      flex-basis: 100%;
+    }
+
+    .date-in {
+      flex: 1;
+    }
   }
 
   .date-in {

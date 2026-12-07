@@ -20,6 +20,8 @@
     type TaskStatus,
   } from "./tasks";
   import { compareText, errorText, t, tn } from "./i18n.svelte";
+  import BackBar from "./BackBar.svelte";
+  import { layout, onBack } from "./layout.svelte";
   import { settingsRequest } from "./settings.svelte";
 
   let {
@@ -61,6 +63,10 @@
   let error = $state<string | null>(null);
   let view = $state<ViewMode>((localStorage.getItem("tasks.view") as ViewMode) ?? "kanban");
   let selectedPath = $state<string | null>(null);
+  // Na telefonie szczegóły zajmują cały ekran, a „wstecz” je zamyka.
+  $effect(() => {
+    if (layout.narrow && selectedPath) return onBack(() => (selectedPath = null));
+  });
   let expanded = $state(localStorage.getItem("tasks.expanded") === "1");
   let focusNew = $state(false);
   let dragging = $state<string | null>(null);
@@ -308,6 +314,7 @@
 
   {#if selected}
     <aside class="card side">
+      {#if layout.narrow}<BackBar label={t("Zadania")} onback={() => (selectedPath = null)} />{/if}
       <TaskDetail
         task={selected}
         autofocus={focusNew}

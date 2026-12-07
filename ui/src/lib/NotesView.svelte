@@ -9,6 +9,8 @@
   import { follow, replaceSaved, upsert } from "./text";
   import { fold } from "./wikilink";
   import { compareText, errorText, t, tn } from "./i18n.svelte";
+  import BackBar from "./BackBar.svelte";
+  import { layout, onBack } from "./layout.svelte";
 
   let {
     project,
@@ -28,6 +30,10 @@
   let error = $state<string | null>(null);
   let query = $state("");
   let selectedPath = $state<string | null>(null);
+  // Na telefonie lista i zawartość są osobnymi ekranami, a „wstecz” wraca do listy.
+  $effect(() => {
+    if (layout.narrow && selectedPath) return onBack(() => (selectedPath = null));
+  });
   let title = $state("");
   let confirmDelete = $state(false);
   let titleInput: HTMLInputElement | undefined = $state();
@@ -94,7 +100,8 @@
       notes = list;
       loaded = true;
       applyFocus();
-      if (!selectedPath && list.length > 0 && !pendingFocus) {
+      // Na telefonie zaczynamy od listy.
+      if (!selectedPath && list.length > 0 && !pendingFocus && !layout.narrow) {
         selectedPath = [...list].sort((a, b) => updated(b).localeCompare(updated(a)))[0].path;
       }
     } catch (e) {
@@ -176,7 +183,7 @@
   }
 </script>
 
-<div class="notes">
+<div class="notes" class:m-open={layout.narrow && selected}>
   <aside class="card list">
     <div class="list-head">
       <div class="search">
@@ -223,6 +230,7 @@
       <div class="alert small"><Icon name="warning" size={14} /> {error}</div>
     {/if}
     {#if selected}
+      {#if layout.narrow}<BackBar label={t("Notatki")} onback={() => (selectedPath = null)} />{/if}
       <!-- Znika razem z notatką, więc pole tytułu zdąży zapisać zmianę (zob. createEdit). -->
       <div class="form" use:edit.track>
         <div class="page-head">
@@ -525,5 +533,23 @@
     border-radius: var(--radius);
     background: var(--danger-soft);
     color: var(--danger);
+  }
+
+  /* Telefon: najpierw lista, po wyborze sama zawartość (z paskiem „wstecz”). */
+  @media (max-width: 720px) {
+    .page {
+      padding: 0 14px 14px;
+    }
+
+    .notes {
+      grid-template-columns: minmax(0, 1fr) !important;
+      height: auto;
+      min-height: calc(100vh - 190px);
+    }
+
+    .notes.m-open .list,
+    .notes:not(.m-open) .page {
+      display: none;
+    }
   }
 </style>

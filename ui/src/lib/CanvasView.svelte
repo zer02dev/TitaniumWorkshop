@@ -6,6 +6,8 @@
   import { trash } from "./saves.svelte";
   import { openMenu, type MenuEntry } from "./menu.svelte";
   import { compareText, errorText, t, tn } from "./i18n.svelte";
+  import BackBar from "./BackBar.svelte";
+  import { layout, onBack } from "./layout.svelte";
 
   let {
     project,
@@ -21,6 +23,10 @@
   let loaded = $state(false);
   let error = $state<string | null>(null);
   let selectedPath = $state<string | null>(null);
+  // Na telefonie lista i zawartość są osobnymi ekranami, a „wstecz” wraca do listy.
+  $effect(() => {
+    if (layout.narrow && selectedPath) return onBack(() => (selectedPath = null));
+  });
   let renaming = $state<string | null>(null);
   let renameValue = $state("");
   let confirmDelete = $state<string | null>(null);
@@ -53,7 +59,8 @@
       if (p !== project || r !== region) return;
       list = l;
       loaded = true;
-      if (!selectedPath || !l.some((c) => c.path === selectedPath)) selectedPath = l[0]?.path ?? null;
+      // Na telefonie zaczynamy od listy.
+      if (!selectedPath || !l.some((c) => c.path === selectedPath)) selectedPath = layout.narrow ? null : (l[0]?.path ?? null);
     } catch (e) {
       error = errorText(e);
     }
@@ -114,7 +121,7 @@
   }
 </script>
 
-<div class="canvas-module" class:wide>
+<div class="canvas-module" class:wide class:m-open={layout.narrow && selected}>
   {#if !wide}
     <aside class="card list">
       <div class="list-head">
@@ -174,11 +181,14 @@
   <section class="board-area">
     {#if error}<div class="alert small"><Icon name="warning" size={14} /> {error}</div>{/if}
     {#if selected}
+      {#if layout.narrow}<BackBar label={t("Canvas")} onback={() => (selectedPath = null)} />{/if}
       <div class="board-head">
         <span class="b-title">{selected.title}</span>
-        <button class="icon-btn" title={wide ? t("Pokaż listę tablic") : t("Tablica na całą szerokość")} onclick={() => (wide = !wide)}>
-          <Icon name={wide ? "collapse" : "expand"} size={14} />
-        </button>
+        {#if !layout.narrow}
+          <button class="icon-btn" title={wide ? t("Pokaż listę tablic") : t("Tablica na całą szerokość")} onclick={() => (wide = !wide)}>
+            <Icon name={wide ? "collapse" : "expand"} size={14} />
+          </button>
+        {/if}
       </div>
       <div class="board-box">
         {#key selected.path}
@@ -381,5 +391,19 @@
     border-radius: var(--radius);
     background: var(--danger-soft);
     color: var(--danger);
+  }
+
+  /* Telefon: najpierw lista, po wyborze sama zawartość (z paskiem „wstecz”). */
+  @media (max-width: 720px) {
+    .canvas-module {
+      grid-template-columns: minmax(0, 1fr) !important;
+      height: auto;
+      min-height: calc(100vh - 190px);
+    }
+
+    .canvas-module.m-open .list,
+    .canvas-module:not(.m-open) .board-area {
+      display: none;
+    }
   }
 </style>

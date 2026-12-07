@@ -24,6 +24,8 @@
   import { upsert } from "./text";
   import { fold } from "./wikilink";
   import { compareText, errorText, locale, t, tn } from "./i18n.svelte";
+  import BackBar from "./BackBar.svelte";
+  import { layout, onBack } from "./layout.svelte";
 
   let {
     project,
@@ -65,6 +67,10 @@
   /** Otwarty folder (`""` = główny). */
   let folder = $state("");
   let selectedPath = $state<string | null>(null);
+  // Na telefonie lista i zawartość są osobnymi ekranami, a „wstecz” wraca do listy.
+  $effect(() => {
+    if (layout.narrow && selectedPath) return onBack(() => (selectedPath = null));
+  });
   let wide = $state(localStorage.getItem("files.wide") === "1");
   let renaming = $state(false);
   let adding = $state<string | null>(null);
@@ -179,7 +185,8 @@
       loaded = true;
       folder = existing(folder, f.folders);
       applyFocus();
-      if (!selected && !pendingFocus && !busy) selectFirst();
+      // Na telefonie zaczynamy od listy.
+      if (!selected && !pendingFocus && !busy && !layout.narrow) selectFirst();
     } catch (e) {
       if (n === loads) error = errorText(e);
     }
@@ -558,6 +565,7 @@
 <div
   class="files-module"
   class:wide={wide && selected}
+  class:m-open={layout.narrow && selected}
   inert={busy}
   ondragover={(e) => {
     if (!hasFiles(e)) return;
@@ -673,6 +681,7 @@
   {/if}
 
   <div class="main">
+    {#if layout.narrow && selected}<BackBar label={t("Pliki")} onback={() => (selectedPath = null)} />{/if}
     {#if error}
       <div class="alert small" role="alert">
         <Icon name="warning" size={14} /> <span>{error}</span>
@@ -1108,5 +1117,19 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
+  }
+
+  /* Telefon: najpierw lista, po wyborze sama zawartość (z paskiem „wstecz”). */
+  @media (max-width: 720px) {
+    .files-module {
+      grid-template-columns: minmax(0, 1fr) !important;
+      height: auto;
+      min-height: calc(100vh - 190px);
+    }
+
+    .files-module.m-open .list,
+    .files-module:not(.m-open) .main {
+      display: none;
+    }
   }
 </style>

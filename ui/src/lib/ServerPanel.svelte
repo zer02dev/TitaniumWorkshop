@@ -568,4 +568,43 @@
       grid-template-columns: 140px minmax(0, 1fr);
     }
   }
+
+  /* Telefon: okno na cały ekran, zakładki w przewijanym pasku u góry. */
+  @media (max-width: 720px) {
+    .dialog {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      max-height: none;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      border: 0;
+      border-radius: 0;
+    }
+
+    .tabs {
+      flex-direction: row;
+      align-items: center;
+      padding: 8px;
+      overflow-x: auto;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .tabs > .title,
+    .tabs:not(:has(.tab)) {
+      display: none;
+    }
+
+    .tab {
+      flex: none;
+      white-space: nowrap;
+    }
+
+    .content {
+      padding: 12px 16px;
+    }
+  }
 </style>
