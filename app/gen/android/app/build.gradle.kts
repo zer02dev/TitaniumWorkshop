@@ -24,6 +24,14 @@ fun versionCodeOf(version: String): Int {
     return parts[0] * 10000 + parts[1] * 100 + parts[2]
 }
 
+/**
+ * Podpis wydania z zmiennych środowiska (w CI z sekretów, release.yml).
+ * Bez nich `tauri android build` daje niepodpisany APK, którego nie da się
+ * zainstalować. Klucz musi być zawsze ten sam: APK podpisany innym kluczem
+ * Android odrzuci jako aktualizację.
+ */
+val releaseKeystore: String? = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+
 android {
     compileSdk = 37
     namespace = "app.titaniumworkshop"
@@ -34,6 +42,16 @@ android {
         targetSdk = 37
         versionName = tauriProperties.getProperty("tauri.android.versionName", "0.0.0")
         versionCode = versionCodeOf(versionName!!)
+    }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -49,6 +67,7 @@ android {
             }
         }
         getByName("release") {
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
             optimization {
                enable = true
             }

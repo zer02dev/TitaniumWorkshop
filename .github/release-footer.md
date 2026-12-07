@@ -10,8 +10,11 @@ If you already have the app, it offers this update a few seconds after it starts
 | macOS, Intel | `…_x64.dmg` |
 | Windows | `…_x64-setup.exe` (or the `.msi`) |
 | Linux | `.AppImage` (updates automatically), `.deb` or `.rpm` |
+| Android 10 or newer (arm64), early preview | `…_android.apk` |
 
 The `.tar.gz`, `.zip`, `.sig` and `latest.json` files are used by the app's updater; you don't need to download them.
+
+**Android:** open the `.apk` on the phone and allow installs from your browser or file manager when asked. For updates, add the app in [Obtainium](https://obtainium.imranr.dev/) with the source `github.com/zer02dev/TitaniumWorkshop` and the APK filter `\.apk$`, or install each new APK over the old one.
 
 ## First launch
 
