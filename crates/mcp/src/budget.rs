@@ -19,7 +19,7 @@ pub struct Totals {
 impl Totals {
     pub fn add_part(&mut self, part: &Object) {
         let status = part.meta.status.as_deref().unwrap_or_default();
-        if matches!(status, "zwrot" | "do-sprzedazy") {
+        if matches!(status, "zwrot" | "do-sprzedazy" | "zdemontowana") {
             return;
         }
         let Some(price) = number(part, "price") else {

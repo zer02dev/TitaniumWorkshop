@@ -9,3 +9,5 @@ region: silnik
 
 - [x] Odkręcić osłony
 - [x] Zdjąć kolektor
+
+Po demontażu kolektor leży w [[pudlo-osprzet-silnika]].

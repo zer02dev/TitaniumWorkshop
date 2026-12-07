@@ -77,6 +77,9 @@
     get expense() {
       return t("Wydatki i limity budżetu");
     },
+    get storage() {
+      return t("Regały, półki i pudła z kodami");
+    },
     get canvas() {
       return t("Tablice z kartami i połączeniami");
     },

@@ -6,6 +6,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use titanium_core::fsutil::{create_vault_lock, lock_vault, VaultLock};
 use titanium_core::{
+    CodeMatch,
     CanvasInfo, FileList, FileUse, Misnamed, OldFile, ObjectData, ObjectPatch, ObjectRef, ObjectType, SearchHit, SettingsPatch, TrashInfo, Vault,
     VaultSettings, VaultSummary,
 };
@@ -463,6 +464,31 @@ fn project_objects(state: State<'_, AppState>, project: String) -> CmdResult<Vec
     })
 }
 
+/// Miejsca magazynu z całego projektu (drzewo, wybór miejsca w części).
+#[tauri::command]
+fn storage_places(state: State<'_, AppState>, project: String) -> CmdResult<Vec<ObjectData>> {
+    let prefix = format!("projects/{project}/");
+    with_vault(&state, |v| {
+        Ok(v.storage_places()?
+            .iter()
+            .filter(|o| o.path.to_string_lossy().replace('\\', "/").starts_with(&prefix))
+            .map(|o| o.to_data())
+            .collect())
+    })
+}
+
+/// Miejsca o kodzie najbliższym podanemu (z tolerancją pomyłek odczytu).
+#[tauri::command]
+fn find_storage_code(state: State<'_, AppState>, query: String, limit: Option<usize>) -> CmdResult<Vec<CodeMatch>> {
+    with_vault(&state, |v| v.find_code(&query, limit.unwrap_or(10)))
+}
+
+/// Losowy wolny kod dla nowego miejsca.
+#[tauri::command]
+fn suggest_storage_code(state: State<'_, AppState>) -> CmdResult<String> {
+    with_vault(&state, |v| v.suggest_code())
+}
+
 /// Obiekty, które linkują do `slug` ("wspomniane w").
 #[tauri::command]
 fn backlinks(state: State<'_, AppState>, project: String, slug: String) -> CmdResult<Vec<ObjectRef>> {
@@ -777,6 +803,9 @@ pub fn run() {
             set_archived,
             delete_container,
             backlinks,
+            storage_places,
+            find_storage_code,
+            suggest_storage_code,
             save_attachment,
             read_file
         ])

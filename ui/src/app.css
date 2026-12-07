@@ -302,6 +302,10 @@ code {
   background: #a33a3a;
 }
 
+.status-dot.zdemontowana {
+  background: #6f8796;
+}
+
 .status-dot.do-sprzedazy {
   background: #8a7aa6;
 }

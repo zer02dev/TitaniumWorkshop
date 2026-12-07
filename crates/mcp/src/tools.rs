@@ -52,6 +52,7 @@ impl Tools {
             "search" => self.read(args, search),
             "read_object" => self.read(args, |v, a: ReadArgs| read_object(v, &a.path)),
             "budget_summary" => self.read(args, budget_summary),
+            "find_code" => self.read(args, find_code),
             "create_object" => self.write(args, create_object),
             "update_object" => self.write(args, update_object),
             "edit_text" => self.write(args, edit_text),
@@ -238,6 +239,13 @@ struct SearchArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct CodeArgs {
+    code: String,
+    limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct BudgetArgs {
     project: String,
     region: Option<String>,
@@ -316,6 +324,14 @@ fn search(vault: &Vault, args: SearchArgs) -> ToolResult {
     let mut hits = vault.search(&args.query, limit).map_err(text)?;
     hits.retain(|hit| check_path(vault, &hit.object.path).is_ok());
     Ok(json!({ "results": hits }))
+}
+
+/// Miejsca w magazynie o kodzie najbliższym podanemu (także z pomyłkami odczytu).
+fn find_code(vault: &Vault, args: CodeArgs) -> ToolResult {
+    let limit = args.limit.unwrap_or(5).clamp(1, 50);
+    let mut found = vault.find_code(&args.code, limit).map_err(text)?;
+    found.retain(|m| check_path(vault, &m.object.path).is_ok());
+    Ok(json!({ "results": found }))
 }
 
 fn read_object(vault: &Vault, rel: &str) -> ToolResult {
@@ -433,7 +449,7 @@ fn create_object(vault: &Vault, args: CreateArgs) -> ToolResult {
         Part => Some("planowana".into()),
         Plan => Some("pomysl".into()),
         Assumption => Some("aktywne".into()),
-        Note | Spec | Log | Expense => None,
+        Note | Spec | Log | Expense | Storage => None,
         Project | Region | Contact | Canvas | File => return Err("AI nie może tworzyć obiektów tego typu".into()),
     };
     check_part(&args.project)?;
@@ -570,7 +586,7 @@ fn check_status(vault: &Vault, object_type: ObjectType, status: Option<&str>) ->
     let allowed: &[&str] = match object_type {
         ObjectType::Plan => &["pomysl", "research", "decyzja", "zaplanowane", "odrzucone"],
         ObjectType::Task => &tasks,
-        ObjectType::Part => &["planowana", "zamowiona", "dostarczona", "zamontowana", "zwrot", "do-sprzedazy"],
+        ObjectType::Part => &["planowana", "zamowiona", "dostarczona", "zamontowana", "zdemontowana", "zwrot", "do-sprzedazy"],
         ObjectType::Assumption => &["aktywne", "zmienione", "porzucone"],
         _ => return Ok(()),
     };
@@ -620,7 +636,7 @@ fn is_date(s: &str) -> bool {
 /// wywołaniu, więc po ich zmianie nie trzeba ponownie łączyć programu AI.
 pub fn list() -> Value {
     let string = |description: &str| json!({ "type": "string", "description": description });
-    let types = ["assumption", "plan", "task", "note", "part", "spec", "log", "expense"];
+    let types = ["assumption", "plan", "task", "note", "part", "spec", "log", "expense", "storage"];
     let path = string("Ścieżka z list_objects lub search, np. projects/e36/regions/silnik/tasks/montaz-turbo.md");
     let version = string("Wartość version z ostatniego read_object lub zapisu tego pliku");
     let project = string("Nazwa folderu projektu (slug z vault_overview)");
@@ -661,7 +677,7 @@ pub fn list() -> Value {
              (brak pola parts). Jeśli next_offset nie jest null, podaj go jako offset, aby pobrać dalszą część.",
             json!({
                 "project": project, "region": region,
-                "type": { "type": "string", "enum": ["project", "region", "assumption", "plan", "task", "note", "part", "spec", "log", "expense", "contact", "file"] },
+                "type": { "type": "string", "enum": ["project", "region", "assumption", "plan", "task", "note", "part", "spec", "log", "expense", "storage", "contact", "file"] },
                 "status": string("Dokładny status, np. w-trakcie. Pusty tekst = bez statusu"),
                 "offset": { "type": "integer", "minimum": 0 },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Domyślnie 100" }
@@ -682,8 +698,16 @@ pub fn list() -> Value {
             "Liczy budżet projektu lub regionu tak jak aplikacja: wydatki, zamówione i kupione części, planowane zakupy, \
              kategorie i limit. Podsumowanie projektu pomija zarchiwizowane regiony.",
             json!({ "project": project, "region": region }), &["project"]),
+        tool("find_code", "Znajdź miejsce po kodzie", true,
+            "Szuka miejsca w magazynie (type storage) po kodzie napisanym na pudełku, np. K7M. Toleruje pomyłki odczytu \
+             (np. 0 zamiast D, 1 zamiast 7). Wyniki są posortowane od najbliższego; exact = kod pasuje dokładnie. \
+             Zawartość miejsca: read_object (treść i mentioned_in).",
+            json!({
+                "code": string("Kod z pudełka, wielkość liter, spacje i myślniki nie mają znaczenia"),
+                "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Domyślnie 5" }
+            }), &["code"]),
         tool("create_object", "Utwórz obiekt", false,
-            "Tworzy nowy obiekt, np. zadanie, notatkę, część lub wydatek. Najpierw sprawdź przez search lub list_objects, \
+            "Tworzy nowy obiekt, np. zadanie, notatkę, część, wydatek lub miejsce w magazynie (bez pola code dostaje wolny kod). Najpierw sprawdź przez search lub list_objects, \
              czy już nie istnieje. Region jest wymagany, chyba że dodajesz założenie całego projektu. Wpis dziennika wymaga \
              pola date. Nie tworzy projektów ani regionów.",
             json!({

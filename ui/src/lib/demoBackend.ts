@@ -10,6 +10,7 @@ import type {
   VaultSettings,
   VaultSummary,
 } from "./api";
+import { codeDistance, codeError, MAX_DISTANCE, normalizeCode, placeCode, randomCode } from "./storage";
 import { demoServer } from "./demoServer";
 import { demoSync } from "./demoSync";
 
@@ -22,6 +23,7 @@ const FOLDERS: Partial<Record<ObjectType, string>> = {
   spec: "specs",
   log: "log",
   expense: "expenses",
+  storage: "storage",
   file: "file-notes",
 };
 
@@ -161,7 +163,7 @@ let objects: ObjectData[] = [
     "Remove the exhaust manifold",
     "zrobione",
     {},
-    "\n- [x] Remove the heat shields\n- [x] Take off the manifold\n",
+    "\n- [x] Remove the heat shields\n- [x] Take off the manifold\n\nThe stock manifold went to [[box-engine-ancillaries]].\n",
   ),
   obj(
     "task",
@@ -235,7 +237,23 @@ let objects: ObjectData[] = [
   }),
   obj("part", "engine", "stock-manifold", "Stock exhaust manifold", "do-sprzedazy", {
     price: 80,
+    location: "[[box-engine-ancillaries]]",
   }),
+  obj("part", "engine", "stock-pistons", "Stock M52 pistons and rods", "zdemontowana", {
+    manufacturer: "BMW",
+    quantity: 6,
+    location: "[[box-pistons-and-rods]]",
+  }, "\nNumbered 1–6 with a marker. Kept in case the forged set is late.\n"),
+  obj("part", "engine", "stock-intake", "Stock intake manifold", "zdemontowana", {
+    manufacturer: "BMW",
+    location: "[[box-engine-ancillaries]]",
+  }),
+  obj("storage", "engine", "garage-shelf", "Garage shelf", null, { code: "AH4", kind: "regal", photo: "[[projects/e36/regions/engine/files/garage-shelf.svg]]" }, "\nMetal shelf on the left wall of the garage, four levels.\n"),
+  obj("storage", "engine", "shelf-2", "Shelf 2 (middle)", null, { code: "NE3", kind: "polka", in: "[[garage-shelf]]" }),
+  obj("storage", "engine", "box-pistons-and-rods", "Box: pistons and rods", null, { code: "K7M", kind: "pudlo", in: "[[shelf-2]]", photo: "[[projects/e36/regions/engine/files/box-k7m.svg]]" }, "\nStock M52 pistons and rods from the teardown, numbered 1–6. Bearing shells in zip bags.\n\n- Pistons with rings\n- Rods with bolts\n- Main and rod bearing shells\n"),
+  obj("storage", "engine", "box-engine-ancillaries", "Box: engine ancillaries", null, { code: "RD3", kind: "pudlo", in: "[[shelf-2]]", photo: "[[projects/e36/regions/engine/files/box-rd3.svg]]" }, "\nStock exhaust and intake manifolds, heat shields and the old manifold bolts (worn, replace).\n"),
+  obj("storage", "engine", "bolt-drawer", "Bolt drawer", null, { code: "J9P", kind: "szuflada", in: "[[garage-shelf]]" }, "\nLabelled zip bags with bolts from the teardown, one bag per part.\n"),
+  obj("storage", "suspension", "box-stock-shocks", "Box: stock shocks", null, { code: "WX9", kind: "pudlo", in: "[[garage-shelf]]" }, "\nStock shocks and springs. To sell once the coilovers are in.\n"),
   obj("spec", "engine", "oil", "Engine oil", null, { category: "plyny", value: "6.5 l 5W-40" }),
   obj("spec", "engine", "torque-manifold-turbo", "Torque: manifold and turbo", null, {
     category: "moment",
@@ -404,6 +422,9 @@ const FILES_DIR = "projects/e36/regions/engine/files";
 files.set(`${FILES_DIR}/manifold-removed.svg`, demoPhoto("Manifold removed", 210));
 files.set(`${FILES_DIR}/turbo-test-fit.svg`, demoPhoto("Turbo test fit", 30));
 files.set(`${FILES_DIR}/turbo-test-fit-2.svg`, demoPhoto("Turbo test fit: from below", 190));
+files.set(`${FILES_DIR}/garage-shelf.svg`, demoPhoto("Garage shelf AH4", 120));
+files.set(`${FILES_DIR}/box-k7m.svg`, demoPhoto("Box K7M: pistons", 25));
+files.set(`${FILES_DIR}/box-rd3.svg`, demoPhoto("Box RD3: ancillaries", 260));
 const DOCS_DIR = "projects/e36/regions/engine/documents";
 files.set(`${DOCS_DIR}/engine-bay.svg`, demoPhoto("Engine bay", 30));
 files.set(`${DOCS_DIR}/Lists/shopping-list.txt`, new Blob(["Manifold gasket\nM8 x 30 bolts, 12 pcs\n5W-40 oil, 6 l\n"]));
@@ -596,6 +617,10 @@ function checkBase(o: ObjectData, patch: ObjectPatch) {
   }
 }
 
+/** Kody miejsc w całym vaulcie (bez miejsca `except`). */
+const allCodes = (except?: string) =>
+  objects.filter((o) => o.object_type === "storage" && o.id !== except).map(placeCode).filter(Boolean);
+
 export const demoBackend: Backend = {
   demo: true,
   async vaultList() {
@@ -668,7 +693,7 @@ export const demoBackend: Backend = {
       else next.region_categories.push(saved);
     }
     if (removed) next.region_categories = next.region_categories.filter((c) => c.id !== removed);
-    if (next.hidden_modules.length >= 9) throw "niepoprawne dane: zostaw włączony co najmniej jeden moduł";
+    if (next.hidden_modules.length >= 10) throw "niepoprawne dane: zostaw włączony co najmniej jeden moduł";
     if (!next.currency.trim()) throw "niepoprawne dane: waluta: od 1 do 8 znaków";
     demoSettings = clone(next);
     changed();
@@ -728,6 +753,7 @@ export const demoBackend: Backend = {
     );
   },
   async create(project, region, objectType, title, status) {
+    const code = objectType === "storage" ? randomCode(allCodes()) : null;
     const t = title.trim() || "Bez tytułu";
     const base = slugify(t);
     let slug = base;
@@ -736,6 +762,7 @@ export const demoBackend: Backend = {
     }
     const now = new Date().toISOString().slice(0, 19) + "Z";
     const o = obj(objectType, region, slug, t, status ?? null, { created: now, updated: now });
+    if (code) o.fields.code = code;
     o.project = project;
     o.path = o.path.replace("projects/e36/", `projects/${project}/`);
     objects.push(o);
@@ -749,6 +776,14 @@ export const demoBackend: Backend = {
     const o = locate(path, patch.base?.id);
     checkBase(o, patch);
     const before = nameSource(o);
+    const code = patch.fields?.code;
+    if (o.object_type === "storage" && code !== undefined && code !== null) {
+      const err = codeError(String(code));
+      if (err) throw `niepoprawne dane: ${err}`;
+      const norm = normalizeCode(String(code));
+      if (allCodes(o.id).includes(norm)) throw `niepoprawne dane: kod ${norm} ma już inne miejsce w magazynie`;
+      patch = { ...patch, fields: { ...patch.fields, code: norm } };
+    }
     if (patch.title !== undefined) {
       if (!patch.title.trim()) throw new Error("tytuł nie może być pusty");
       o.title = patch.title.trim();
@@ -764,6 +799,25 @@ export const demoBackend: Backend = {
     changed();
     return clone(o);
   },
+  async storagePlaces(project) {
+    return clone(objects.filter((o) => o.project === project && o.object_type === "storage"));
+  },
+  async findCode(query, limit) {
+    const q = normalizeCode(query);
+    if (q.length < 2) return [];
+    return objects
+      .filter((o) => o.object_type === "storage" && placeCode(o))
+      .map((o) => {
+        const code = placeCode(o);
+        return { code, exact: code === q, distance: codeDistance(q, code), project: o.project ?? "", object: toRef(o) };
+      })
+      .filter((m) => m.distance <= MAX_DISTANCE)
+      .sort((a, b) => a.distance - b.distance || a.code.localeCompare(b.code))
+      .slice(0, Math.max(1, limit ?? 10));
+  },
+  async suggestCode() {
+    return randomCode(allCodes());
+  },
   async misnamed() {
     return objects.flatMap((o) => {
       const name = newName(o);
@@ -778,7 +832,8 @@ export const demoBackend: Backend = {
   async remove(path, id, _root, drafts) {
     const gone = locate(path, id);
     objects = objects.filter((o) => o !== gone);
-    trashUnused(gone.body, gone.path, drafts);
+    // Zdjęcie główne miejsca (pole `photo`) idzie do kosza razem z nim.
+    trashUnused(`${gone.body}\n${JSON.stringify(gone.fields)}`, gone.path, drafts);
     changed();
   },
   async listProject(project, objectType) {

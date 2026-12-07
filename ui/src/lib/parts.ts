@@ -9,6 +9,7 @@
 //   price: 9000        # cena za sztukę, zł
 //   quantity: 1
 //   ordered: 2026-11-20
+//   location: '[[pudlo-tloki]]'   # gdzie leży (miejsce w magazynie)
 // Treść pliku to notatka.
 import type { ObjectData } from "./api";
 import { toNumber } from "./plans";
@@ -19,6 +20,7 @@ export const PART_STATUSES = [
   { key: "zamowiona", get label() { return t("Zamówiona"); } },
   { key: "dostarczona", get label() { return t("Dostarczona"); } },
   { key: "zamontowana", get label() { return t("Zamontowana"); } },
+  { key: "zdemontowana", get label() { return t("Zdemontowana"); } },
   { key: "zwrot", get label() { return t("Zwrot"); } },
   { key: "do-sprzedazy", get label() { return t("Do sprzedaży"); } },
 ] as const;
@@ -37,8 +39,11 @@ export function partStatusLabel(key: string | null): string {
 
 /** Statusy, przy których pieniądze są już wydane. */
 export const SPENT: ReadonlySet<PartStatus> = new Set(["zamowiona", "dostarczona", "zamontowana"]);
-/** Statusy poza budżetem budowy (zwrócone, na sprzedaż). */
-export const OUT: ReadonlySet<PartStatus> = new Set(["zwrot", "do-sprzedazy"]);
+/** Statusy poza budżetem budowy (zwrócone, na sprzedaż, zdjęte z auta i odłożone). */
+export const OUT: ReadonlySet<PartStatus> = new Set(["zwrot", "do-sprzedazy", "zdemontowana"]);
+/** Części, które odchodzą z projektu: na liście są przekreślone. Zdemontowana
+ *  część nadal jest nasza (leży w magazynie), więc nie jest przekreślona. */
+export const GONE: ReadonlySet<PartStatus> = new Set(["zwrot", "do-sprzedazy"]);
 
 const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 

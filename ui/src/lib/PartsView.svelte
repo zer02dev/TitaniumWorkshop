@@ -6,6 +6,7 @@
   import { baseOf, saveObject, trash } from "./saves.svelte";
   import PartDetail from "./PartDetail.svelte";
   import {
+    GONE,
     PART_STATUSES,
     fieldStr,
     partStatus,
@@ -18,6 +19,7 @@
   } from "./parts";
   import { formatMoney } from "./plans";
   import { follow, replaceSaved, upsert } from "./text";
+  import { linkSlug, placeCode } from "./storage";
   import { compareText, errorText, t, tn } from "./i18n.svelte";
 
   let {
@@ -39,12 +41,16 @@
   let error = $state<string | null>(null);
   let view = $state<ViewMode>((localStorage.getItem("parts.view") as ViewMode) ?? "table");
   let filter = $state<PartStatus | "all">("all");
+  /** Ukrywa części zdjęte z auta i odłożone (status `zdemontowana`). Ustawienie tego komputera. */
+  let hideRemoved = $state(localStorage.getItem("parts.hideRemoved") === "1");
   let selectedPath = $state<string | null>(null);
   let focusNew = $state(false);
   let expanded = $state(localStorage.getItem("parts.expanded") === "1");
   let dragging = $state<string | null>(null);
   let dropTarget = $state<PartStatus | null>(null);
   let pendingFocus: string | null = null;
+  /** Kody miejsc z magazynu (slug → kod), do kolumny „gdzie leży”. */
+  let placeCodes = $state<Map<string, string>>(new Map());
 
   const selected = $derived(parts.find((p) => p.path === selectedPath) ?? null);
   const order = (s: PartStatus) => PART_STATUSES.findIndex((x) => x.key === s);
@@ -53,7 +59,9 @@
       (a, b) => order(partStatus(a)) - order(partStatus(b)) || compareText(a.title, b.title),
     ),
   );
-  const visible = $derived(filter === "all" ? sorted : sorted.filter((p) => partStatus(p) === filter));
+  const shown = $derived(hideRemoved ? sorted.filter((p) => partStatus(p) !== "zdemontowana") : sorted);
+  const visible = $derived(filter === "all" ? shown : shown.filter((p) => partStatus(p) === filter));
+  const statuses = $derived(hideRemoved ? PART_STATUSES.filter((s) => s.key !== "zdemontowana") : PART_STATUSES);
   const sums = $derived(totals(parts));
   const counts = $derived(
     Object.fromEntries(PART_STATUSES.map((s) => [s.key, parts.filter((p) => partStatus(p) === s.key).length])),
@@ -65,6 +73,11 @@
 
   $effect(() => {
     localStorage.setItem("parts.expanded", expanded ? "1" : "0");
+  });
+
+  $effect(() => {
+    localStorage.setItem("parts.hideRemoved", hideRemoved ? "1" : "0");
+    if (hideRemoved && filter === "zdemontowana") untrack(() => (filter = "all"));
   });
 
   let lastRegion = "";
@@ -102,8 +115,12 @@
 
   async function load(p: string, r: string) {
     try {
-      const list = await backend.list(p, r, "part");
+      const [list, places] = await Promise.all([
+        backend.list(p, r, "part"),
+        backend.storagePlaces(p).catch(() => [] as ObjectData[]),
+      ]);
       if (p !== project || r !== region) return;
+      placeCodes = new Map(places.map((x) => [x.slug.toLowerCase(), placeCode(x)]));
       selectedPath = follow(parts, list, selectedPath);
       parts = list;
       loaded = true;
@@ -212,6 +229,12 @@
         </button>
       </div>
       <span class="muted small num">{tn(parts.length, "{n} część|{n} części|{n} części")}</span>
+      {#if counts.zdemontowana > 0 || hideRemoved}
+        <label class="toggle small muted">
+          <input type="checkbox" bind:checked={hideRemoved} />
+          {t("Ukryj zdemontowane")} <span class="num faint">{counts.zdemontowana}</span>
+        </label>
+      {/if}
       <button class="btn primary new" onclick={() => create()}>
         <Icon name="plus" size={14} /> {t("Nowa część")}
       </button>
@@ -248,9 +271,9 @@
     {:else if view === "table"}
       <div class="filters">
         <button class="chip" class:active={filter === "all"} onclick={() => (filter = "all")}>
-          {t("Wszystkie")} <span class="num">{parts.length}</span>
+          {t("Wszystkie")} <span class="num">{shown.length}</span>
         </button>
-        {#each PART_STATUSES as s (s.key)}
+        {#each statuses as s (s.key)}
           {#if counts[s.key] > 0 || filter === s.key}
             <button class="chip" class:active={filter === s.key} onclick={() => (filter = s.key)}>
               <span class="status-dot {s.key}"></span>
@@ -274,10 +297,11 @@
           {@const sum = total(p)}
           {@const sub = subtitle(p)}
           {@const url = linkOf(p)}
+          {@const where = placeCodes.get(linkSlug(p.fields.location) ?? "")}
           <div
             class="row"
             class:selected={p.path === selectedPath}
-            class:out={st === "zwrot" || st === "do-sprzedazy"}
+            class:out={GONE.has(st)}
             role="button"
             tabindex="0"
             onclick={() => open(p)}
@@ -286,7 +310,12 @@
           >
             <span class="name">
               <span class="name-title">{p.title}</span>
-              {#if sub}<span class="name-sub">{sub}</span>{/if}
+              {#if sub || where}
+                <span class="name-sub">
+                  {#if where}<span class="where" title={t("Gdzie leży")}><Icon name="storage" size={11} /> {where}</span>{/if}
+                  {sub}
+                </span>
+              {/if}
             </span>
             <span class="status" title={partStatusLabel(st)}>
               <span class="status-dot {st}"></span><span class="status-label">{partStatusLabel(st)}</span>
@@ -314,8 +343,8 @@
         {/each}
       </div>
     {:else}
-      <div class="board">
-        {#each PART_STATUSES as s (s.key)}
+      <div class="board" style:--cols={statuses.length}>
+        {#each statuses as s (s.key)}
           {@const col = sorted.filter((p) => partStatus(p) === s.key)}
           <section
             class="column"
@@ -420,6 +449,16 @@
     }
   }
 
+  .where {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-right: 6px;
+    font-family: var(--mono, ui-monospace, monospace);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+
   .main-col {
     display: flex;
     flex-direction: column;
@@ -504,6 +543,14 @@
     gap: 6px;
     border-right: none;
     color: #8a5a14;
+  }
+
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
   }
 
   /* Filtry */
@@ -679,7 +726,7 @@
 
   .board {
     display: grid;
-    grid-template-columns: repeat(6, minmax(150px, 1fr));
+    grid-template-columns: repeat(var(--cols, 6), minmax(150px, 1fr));
     gap: 10px;
     overflow-x: auto;
     padding-bottom: 4px;

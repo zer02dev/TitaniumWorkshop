@@ -37,6 +37,7 @@ export const TYPE_LABELS: Partial<Record<ObjectType, string>> = {
   get spec() { return t("Specyfikacja"); },
   get log() { return t("Dziennik"); },
   get expense() { return t("Wydatek"); },
+  get storage() { return t("Miejsce w magazynie"); },
   get contact() { return t("Kontakt"); },
   get file() { return t("Plik"); },
 };

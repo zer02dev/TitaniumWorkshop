@@ -17,6 +17,8 @@ pub enum ObjectType {
     Log,
     Expense,
     Contact,
+    /// Miejsce w magazynie (regał, półka, pudło) z kodem pisanym na pudełku.
+    Storage,
     /// Tablica JSON Canvas (`.canvas`, format Obsidiana), nie plik Markdown.
     Canvas,
     /// Opis pliku z modułu Pliki: tytuł, znaczniki i zakładki.
@@ -39,6 +41,7 @@ impl ObjectType {
             Log => Some("log"),
             Expense => Some("expenses"),
             Contact => Some("contacts"),
+            Storage => Some("storage"),
             Canvas => Some("canvases"),
             File => Some("file-notes"),
         }
