@@ -95,7 +95,6 @@ class TitaniumPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.reject("Nie da się odczytać zdjęcia: ${e.message}")
             return
         }
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         recognizer.process(image)
             .addOnSuccessListener { text ->
                 val lines = JSArray()
@@ -103,8 +102,11 @@ class TitaniumPlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.resolve(JSObject().put("lines", lines))
             }
             .addOnFailureListener { e -> invoke.reject("Rozpoznawanie tekstu się nie udało: ${e.message}") }
-            .addOnCompleteListener { recognizer.close() }
     }
+
+    // Jeden rozpoznawacz na całe życie aplikacji: wczytanie modeli trwa ponad
+    // sekundę, a skaner pudełek woła rozpoznawanie co chwilę.
+    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     private fun answer(invoke: Invoke, body: () -> JSObject) {
         try {
