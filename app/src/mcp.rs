@@ -3,9 +3,8 @@
 
 use crate::{with_vault_at, AppState, CmdResult};
 use serde::Serialize;
-use std::path::PathBuf;
 use tauri::State;
-use titanium_core::{slugify, Vault};
+use titanium_core::Vault;
 use titanium_mcp::{Access, AccessFile};
 
 #[derive(Serialize)]
@@ -28,6 +27,8 @@ fn info(_: &AccessFile, _: &Vault) -> titanium_core::Result<McpInfo> {
 
 #[cfg(desktop)]
 fn info(file: &AccessFile, vault: &Vault) -> titanium_core::Result<McpInfo> {
+    use std::path::PathBuf;
+    use titanium_core::slugify;
     // AppImage działa z tymczasowego folderu. Stałą ścieżkę podaje w `APPIMAGE`.
     let command = match std::env::var_os("APPIMAGE") {
         Some(path) => PathBuf::from(path),

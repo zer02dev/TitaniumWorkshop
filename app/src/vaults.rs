@@ -149,6 +149,7 @@ pub fn icloud_dirs() -> Vec<(String, String)> {
 }
 
 /// Domyślne miejsce na nowy vault: iCloud Drive (jeśli jest), potem Dokumenty.
+#[cfg(desktop)]
 pub fn default_location() -> Option<String> {
     let home = home_dir()?;
     let candidates = [
