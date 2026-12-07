@@ -4,7 +4,7 @@ What changed in each release. The section for a version is also shown in the app
 
 Format: one `## <version>` heading per release, newest first. The release workflow refuses to build a version without a section here. Collect changes under `## Unreleased` and rename it to the version when you release.
 
-## Unreleased
+## 0.1.3 - 2026-12-07
 
 - New Storage module: keep track of where things are, such as parts from an engine teardown. Add shelf units, shelves, boxes and drawers, put one inside another, and describe the contents with text and photos. Each place can have a main photo, shown as a thumbnail in the list, in the place's details and next to "Stored in" on parts. Each place gets a short code (for example `K7M`) to write on the box with a marker. Codes skip characters that are easy to mix up (O/0, I/1, S/5, B/8, Z/2) and are unique in the whole vault.
 - Find a box by its code in the Storage tab or in the search window (⌘K). A slightly misread code, such as `K1M` or `R0-3`, still finds the closest box.
