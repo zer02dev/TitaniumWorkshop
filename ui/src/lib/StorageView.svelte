@@ -1,7 +1,7 @@
 <script lang="ts">
   // Magazyn: drzewo miejsc regionu (regał › półka › pudło) i szukanie po kodzie.
   import { untrack } from "svelte";
-  import { backend, type CodeMatch, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
+  import { backend, isMobile, type CodeMatch, type ObjectBase, type ObjectData, type ObjectPatch } from "./api";
   import Icon from "./Icon.svelte";
   import { getLinkContext } from "./links";
   import { copyText, objectMenu, openMenu } from "./menu.svelte";
@@ -12,6 +12,7 @@
   import { follow, replaceSaved } from "./text";
   import { errorText, t, tn } from "./i18n.svelte";
   import BackBar from "./BackBar.svelte";
+  import CodeScanner from "./CodeScanner.svelte";
   import { layout, onBack } from "./layout.svelte";
 
   let {
@@ -43,6 +44,9 @@
   let expanded = $state(localStorage.getItem("storage.expanded") === "1");
   let query = $state("");
   let matches = $state<CodeMatch[]>([]);
+  // Skaner kodów z podglądem z kamery (tylko telefon).
+  let scanning = $state(false);
+  const searching = $derived(normalizeCode(query).length >= 2);
   let pendingFocus: string | null = null;
   let searchSeq = 0;
 
@@ -244,6 +248,16 @@
           <button class="clear" onclick={() => (query = "")} title={t("Wyczyść")}><Icon name="close" size={12} /></button>
         {/if}
       </label>
+      {#if isMobile}
+        <button
+          class="btn scan"
+          onclick={() => (scanning = true)}
+          title={t("Zeskanuj kod z pudełka aparatem")}
+          aria-label={t("Zeskanuj kod z pudełka aparatem")}
+        >
+          <Icon name="camera" size={15} />
+        </button>
+      {/if}
       <span class="muted small num">{tn(mine.length, "{n} miejsce|{n} miejsca|{n} miejsc")}</span>
       <button class="btn primary new" onclick={() => create(selected?.region === region ? selected : null)}>
         <Icon name="plus" size={14} />
@@ -255,7 +269,7 @@
       <div class="alert small"><Icon name="warning" size={14} /> {error}</div>
     {/if}
 
-    {#if normalizeCode(query).length >= 2}
+    {#if searching}
       <div class="card list">
         <div class="list-head small faint">
           {matches.some((m) => m.exact) ? t("Znaleziony kod") : t("Najbliższe kody")}
@@ -344,6 +358,16 @@
   {/if}
 </div>
 
+{#if scanning}
+  <CodeScanner
+    onclose={() => (scanning = false)}
+    onpick={(m) => {
+      scanning = false;
+      openMatch(m);
+    }}
+  />
+{/if}
+
 <style>
   .storage {
     display: grid;
@@ -429,6 +453,13 @@
 
   .code-search input:focus {
     outline: none;
+  }
+
+  .scan {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 10px;
   }
 
   .clear {

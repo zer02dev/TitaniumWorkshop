@@ -9,7 +9,7 @@
   import { Slice } from "@tiptap/pm/model";
   import { TableKit } from "@tiptap/extension-table";
   import Image from "@tiptap/extension-image";
-  import { backend } from "./api";
+  import { backend, isMobile } from "./api";
   import { Embed } from "./embed";
   import { forgetFile } from "./files";
   import Icon from "./Icon.svelte";
@@ -80,6 +80,7 @@
   let uploading = $state(0);
   let uploadError = $state<string | null>(null);
   let fileInput: HTMLInputElement | undefined = $state();
+  let cameraInput: HTMLInputElement | undefined = $state();
   const canAttach = () => !!links?.attachTarget();
 
   /** Zapis po chwili przerwy w pisaniu: nagłe zamknięcie nie zabierze więcej. */
@@ -545,6 +546,30 @@
           input.value = "";
         }}
       />
+      {#if isMobile}
+        <!-- Na telefonie `capture` otwiera od razu aparat (WebView Tauri obsługuje go przez ACTION_IMAGE_CAPTURE). -->
+        <button
+          type="button"
+          class="tool"
+          title={t("Zrób zdjęcie aparatem")}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => cameraInput?.click()}
+        >
+          <Icon name="camera" size={14} />
+        </button>
+        <input
+          bind:this={cameraInput}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          hidden
+          onchange={(e) => {
+            const input = e.currentTarget as HTMLInputElement;
+            attach(realFiles(input.files));
+            input.value = "";
+          }}
+        />
+      {/if}
     {/if}
     {#if uploading > 0}
       <span class="upload small muted">{t("Zapisywanie zdjęć…")}</span>

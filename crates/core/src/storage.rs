@@ -101,6 +101,35 @@ pub fn code_distance(query: &str, code: &str) -> f32 {
     prev[b.len()]
 }
 
+/// Fragmenty odczytanego tekstu, które mogą być kodem: całe linie, słowa
+/// i sąsiednie słowa razem (gdy OCR rozdzieli „K7 M”). Tylko te o długości
+/// bliskiej kodowi; dłuższe napisy na pudełku nic by nie dopasowały.
+fn code_candidates(lines: &[String]) -> Vec<String> {
+    let fits = |c: &String| (CODE_MIN - 1..=CODE_MAX + 1).contains(&c.chars().count());
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |c: String| {
+        if fits(&c) && !out.contains(&c) {
+            out.push(c);
+        }
+    };
+    for line in lines {
+        push(normalize_code(line));
+        let words: Vec<String> = line.split_whitespace().map(normalize_code).filter(|w| !w.is_empty()).collect();
+        for (i, word) in words.iter().enumerate() {
+            push(word.clone());
+            let mut joined = word.clone();
+            for next in &words[i + 1..] {
+                joined.push_str(next);
+                if joined.chars().count() > CODE_MAX + 1 {
+                    break;
+                }
+                push(joined.clone());
+            }
+        }
+    }
+    out
+}
+
 /// Prosty generator liczb z losowej części ULID (bez dodatkowej zależności).
 fn random_u64() -> u64 {
     (ulid::Ulid::new().random() & u64::MAX as u128) as u64
@@ -118,10 +147,25 @@ impl Vault {
     }
 
     /// Miejsca dopasowane do kodu, od najbliższego. Pusta lista, gdy nic nie
-    /// jest dość blisko. Tej samej funkcji użyje skanowanie pudełek (OCR).
+    /// jest dość blisko.
     pub fn find_code(&self, query: &str, limit: usize) -> Result<Vec<CodeMatch>> {
         let query = normalize_code(query);
         if query.chars().count() < 2 {
+            return Ok(Vec::new());
+        }
+        self.match_codes(&[query], limit)
+    }
+
+    /// Miejsca, których kody widać w tekście odczytanym ze zdjęcia (OCR).
+    /// Na pudełku obok kodu bywa inny napis, a OCR rozbija albo skleja znaki,
+    /// więc sprawdzamy każdą linię, każde słowo i sąsiednie słowa razem.
+    pub fn find_code_in_text(&self, lines: &[String], limit: usize) -> Result<Vec<CodeMatch>> {
+        self.match_codes(&code_candidates(lines), limit)
+    }
+
+    /// Dla każdego miejsca najbliższy z kandydatów, od najbliższego miejsca.
+    fn match_codes(&self, candidates: &[String], limit: usize) -> Result<Vec<CodeMatch>> {
+        if candidates.is_empty() {
             return Ok(Vec::new());
         }
         let mut out: Vec<CodeMatch> = self
@@ -129,11 +173,14 @@ impl Vault {
             .into_iter()
             .filter_map(|obj| {
                 let code = object_code(&obj)?;
-                let distance = code_distance(&query, &code);
+                let (distance, exact) = candidates
+                    .iter()
+                    .map(|c| (code_distance(c, &code), *c == code))
+                    .min_by(|a, b| a.0.total_cmp(&b.0))?;
                 (distance <= MAX_DISTANCE).then(|| {
                     let r = obj.to_ref();
                     CodeMatch {
-                        exact: code == query,
+                        exact,
                         distance,
                         project: r.path.split('/').nth(1).unwrap_or_default().to_string(),
                         code,
@@ -242,6 +289,28 @@ mod tests {
         assert_eq!(vault.find_code("R0-3", 5).unwrap()[0].code, "RD3");
         assert!(vault.find_code("XXXX", 5).unwrap().is_empty());
         assert!(vault.find_code("K", 5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn finds_codes_in_scanned_text() {
+        let vault = example();
+        let lines = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // Kod obok innego napisu, rozbity spacją i z pomyłką OCR.
+        let found = vault.find_code_in_text(&lines(&["Śruby M8 ocynk", "K1 M"]), 5).unwrap();
+        assert_eq!(found[0].code, "K7M", "{found:?}");
+        assert!(!found[0].exact);
+        let found = vault.find_code_in_text(&lines(&["rd3"]), 5).unwrap();
+        assert!(found[0].exact && found[0].code == "RD3", "{found:?}");
+        assert!(vault.find_code_in_text(&lines(&["Pudełko na drobiazgi"]), 5).unwrap().is_empty());
+        assert!(vault.find_code_in_text(&[], 5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn candidates_are_lines_words_and_joined_words() {
+        let c = code_candidates(&["K7 M".to_string(), "uszczelki do drzwi".to_string()]);
+        assert!(c.contains(&"K7M".to_string()) && c.contains(&"K7".to_string()));
+        assert!(c.contains(&"DO".to_string()));
+        assert!(!c.iter().any(|w| w.contains("USZCZELKI")));
     }
 
     #[test]

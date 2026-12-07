@@ -2,6 +2,7 @@ package app.titaniumworkshop.plugin
 
 import android.app.Activity
 import android.content.Context
+import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -9,8 +10,13 @@ import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -26,6 +32,11 @@ class KeyArgs {
 class SaveArgs {
     lateinit var key: String
     lateinit var value: String
+}
+
+@InvokeArg
+class ImageArgs {
+    lateinit var path: String
 }
 
 /**
@@ -68,6 +79,31 @@ class TitaniumPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(KeyArgs::class.java)
         if (!prefs.edit().remove(args.key).commit()) throw IllegalStateException("usuwanie się nie udało")
         JSObject()
+    }
+
+    /**
+     * Tekst ze zdjęcia (kod pudełka). ML Kit z modelem wbudowanym w aplikację,
+     * więc działa bez internetu i bez Usług Google Play. Zwraca linie tekstu.
+     */
+    @Command
+    fun recognizeText(invoke: Invoke) {
+        val image = try {
+            val args = invoke.parseArgs(ImageArgs::class.java)
+            // fromFilePath czyta też obrót z EXIF, więc zdjęcie z aparatu nie leży bokiem.
+            InputImage.fromFilePath(activity, Uri.fromFile(File(args.path)))
+        } catch (e: Exception) {
+            invoke.reject("Nie da się odczytać zdjęcia: ${e.message}")
+            return
+        }
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        recognizer.process(image)
+            .addOnSuccessListener { text ->
+                val lines = JSArray()
+                for (block in text.textBlocks) for (line in block.lines) lines.put(line.text)
+                invoke.resolve(JSObject().put("lines", lines))
+            }
+            .addOnFailureListener { e -> invoke.reject("Rozpoznawanie tekstu się nie udało: ${e.message}") }
+            .addOnCompleteListener { recognizer.close() }
     }
 
     private fun answer(invoke: Invoke, body: () -> JSObject) {

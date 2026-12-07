@@ -815,6 +815,11 @@ export const demoBackend: Backend = {
       .sort((a, b) => a.distance - b.distance || a.code.localeCompare(b.code))
       .slice(0, Math.max(1, limit ?? 10));
   },
+  async scanCode(photo) {
+    // W wersji demo nie ma OCR: „odczytany tekst” to nazwa pliku zdjęcia (np. K7M.jpg).
+    const lines = [photo.name.replace(/\.[^.]+$/, "")];
+    return { lines, matches: await this.findCode(lines[0], 8) };
+  },
   async suggestCode() {
     return randomCode(allCodes());
   },

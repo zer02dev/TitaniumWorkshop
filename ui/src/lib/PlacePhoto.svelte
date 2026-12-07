@@ -1,7 +1,7 @@
 <script lang="ts">
   // Zdjęcie główne miejsca w magazynie (pole `photo`): podgląd, dodanie, zmiana, usunięcie.
   // Plik trafia do `files/` regionu miejsca, tak jak zdjęcia wklejane do treści.
-  import { backend } from "./api";
+  import { backend, isMobile } from "./api";
   import Icon from "./Icon.svelte";
   import { PREVIEW, fileName, forgetFile, openLightbox, smallUrl } from "./files";
   import { errorText, t } from "./i18n.svelte";
@@ -26,6 +26,7 @@
   let error = $state<string | null>(null);
   let over = $state(false);
   let input: HTMLInputElement | undefined = $state();
+  let camera: HTMLInputElement | undefined = $state();
 
   $effect(() => {
     const p = path;
@@ -79,6 +80,20 @@
     el.value = "";
   }}
 />
+{#if isMobile}
+  <input
+    bind:this={camera}
+    type="file"
+    accept="image/*"
+    capture="environment"
+    hidden
+    onchange={(e) => {
+      const el = e.currentTarget as HTMLInputElement;
+      upload(el.files?.[0]);
+      el.value = "";
+    }}
+  />
+{/if}
 
 {#if path}
   <div
@@ -104,10 +119,25 @@
       <button class="btn small-btn" disabled={busy} onclick={() => input?.click()}>
         <Icon name="image" size={13} /> {busy ? t("Zapisywanie…") : t("Zmień")}
       </button>
+      {#if isMobile}
+        <button class="btn small-btn" disabled={busy} onclick={() => camera?.click()} title={t("Zrób zdjęcie aparatem")}>
+          <Icon name="camera" size={13} />
+        </button>
+      {/if}
       <button class="btn small-btn" disabled={busy} onclick={() => onchange(null)} title={t("Usuń zdjęcie z miejsca")}>
         <Icon name="close" size={13} />
       </button>
     </div>
+  </div>
+{:else if isMobile}
+  <!-- Na telefonie nie ma przeciągania: dwa przyciski, aparat albo galeria. -->
+  <div class="empty mobile">
+    <button class="btn" disabled={busy} onclick={() => camera?.click()}>
+      <Icon name="camera" size={15} /> {busy ? t("Zapisywanie…") : t("Zrób zdjęcie")}
+    </button>
+    <button class="btn" disabled={busy} onclick={() => input?.click()}>
+      <Icon name="image" size={15} /> {t("Z galerii")}
+    </button>
   </div>
 {:else}
   <button
@@ -200,6 +230,18 @@
     border-radius: 8px;
     background: var(--surface);
     color: var(--muted);
+  }
+
+  .empty.mobile {
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .empty.mobile .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .empty:hover:not(:disabled) {
