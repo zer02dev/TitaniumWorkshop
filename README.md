@@ -46,6 +46,8 @@ The app checks for a new version at startup and asks before installing it. Updat
 
 To sync between computers, [install the server](deploy/README.md#quick-install) on an always-on Linux machine.
 
+**Android** (early preview, not in releases yet): the phone app syncs with your server like a laptop does, over your home network or your own VPN. On a phone, vaults live in the app's private storage, so a vault that isn't linked to a server is deleted when you uninstall the app and no backup includes it.
+
 ## Why
 
 Whether you are building a car, renovating a kitchen or planning a trip, the details quickly end up all over the place. Notes are scattered, costs live in a spreadsheet, the reasons behind decisions get lost, and the tool owns your data.
@@ -156,6 +158,26 @@ npm run tauri dev
 On first launch the app asks for a name and a location for your vault, the folder that holds your data. iCloud Drive is suggested when it is available. The app remembers your vaults, so you can switch between them or add another one from the sidebar.
 
 To explore the app with sample data, choose "Open existing vault" and pick `examples/vault`. It contains one example project, an E36 turbo build with tasks, plans, parts, log entries, specs and a budget. The Rust tests use the same folder as a fixture, so restore it with `git checkout examples/vault` after experimenting.
+
+### Run on Android
+
+You need, in addition to the above: JDK 17 or newer, the Android SDK (`platform-tools`, `platforms;android-37.0`, `build-tools;37.0.0`) and NDK r29, and the Rust targets from `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`. Android Studio is optional: on macOS, `brew install --cask android-commandlinetools` and `sdkmanager` are enough. Point Tauri at them:
+
+```bash
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+export NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865
+```
+
+Turn on USB debugging on the phone (Settings → About phone → tap the build number 7 times, then Developer options → USB debugging), connect it and allow the computer. Then build and install a debug APK:
+
+```bash
+npm run tauri android build -- --debug --apk --target aarch64
+adb install -r app/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+```
+
+Update *Android System WebView* in the Play Store first: the app's interface runs in it. To pair, open Server → Add device in the desktop app and scan the QR code from the phone's sync screen.
+
+A debug build and a release build are signed with different keys, so Android won't install one over the other. Switching between them means uninstalling the app, which deletes its local data, including vaults that haven't synced to the server yet. The Android project lives in `app/gen/android` (app ID `app.titaniumworkshop`, version code `major×10000 + minor×100 + patch`).
 
 ### Other commands
 

@@ -47,8 +47,17 @@
   box-sizing: border-box;
 }
 
+/* Na telefonie aplikacja sięga pod pasek stanu i pasek nawigacji systemu,
+   więc treść odsuwamy od nich. Na komputerze te odstępy są zerowe. */
 body {
+  box-sizing: border-box;
+  height: 100vh;
   margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+#app {
+  height: 100%;
 }
 
 button,

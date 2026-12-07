@@ -1,8 +1,10 @@
 # Rust
 /target/
 
-# Tauri (generowane)
-/app/gen/
+# Tauri (generowane). Projekt Androida jest w repozytorium, bo ma nasze zmiany
+# (manifest, versionCode, podpis); jego pliki budowania ignoruje gen/android/.gitignore.
+/app/gen/*
+!/app/gen/android/
 
 # Front
 /node_modules/

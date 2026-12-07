@@ -108,7 +108,8 @@ export interface SyncBackend {
   pair(code: string, name: string): Promise<void>;
   forgetServer(): Promise<void>;
   vaults(): Promise<ServerVault[]>;
-  createCode(role: Role, vaults: string[]): Promise<{ code: string; expires_ms: number }>;
+  /** `qr`: ten sam kod jako obraz SVG z kodem QR. */
+  createCode(role: Role, vaults: string[]): Promise<{ code: string; expires_ms: number; qr: string }>;
   link(root: string): Promise<void>;
   unlink(root: string): Promise<void>;
   reconnect(root: string): Promise<void>;

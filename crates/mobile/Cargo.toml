@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-titanium"
+description = "TitaniumWorkshop: funkcje telefonu (bezpieczny magazyn tokenu)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+links = "tauri-plugin-titanium"
+
+[dependencies]
+tauri = { version = "2" }
+serde.workspace = true
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

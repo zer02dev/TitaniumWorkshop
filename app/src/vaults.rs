@@ -149,6 +149,7 @@ pub fn icloud_dirs() -> Vec<(String, String)> {
 }
 
 /// Domyślne miejsce na nowy vault: iCloud Drive (jeśli jest), potem Dokumenty.
+#[cfg(desktop)]
 pub fn default_location() -> Option<String> {
     let home = home_dir()?;
     let candidates = [
@@ -160,6 +161,16 @@ pub fn default_location() -> Option<String> {
         .into_iter()
         .find(|p| p.is_dir())
         .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Folder na vaulty w prywatnej pamięci aplikacji na telefonie. Inne
+/// aplikacje go nie widzą, a odinstalowanie aplikacji go usuwa.
+#[cfg(mobile)]
+pub fn mobile_location(app: &tauri::AppHandle) -> Option<String> {
+    use tauri::Manager;
+    let dir = app.path().app_data_dir().ok()?.join("vaults");
+    fs::create_dir_all(&dir).ok()?;
+    Some(dir.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

@@ -2,6 +2,11 @@
 import type { Conflict, ConflictDetails, SyncBackend, SyncOverview, SyncStatus } from "./sync";
 
 const VAULT = "01DEMOVAULT000000000000000";
+/** Zastępczy obrazek: prawdziwy kod QR robi Rust w aplikacji. */
+const DEMO_QR =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 24 24"><rect width="24" height="24" fill="#fff"/>' +
+  '<path d="M2 2h7v7H2zM15 2h7v7h-7zM2 15h7v7H2z" fill="none" stroke="#000" stroke-width="2"/>' +
+  '<path d="M12 12h2v2h-2zM16 16h3v3h-3zM12 18h2v2h-2z"/></svg>';
 
 let overview: SyncOverview = { server: null, linked: false, blocked_by: null, status: null, download: null };
 let questions = 0;
@@ -82,7 +87,11 @@ export const demoSync: SyncBackend = {
     changed();
   },
   vaults: async () => [{ id: VAULT, name: "Warsztat", files: 128, bytes: 48_000_000, history_bytes: 61_000_000, created_ms: Date.now() - 324_000_000 }],
-  createCode: async () => ({ code: "titanium://serwer.test:8443/#demo.demo.demo", expires_ms: Date.now() + 600_000 }),
+  createCode: async () => ({
+    code: "titanium://serwer.test:8443/#demo.demo.demo",
+    expires_ms: Date.now() + 600_000,
+    qr: DEMO_QR,
+  }),
   link: async (root) => ask(root),
   async unlink() {
     overview = { ...overview, linked: false, status: null };

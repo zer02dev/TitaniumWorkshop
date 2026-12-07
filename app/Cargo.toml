@@ -22,8 +22,18 @@ titanium-core = { path = "../crates/core" }
 titanium-client = { path = "../crates/client" }
 titanium-mcp = { path = "../crates/mcp" }
 titanium-sync = { path = "../crates/sync" }
+tauri-plugin-titanium = { path = "../crates/mobile" }
 notify-debouncer-mini = "0.8"
 tauri-plugin-dialog = "2"
+# Kod parowania jako QR w oknie dodawania urządzenia.
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+
+# Tylko komputer: aktualizacje przez updater Tauri i systemowy magazyn haseł.
+# Na telefonie aktualizacje robi Obtainium, a token trzyma Android Keystore.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 keyring = "4.2.0"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"

@@ -41,3 +41,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Rust tests
         run: cargo test --locked --workspace
+
+      # Kod tylko dla komputera (updater, magazyn haseł, MCP) nie może zepsuć
+      # aplikacji na Androida. Runner ma NDK, więc wystarczy cargo check.
+      - name: Check the Android build
+        run: |
+          rustup target add aarch64-linux-android
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$bin/aarch64-linux-android29-clang"
+          export AR_aarch64_linux_android="$bin/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          cargo check --locked -p titanium-workshop --target aarch64-linux-android

@@ -135,6 +135,13 @@ fn reveal(state: State<'_, AppState>, target: String) -> CmdResult<()> {
     reveal_in_file_manager(&path).map_err(|e| format!("Nie udało się otworzyć folderu: {e}"))
 }
 
+/// Telefon nie ma menedżera plików, który dałoby się tak otworzyć.
+#[cfg(mobile)]
+fn reveal_in_file_manager(_: &std::path::Path) -> std::io::Result<()> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "niedostępne na telefonie"))
+}
+
+#[cfg(desktop)]
 fn reveal_in_file_manager(path: &std::path::Path) -> std::io::Result<()> {
     use std::process::Command;
     #[cfg(target_os = "macos")]
@@ -159,6 +166,13 @@ fn reveal_in_file_manager(path: &std::path::Path) -> std::io::Result<()> {
 }
 
 /// Pokazuje plik w Finderze / Eksploratorze. Na Linuksie otwiera jego folder.
+#[cfg(mobile)]
+fn select_in_file_manager(path: &std::path::Path) -> std::io::Result<()> {
+    reveal_in_file_manager(path)
+}
+
+/// Pokazuje plik w Finderze / Eksploratorze. Na Linuksie otwiera jego folder.
+#[cfg(desktop)]
 fn select_in_file_manager(path: &std::path::Path) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
     return std::process::Command::new("open").arg("-R").arg(path).spawn().map(|_| ());
@@ -238,9 +252,16 @@ fn forget_vault(state: State<'_, AppState>, path: String) -> CmdResult<()> {
     state.vaults.forget(&path).map_err(|e| e.to_string())
 }
 
+/// Na telefonie jedyne miejsce na vaulty: prywatna pamięć aplikacji.
 #[tauri::command]
-fn default_vault_location() -> Option<String> {
-    vaults::default_location()
+fn default_vault_location(app: AppHandle) -> Option<String> {
+    #[cfg(mobile)]
+    return vaults::mobile_location(&app);
+    #[cfg(desktop)]
+    {
+        let _ = app;
+        vaults::default_location()
+    }
 }
 
 /// Foldery w iCloud Drive: `{ path, name }`, gdzie `name` to nazwa w iCloud Drive
@@ -698,12 +719,16 @@ pub fn run() {
             closing::request(app);
         }
     });
+    // Aktualizacje z GitHub Releases. Interfejs pyta przed instalacją
+    // i najpierw zapisuje otwarte edytory. Telefon aktualizuje Obtainium.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init());
+    // Skaner kodu parowania z ekranu komputera.
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
     builder
         .plugin(tauri_plugin_dialog::init())
-        // Aktualizacje z GitHub Releases. Interfejs pyta przed instalacją
-        // i najpierw zapisuje otwarte edytory.
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_titanium::init())
         .manage(closing::Closing::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

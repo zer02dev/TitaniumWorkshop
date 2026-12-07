@@ -4,7 +4,6 @@
 //! Token nigdy nie trafia do interfejsu.
 
 use crate::{vaults, CmdResult};
-use keyring::v1::{Entry, Error};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -19,62 +18,81 @@ use titanium_sync::SyncPath;
 /// działa bez niej.
 pub struct Sync(Result<Arc<Agent>, String>);
 
-struct Desktop {
+struct AppHost {
     app: AppHandle,
-    tokens: Tokens,
+    #[cfg(desktop)]
+    tokens: keychain::Tokens,
 }
 
 /// Wpisy w magazynie haseł systemu pod jedną nazwą usługi.
-struct Tokens {
-    service: String,
-}
-
-impl Tokens {
-    fn entry(&self, key: &str) -> Result<Entry, String> {
-        Entry::new(&self.service, key).map_err(unavailable)
+#[cfg(desktop)]
+mod keychain {
+    use keyring::v1::{Entry, Error};
+    
+    pub(super) struct Tokens {
+        pub(super) service: String,
     }
 
-    fn save(&self, key: &str, token: &str) -> Result<(), String> {
-        self.entry(key)?.set_password(token).map_err(unavailable)
-    }
+    impl Tokens {
+        fn entry(&self, key: &str) -> Result<Entry, String> {
+            Entry::new(&self.service, key).map_err(unavailable)
+        }
 
-    fn load(&self, key: &str) -> Result<Option<String>, String> {
-        match self.entry(key)?.get_password() {
-            Ok(token) => Ok(Some(token)),
-            Err(Error::NoEntry) => Ok(None),
-            Err(e) => Err(unavailable(e)),
+        pub(super) fn save(&self, key: &str, token: &str) -> Result<(), String> {
+            self.entry(key)?.set_password(token).map_err(unavailable)
+        }
+
+        pub(super) fn load(&self, key: &str) -> Result<Option<String>, String> {
+            match self.entry(key)?.get_password() {
+                Ok(token) => Ok(Some(token)),
+                Err(Error::NoEntry) => Ok(None),
+                Err(e) => Err(unavailable(e)),
+            }
+        }
+
+        pub(super) fn delete(&self, key: &str) -> Result<(), String> {
+            match self.entry(key)?.delete_credential() {
+                Ok(()) | Err(Error::NoEntry) => Ok(()),
+                Err(e) => Err(unavailable(e)),
+            }
         }
     }
 
-    fn delete(&self, key: &str) -> Result<(), String> {
-        match self.entry(key)?.delete_credential() {
-            Ok(()) | Err(Error::NoEntry) => Ok(()),
-            Err(e) => Err(unavailable(e)),
-        }
+    /// Opis błędu bez treści wpisu, którą niektóre błędy mają w środku.
+    fn unavailable(e: Error) -> String {
+        let reason = match e {
+            Error::NoStorageAccess(e) | Error::PlatformFailure(e) => format!(": {e}"),
+            Error::NoDefaultStore => ": brak magazynu haseł w systemie".into(),
+            _ => String::new(),
+        };
+        format!("Systemowy magazyn haseł jest niedostępny{reason}. Token nie zostanie zapisany w zwykłym pliku.")
     }
 }
 
-/// Opis błędu bez treści wpisu, którą niektóre błędy mają w środku.
-fn unavailable(e: Error) -> String {
-    let reason = match e {
-        Error::NoStorageAccess(e) | Error::PlatformFailure(e) => format!(": {e}"),
-        Error::NoDefaultStore => ": brak magazynu haseł w systemie".into(),
-        _ => String::new(),
-    };
-    format!("Systemowy magazyn haseł jest niedostępny{reason}. Token nie zostanie zapisany w zwykłym pliku.")
+impl AppHost {
+    #[cfg(desktop)]
+    fn tokens(&self) -> &keychain::Tokens {
+        &self.tokens
+    }
+
+    /// Android Keystore przez wtyczkę w Kotlinie.
+    #[cfg(target_os = "android")]
+    fn tokens(&self) -> tauri::State<'_, tauri_plugin_titanium::Tokens<tauri::Wry>> {
+        self.app.state()
+    }
 }
 
-impl Host for Desktop {
+impl Host for AppHost {
     fn save_token(&self, key: &str, token: &str) -> Result<(), String> {
-        self.tokens.save(key, token)
+        self.tokens().save(key, token)
     }
 
     fn load_token(&self, key: &str) -> Result<Option<String>, String> {
-        self.tokens.load(key)
+        self.tokens().load(key)
     }
 
     fn delete_token(&self, key: &str) -> Result<(), String> {
-        self.tokens.delete(key)
+        self.tokens().delete(key)
     }
 
     fn synced_by(&self, root: &Path) -> Option<String> {
@@ -98,8 +116,11 @@ fn synced_by(root: &Path) -> Option<String> {
 impl Sync {
     pub fn new(app: &AppHandle, files: Arc<Mutex<()>>) -> Self {
         let agent = app.path().app_local_data_dir().map_err(|e| e.to_string()).and_then(|dir| {
-            let tokens = Tokens { service: app.config().identifier.clone() };
-            let host = Desktop { app: app.clone(), tokens };
+            let host = AppHost {
+                app: app.clone(),
+                #[cfg(desktop)]
+                tokens: keychain::Tokens { service: app.config().identifier.clone() },
+            };
             Agent::new(dir.join("sync"), Box::new(host), files)
         });
         Self(agent.map(Arc::new))
@@ -161,12 +182,22 @@ pub async fn sync_vaults(sync: State<'_, Sync>) -> CmdResult<Vec<VaultInfo>> {
 pub struct NewCode {
     code: String,
     expires_ms: i64,
+    /// Ten sam kod jako obraz SVG z kodem QR, do zeskanowania telefonem.
+    qr: String,
 }
 
 #[tauri::command]
 pub async fn sync_create_code(sync: State<'_, Sync>, role: Role, vaults: Vec<String>) -> CmdResult<NewCode> {
     let (code, expires_ms) = run(&sync, move |a| a.create_code(role, vaults)).await?;
-    Ok(NewCode { code, expires_ms })
+    let qr = qr_svg(&code)?;
+    Ok(NewCode { code, expires_ms, qr })
+}
+
+/// Kod QR powstaje na miejscu: sekret nie trafia do żadnej usługi.
+fn qr_svg(text: &str) -> CmdResult<String> {
+    use qrcode::render::svg;
+    let code = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::M).map_err(|e| e.to_string())?;
+    Ok(code.render::<svg::Color<'_>>().quiet_zone(true).min_dimensions(240, 240).build())
 }
 
 #[tauri::command]
@@ -300,10 +331,19 @@ pub async fn restore_version(
 
 #[cfg(test)]
 mod tests {
-    use super::Tokens;
+    #[test]
+    fn pairing_code_fits_in_a_qr_code() {
+        let code = format!("titanium://192.168.100.200:8443/#{}.{}.{}", "f".repeat(64), "A".repeat(26), "s".repeat(43));
+        let svg = super::qr_svg(&code).unwrap();
+        assert!(svg.starts_with("<?xml") && svg.contains("<svg"));
+    }
+
+    #[cfg(desktop)]
+    use super::keychain::Tokens;
 
     /// Używa prawdziwego magazynu haseł, więc uruchamiamy go ręcznie:
     /// `cargo test -p titanium-workshop -- --ignored system_password_store`
+    #[cfg(desktop)]
     #[test]
     #[ignore = "zapisuje i usuwa testowy wpis w magazynie haseł systemu"]
     fn system_password_store_saves_and_deletes_tokens() {
