@@ -30,6 +30,8 @@
   /** Wynik ostatniego skanu z przycisku albo ostatni automatyczny z wynikami. */
   let result = $state<CodeScan | null>(null);
   let closed = false;
+  /** „Skanuj” naciśnięte w trakcie skanu automatycznego: pokaż jego wynik. */
+  let manualPending = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   $effect(() => onBack(onclose));
@@ -92,7 +94,7 @@
   async function scan(auto: boolean) {
     if (closed || !ready) return;
     if (busy) {
-      if (auto) schedule();
+      if (!auto) manualPending = true;
       return;
     }
     busy = true;
@@ -115,7 +117,10 @@
       if (!auto) error = errorText(e);
     } finally {
       busy = false;
-      schedule();
+      if (manualPending) {
+        manualPending = false;
+        scan(false);
+      } else schedule();
     }
   }
 </script>

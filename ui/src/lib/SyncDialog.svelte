@@ -2,6 +2,7 @@
   // Synchronizacja: parowanie, otwarty vault, pytania i pobieranie vaultów.
   import { backend, isMobile, type VaultSummary } from "./api";
   import Icon from "./Icon.svelte";
+  import { onBack } from "./layout.svelte";
   import { settle } from "./saves.svelte";
   import { size } from "./server";
   import { filesWord, syncLabel, type ServerVault, type SyncOverview } from "./sync";
@@ -67,7 +68,22 @@
       let allowed = await scanner.checkPermissions();
       if (allowed !== "granted") allowed = await scanner.requestPermissions();
       if (allowed !== "granted") throw new Error(t("Bez dostępu do aparatu nie da się zeskanować kodu. Możesz go też wkleić."));
-      const found = await scanner.scan({ formats: [scanner.Format.QRCode] });
+      // Przycisk wstecz Androida zamyka skaner i wyłącza aparat (bez tego
+      // chował aplikację w tle z włączoną kamerą).
+      let cancelled = false;
+      const release = onBack(() => {
+        cancelled = true;
+        scanner.cancel();
+      });
+      let found;
+      try {
+        found = await scanner.scan({ formats: [scanner.Format.QRCode] });
+      } catch (e) {
+        if (cancelled) return;
+        throw e;
+      } finally {
+        release();
+      }
       if (!found.content.startsWith("titanium://")) throw new Error(t("To nie jest kod parowania TitaniumWorkshop."));
       code = found.content;
     });
