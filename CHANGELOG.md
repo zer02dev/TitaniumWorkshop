@@ -9,6 +9,7 @@ Format: one `## <version>` heading per release, newest first. The release workfl
 - Android: the app no longer closes when you open the QR code scanner to pair the phone. This affected the APK from the 0.1.4 release (the box-code scanner was affected the same way).
 - Android: the phone's back button closes the QR code scanner and the box-code scanner and turns the camera off. Before, it sent the app to the background with the camera still on.
 - Android: the box-code scanner reads each frame faster, and tapping Scan while it is already scanning shows the result of the next scan instead of doing nothing.
+- Server → Devices now lists only connected devices. A device you disconnect disappears from the list right away; the server's events still show its name.
 
 ## 0.1.4 - 2026-12-07
 

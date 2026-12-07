@@ -696,7 +696,6 @@ export const en = {
   "to urządzenie": "this device",
   "Zmień…": "Change…",
   "Odłącz…": "Disconnect…",
-  "Odłączone {time}": "Disconnected {time}",
   "brak vaultów": "no vaults",
   "Ostatnie połączenie: {time}": "Last connected: {time}",
   "Nazwa urządzenia": "Device name",

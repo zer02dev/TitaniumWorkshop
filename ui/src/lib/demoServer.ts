@@ -8,7 +8,7 @@ const start = Date.now();
 let devices: ServerDevice[] = [
   { id: "d1", name: "My computer", role: "admin", vaults: [], created_ms: start - 90 * HOUR, last_seen_ms: start, revoked_ms: null },
   { id: "d2", name: "Garage laptop", role: "member", vaults: [VAULT], created_ms: start - 50 * HOUR, last_seen_ms: start - 5 * HOUR, revoked_ms: null },
-  { id: "d3", name: "Stary laptop", role: "member", vaults: [], created_ms: start - 80 * HOUR, last_seen_ms: start - 60 * HOUR, revoked_ms: start - 55 * HOUR },
+  { id: "d3", name: "Old laptop", role: "member", vaults: [], created_ms: start - 80 * HOUR, last_seen_ms: start - 60 * HOUR, revoked_ms: start - 55 * HOUR },
 ];
 
 const texts = new Map<number, string>();
