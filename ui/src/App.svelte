@@ -1300,7 +1300,7 @@
   .shell {
     display: grid;
     grid-template-columns: 248px 1fr;
-    height: 100vh;
+    height: 100%;
   }
 
   /* Pasek boczny */
@@ -1669,7 +1669,7 @@
   }
 
   .setup-page {
-    height: 100vh;
+    height: 100%;
     overflow: auto;
   }
 
