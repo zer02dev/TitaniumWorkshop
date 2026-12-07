@@ -185,7 +185,9 @@
     return days > 0 ? `${days} d ${hours} h` : hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
   }
 
+  // Pełna lista zostaje do nazw w historii; na liście urządzeń tylko podłączone.
   const deviceName = (id: string) => devices?.find((d) => d.id === id)?.name ?? id;
+  const connected = $derived(devices?.filter((d) => d.revoked_ms === null) ?? []);
 
   function eventDetail(e: ServerEvent): string {
     if (e.kind === "device_revoked") return deviceName(e.detail);
@@ -276,13 +278,13 @@
           {/if}
           <div><button class="btn" onclick={onsync}>{t("Synchronizacja…")}</button></div>
         {:else if tab === "devices"}
-          {#each devices ?? [] as d (d.id)}
+          {#each connected as d (d.id)}
             <div class="entry">
               <div class="row">
                 <strong>{d.name}</strong>
                 {#if d.id === me}<span class="tag">{t("to urządzenie")}</span>{/if}
                 <span class="spacer"></span>
-                {#if d.revoked_ms === null && editing !== d.id && revoking !== d.id}
+                {#if editing !== d.id && revoking !== d.id}
                   <button class="btn" disabled={busy} onclick={() => edit(d)}>{t("Zmień…")}</button>
                   {#if d.id !== me}
                     <button class="btn" disabled={busy} onclick={() => ((editing = null), (revoking = d.id))}>{t("Odłącz…")}</button>
@@ -290,12 +292,8 @@
                 {/if}
               </div>
               <span class="small muted">
-                {#if d.revoked_ms !== null}
-                  {t("Odłączone {time}", { time: dateTime(d.revoked_ms) })}
-                {:else}
-                  {roleName(d.role)}{d.role === "member" ? `: ${d.vaults.map(vaultName).join(", ") || t("brak vaultów")}` : ""}.
-                  {t("Ostatnie połączenie: {time}", { time: dateTime(d.last_seen_ms) })}
-                {/if}
+                {roleName(d.role)}{d.role === "member" ? `: ${d.vaults.map(vaultName).join(", ") || t("brak vaultów")}` : ""}.
+                {t("Ostatnie połączenie: {time}", { time: dateTime(d.last_seen_ms) })}
               </span>
               {#if editing === d.id}
                 <input class="input" bind:value={name} maxlength="60" aria-label={t("Nazwa urządzenia")} />
