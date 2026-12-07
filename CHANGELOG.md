@@ -4,7 +4,7 @@ What changed in each release. The section for a version is also shown in the app
 
 Format: one `## <version>` heading per release, newest first. The release workflow refuses to build a version without a section here. Collect changes under `## Unreleased` and rename it to the version when you release.
 
-## Unreleased
+## 0.1.5 - 2026-12-08
 
 - Android: the app no longer closes when you open the QR code scanner to pair the phone. This affected the APK from the 0.1.4 release (the box-code scanner was affected the same way).
 - Android: the phone's back button closes the QR code scanner and the box-code scanner and turns the camera off. Before, it sent the app to the background with the camera still on.
