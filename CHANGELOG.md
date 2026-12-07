@@ -4,7 +4,7 @@ What changed in each release. The section for a version is also shown in the app
 
 Format: one `## <version>` heading per release, newest first. The release workflow refuses to build a version without a section here. Collect changes under `## Unreleased` and rename it to the version when you release.
 
-## Unreleased
+## 0.1.4 - 2026-12-07
 
 - New Android app (early preview): the same app on your phone, with full sync to your own server. It is in every release as `TitaniumWorkshop_<version>_android.apk`, for Android 10 or newer (arm64), and new versions install over the old one. To get updates automatically, add the app in Obtainium with the source `github.com/zer02dev/TitaniumWorkshop` (see Download in the README). Pair the phone by scanning the QR code shown on your computer in Server → Add device. You can still paste the code by hand. The phone reaches the server over your home network or your own VPN, the same way a laptop does.
 - On a phone, vaults live in the app's private storage. A vault that isn't linked to a server is deleted when you uninstall the app, and no backup includes it.
