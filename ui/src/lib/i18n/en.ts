@@ -1024,4 +1024,5 @@ export const en = {
   "Ten kod ma kilka miejsc": "Several places have this code",
   "Zapisuj, gdzie leżą rzeczy: regały, półki i pudła. Każde miejsce dostaje krótki kod do napisania markerem.": "Keep track of where things are: shelves, racks and boxes. Each place gets a short code to write on it with a marker.",
   "Miejsce w magazynie": "Storage place",
+  "Ukryj zdemontowane": "Hide removed",
 } as const satisfies Record<string, string>;

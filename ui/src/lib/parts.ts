@@ -41,6 +41,9 @@ export function partStatusLabel(key: string | null): string {
 export const SPENT: ReadonlySet<PartStatus> = new Set(["zamowiona", "dostarczona", "zamontowana"]);
 /** Statusy poza budżetem budowy (zwrócone, na sprzedaż, zdjęte z auta i odłożone). */
 export const OUT: ReadonlySet<PartStatus> = new Set(["zwrot", "do-sprzedazy", "zdemontowana"]);
+/** Części, które odchodzą z projektu: na liście są przekreślone. Zdemontowana
+ *  część nadal jest nasza (leży w magazynie), więc nie jest przekreślona. */
+export const GONE: ReadonlySet<PartStatus> = new Set(["zwrot", "do-sprzedazy"]);
 
 const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 

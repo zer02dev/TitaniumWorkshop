@@ -6,7 +6,7 @@
   import { baseOf, saveObject, trash } from "./saves.svelte";
   import PartDetail from "./PartDetail.svelte";
   import {
-    OUT,
+    GONE,
     PART_STATUSES,
     fieldStr,
     partStatus,
@@ -41,6 +41,8 @@
   let error = $state<string | null>(null);
   let view = $state<ViewMode>((localStorage.getItem("parts.view") as ViewMode) ?? "table");
   let filter = $state<PartStatus | "all">("all");
+  /** Ukrywa części zdjęte z auta i odłożone (status `zdemontowana`). Ustawienie tego komputera. */
+  let hideRemoved = $state(localStorage.getItem("parts.hideRemoved") === "1");
   let selectedPath = $state<string | null>(null);
   let focusNew = $state(false);
   let expanded = $state(localStorage.getItem("parts.expanded") === "1");
@@ -57,7 +59,9 @@
       (a, b) => order(partStatus(a)) - order(partStatus(b)) || compareText(a.title, b.title),
     ),
   );
-  const visible = $derived(filter === "all" ? sorted : sorted.filter((p) => partStatus(p) === filter));
+  const shown = $derived(hideRemoved ? sorted.filter((p) => partStatus(p) !== "zdemontowana") : sorted);
+  const visible = $derived(filter === "all" ? shown : shown.filter((p) => partStatus(p) === filter));
+  const statuses = $derived(hideRemoved ? PART_STATUSES.filter((s) => s.key !== "zdemontowana") : PART_STATUSES);
   const sums = $derived(totals(parts));
   const counts = $derived(
     Object.fromEntries(PART_STATUSES.map((s) => [s.key, parts.filter((p) => partStatus(p) === s.key).length])),
@@ -69,6 +73,11 @@
 
   $effect(() => {
     localStorage.setItem("parts.expanded", expanded ? "1" : "0");
+  });
+
+  $effect(() => {
+    localStorage.setItem("parts.hideRemoved", hideRemoved ? "1" : "0");
+    if (hideRemoved && filter === "zdemontowana") untrack(() => (filter = "all"));
   });
 
   let lastRegion = "";
@@ -220,6 +229,12 @@
         </button>
       </div>
       <span class="muted small num">{tn(parts.length, "{n} część|{n} części|{n} części")}</span>
+      {#if counts.zdemontowana > 0 || hideRemoved}
+        <label class="toggle small muted">
+          <input type="checkbox" bind:checked={hideRemoved} />
+          {t("Ukryj zdemontowane")} <span class="num faint">{counts.zdemontowana}</span>
+        </label>
+      {/if}
       <button class="btn primary new" onclick={() => create()}>
         <Icon name="plus" size={14} /> {t("Nowa część")}
       </button>
@@ -256,9 +271,9 @@
     {:else if view === "table"}
       <div class="filters">
         <button class="chip" class:active={filter === "all"} onclick={() => (filter = "all")}>
-          {t("Wszystkie")} <span class="num">{parts.length}</span>
+          {t("Wszystkie")} <span class="num">{shown.length}</span>
         </button>
-        {#each PART_STATUSES as s (s.key)}
+        {#each statuses as s (s.key)}
           {#if counts[s.key] > 0 || filter === s.key}
             <button class="chip" class:active={filter === s.key} onclick={() => (filter = s.key)}>
               <span class="status-dot {s.key}"></span>
@@ -286,7 +301,7 @@
           <div
             class="row"
             class:selected={p.path === selectedPath}
-            class:out={OUT.has(st)}
+            class:out={GONE.has(st)}
             role="button"
             tabindex="0"
             onclick={() => open(p)}
@@ -328,8 +343,8 @@
         {/each}
       </div>
     {:else}
-      <div class="board">
-        {#each PART_STATUSES as s (s.key)}
+      <div class="board" style:--cols={statuses.length}>
+        {#each statuses as s (s.key)}
           {@const col = sorted.filter((p) => partStatus(p) === s.key)}
           <section
             class="column"
@@ -530,6 +545,14 @@
     color: #8a5a14;
   }
 
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+  }
+
   /* Filtry */
 
   .filters {
@@ -703,7 +726,7 @@
 
   .board {
     display: grid;
-    grid-template-columns: repeat(6, minmax(150px, 1fr));
+    grid-template-columns: repeat(var(--cols, 6), minmax(150px, 1fr));
     gap: 10px;
     overflow-x: auto;
     padding-bottom: 4px;
