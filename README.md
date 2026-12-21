@@ -36,7 +36,7 @@
 
 ## Download
 
-Installers for macOS (Apple Silicon and Intel), Windows and Linux are on the [Releases](https://github.com/zer02dev/TitaniumWorkshop/releases) page. They are not signed with a paid certificate, so the system warns you the first time:
+Installers for macOS (Apple Silicon and Intel), Windows (64-bit and 32-bit) and Linux are on the [Releases](https://github.com/zer02dev/TitaniumWorkshop/releases) page. They are not signed with a paid certificate, so the system warns you the first time:
 
 - **macOS:** open the app once, then go to *System Settings → Privacy & Security* and click *Open Anyway*. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/TitaniumWorkshop.app`.
 - **Windows:** if SmartScreen appears, click *More info → Run anyway*.

@@ -89,6 +89,10 @@ jobs:
           - os: windows-latest
             args: ""
             rust_targets: ""
+          # 32-bitowy Windows 10 (np. tablety z 32-bitowym UEFI).
+          - os: windows-latest
+            args: --target i686-pc-windows-msvc
+            rust_targets: i686-pc-windows-msvc
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -230,7 +234,7 @@ jobs:
           [ -n "$asset" ] || { echo "Brak latest.json w szkicu" >&2; exit 1; }
           gh api -H "Accept: application/octet-stream" \
             "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$RUNNER_TEMP/latest.json"
-          missing=$(jq -r '["darwin-aarch64","darwin-x86_64","linux-x86_64","windows-x86_64"]
+          missing=$(jq -r '["darwin-aarch64","darwin-x86_64","linux-x86_64","windows-x86_64","windows-i686"]
             - (.platforms | keys) | join(" ")' "$RUNNER_TEMP/latest.json")
           [ -z "$missing" ] || { echo "latest.json bez platform: $missing" >&2; exit 1; }
 

@@ -8,7 +8,8 @@ If you already have the app, it offers this update a few seconds after it starts
 |---|---|
 | macOS, Apple Silicon (M1 and newer) | `…_aarch64.dmg` |
 | macOS, Intel | `…_x64.dmg` |
-| Windows | `…_x64-setup.exe` (or the `.msi`) |
+| Windows, 64-bit | `…_x64-setup.exe` (or the `.msi`) |
+| Windows 10, 32-bit | `…_x86-setup.exe` (or the `.msi`) |
 | Linux | `.AppImage` (updates automatically), `.deb` or `.rpm` |
 | Android 10 or newer (arm64), early preview | `…_android.apk` |
 
