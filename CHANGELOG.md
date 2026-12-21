@@ -4,6 +4,10 @@ What changed in each release. The section for a version is also shown in the app
 
 Format: one `## <version>` heading per release, newest first. The release workflow refuses to build a version without a section here. Collect changes under `## Unreleased` and rename it to the version when you release.
 
+## 0.1.6 - 2026-12-21
+
+- Windows: there is now an installer for 32-bit Windows 10, `TitaniumWorkshop_<version>_x86-setup.exe`, for older tablets and laptops that can't run the 64-bit version. If your Windows is 64-bit, keep using the `x64` installer.
+
 ## 0.1.5 - 2026-12-08
 
 - Android: the app no longer closes when you open the QR code scanner to pair the phone. This affected the APK from the 0.1.4 release (the box-code scanner was affected the same way).
